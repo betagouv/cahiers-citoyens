@@ -26,16 +26,20 @@ const legendPalette = mapPalette(fr.colors.decisions);
 
 function MapLegend() {
   return (
-    <ul className="fr-raw-list fr-mt-2w flex flex-wrap gap-x-4 gap-y-1">
+    <ul className="fr-raw-list fr-mt-2w flex flex-wrap gap-x-3 gap-y-1">
       {PUBLICATION_STATUSES.map((status) => (
         <li
           key={status}
-          className="fr-text--xs fr-mb-0 flex items-center gap-2"
+          className="fr-text--sm fr-mb-0 flex items-center gap-1"
         >
           <span
             aria-hidden="true"
-            className="inline-block size-3 rounded-full"
-            style={{ background: legendPalette.status[status].fill }}
+            className="inline-block size-4 rounded-full border border-solid"
+            style={{
+              background: legendPalette.status[status].fill,
+              borderColor:
+                status === "upcoming" ? legendPalette.border : "transparent",
+            }}
           />
           {PUBLICATION_STATUS_LABELS[status]}
         </li>

@@ -52,7 +52,7 @@ describe("departmentsSource", () => {
 describe("mapPalette", () => {
   it("donne à la légende les variables CSS du DSFR", () => {
     expect(mapPalette(fr.colors.decisions).status.online.fill).toBe(
-      "var(--background-contrast-brown-caramel-active)",
+      "var(--artwork-minor-blue-france)",
     );
   });
 
@@ -60,7 +60,7 @@ describe("mapPalette", () => {
     const light = mapPalette(fr.colors.getHex({ isDark: false }).decisions);
     const dark = mapPalette(fr.colors.getHex({ isDark: true }).decisions);
     expect(light.status.upcoming.fill).toMatch(/^#[0-9a-f]{6}$/);
-    expect(light.border).not.toBe(dark.border);
+    expect(light.status.upcoming.fill).not.toBe(dark.status.upcoming.fill);
   });
 });
 

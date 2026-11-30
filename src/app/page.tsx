@@ -8,6 +8,7 @@ import {
   OnlineSection,
   OnlineSectionFallback,
 } from "@/app/_components/online-section";
+import { QuotesBackdrop } from "@/app/_components/quotes-backdrop";
 
 const READING_TILES = [
   {
@@ -35,9 +36,10 @@ export default function Home() {
     <>
       <section
         aria-labelledby="home-title"
-        className="bg-[var(--background-contrast-brown-caramel)]"
+        className="relative overflow-hidden bg-[linear-gradient(240deg,var(--brown-opera-925-125)_26%,var(--brown-opera-950-100)_83%)]"
       >
-        <div className="fr-container fr-py-8w">
+        <QuotesBackdrop variant="hero" />
+        <div className="fr-container fr-py-8w relative">
           <h1 id="home-title" className="text-center">
             Rechercher des cahiers citoyens
           </h1>
@@ -58,9 +60,10 @@ export default function Home() {
 
       <section
         aria-labelledby="reading-title"
-        className="bg-[var(--background-action-high-blue-france)]"
+        className="relative overflow-hidden bg-[var(--background-action-high-blue-france)]"
       >
-        <div className="fr-container fr-py-8w">
+        <QuotesBackdrop variant="reading" />
+        <div className="fr-container fr-py-8w relative">
           <h2
             id="reading-title"
             className="text-[var(--text-inverted-blue-france)]"
