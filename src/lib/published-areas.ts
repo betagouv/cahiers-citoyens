@@ -3,34 +3,73 @@ import { type OnlineDepartment, isOverseasDepartment } from "./departments";
 // Une étiquette de la page d'accueil : un département de métropole, ou
 // « Outre-mer », qui regroupe les départements d'outre-mer en ligne.
 export interface PublishedArea {
+  name: string;
   label: string;
   codes: readonly string[];
+  notebookCount: number;
+  lastPublishedMonth: string;
 }
 
-const OVERSEAS_LABEL = "Outre-mer";
+const OVERSEAS_NAME = "Outre-mer";
+
+function overseasArea([first, ...others]: readonly OnlineDepartment[]):
+  PublishedArea | undefined {
+  if (first === undefined) return undefined;
+  const overseas = [first, ...others];
+  return {
+    name: OVERSEAS_NAME,
+    label: OVERSEAS_NAME,
+    codes: overseas.map((department) => department.code).toSorted(),
+    notebookCount: overseas.reduce(
+      (sum, department) => sum + department.notebookCount,
+      0,
+    ),
+    lastPublishedMonth: others.reduce(
+      (latest, department) =>
+        department.lastPublishedMonth > latest
+          ? department.lastPublishedMonth
+          : latest,
+      first.lastPublishedMonth,
+    ),
+  };
+}
 
 // Les zones en ligne, dans l'ordre alphabétique de leur nom.
 export function publishedAreas(
   departments: readonly OnlineDepartment[],
 ): PublishedArea[] {
-  const overseas = departments.filter((department) =>
-    isOverseasDepartment(department.code),
-  );
   const areas: PublishedArea[] = departments
     .filter((department) => !isOverseasDepartment(department.code))
     .map((department) => ({
-      label: department.name,
+      name: department.name,
+      label: `${department.name} (${department.code})`,
       codes: [department.code],
+      notebookCount: department.notebookCount,
+      lastPublishedMonth: department.lastPublishedMonth,
     }));
-  if (overseas.length > 0)
-    areas.push({
-      label: OVERSEAS_LABEL,
-      codes: overseas.map((department) => department.code).toSorted(),
-    });
-  return areas.toSorted((a, b) => a.label.localeCompare(b.label, "fr"));
+  const overseas = overseasArea(
+    departments.filter((department) => isOverseasDepartment(department.code)),
+  );
+  if (overseas !== undefined) areas.push(overseas);
+  return areas.toSorted((a, b) => a.name.localeCompare(b.name, "fr"));
 }
 
-export function areaHref(area: PublishedArea): string {
+// Les zones mises en ligne le mois de la dernière publication.
+export function latestAreas(
+  areas: readonly PublishedArea[],
+): { month: string; areas: PublishedArea[] } | undefined {
+  const month = areas
+    .map((area) => area.lastPublishedMonth)
+    .toSorted()
+    .at(-1);
+  if (month === undefined) return undefined;
+  return {
+    month,
+    areas: areas.filter((area) => area.lastPublishedMonth === month),
+  };
+}
+
+export function areaHref(area: Pick<PublishedArea, "codes">): string {
   return `/search?place=${area.codes.join(",")}`;
 }
 
