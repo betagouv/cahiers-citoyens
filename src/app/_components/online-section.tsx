@@ -10,24 +10,36 @@ import {
   PUBLICATION_STATUSES,
   PUBLICATION_STATUS_LABELS,
 } from "@/lib/departments";
-import { listOnlineDepartments } from "@/lib/online-departments";
-import { onlineSummary } from "@/lib/online-summary";
-import { areaHref, publishedAreas } from "@/lib/published-areas";
+import { formatNumber } from "@/lib/format";
+import {
+  countDepartments,
+  listOnlineDepartments,
+} from "@/lib/online-departments";
+import {
+  onlineSummary,
+  publicationLinkLabel,
+  publishedMonthTitle,
+} from "@/lib/online-summary";
+import { areaHref, latestAreas, publishedAreas } from "@/lib/published-areas";
 
 const legendPalette = mapPalette(fr.colors.decisions);
 
 function MapLegend() {
   return (
-    <ul className="fr-raw-list fr-mt-2w flex flex-wrap gap-x-4 gap-y-1">
+    <ul className="fr-raw-list fr-mt-2w flex flex-wrap gap-x-3 gap-y-1">
       {PUBLICATION_STATUSES.map((status) => (
         <li
           key={status}
-          className="fr-text--xs fr-mb-0 flex items-center gap-2"
+          className="fr-text--sm fr-mb-0 flex items-center gap-1"
         >
           <span
             aria-hidden="true"
-            className="inline-block size-3 rounded-full"
-            style={{ background: legendPalette.status[status].fill }}
+            className="inline-block size-4 rounded-full border border-solid"
+            style={{
+              background: legendPalette.status[status].fill,
+              borderColor:
+                status === "upcoming" ? legendPalette.border : "transparent",
+            }}
           />
           {PUBLICATION_STATUS_LABELS[status]}
         </li>
@@ -36,34 +48,42 @@ function MapLegend() {
   );
 }
 
-function PublicationLink() {
+// Sans nombre (base injoignable), le lien ne compte rien.
+function PublicationLink({ online }: { online?: number }) {
   return (
     <Link className={fr.cx("fr-link")} href="/publication">
-      Voir l&apos;état de publication de tous les départements
+      {publicationLinkLabel(online)}
     </Link>
   );
 }
 
-function AreaTags({
+function notebookCountText(count: number): string {
+  return count === 1 ? "1 cahier" : `${formatNumber(count)} cahiers`;
+}
+
+// Les zones mises en ligne le mois de la dernière publication.
+function LatestAreaTags({
   departments,
 }: {
   departments: readonly OnlineDepartment[];
 }) {
-  const areas = publishedAreas(departments);
-  if (areas.length === 0) return <PublicationLink />;
+  const latest = latestAreas(publishedAreas(departments));
+  if (latest === undefined) return <PublicationLink online={0} />;
   return (
     <>
-      <h3 className="fr-text--md fr-text--bold fr-mb-2w">
-        Lire les cahiers d&apos;un département
+      <h3 className="fr-text--lg fr-text--bold fr-mb-3v">
+        {publishedMonthTitle(latest.month)}
       </h3>
       <ul className="fr-tags-group">
-        {areas.map((area) => (
-          <li key={area.label}>
-            <Tag linkProps={{ href: areaHref(area) }}>{area.label}</Tag>
+        {latest.areas.map((area) => (
+          <li key={area.name}>
+            <Tag linkProps={{ href: areaHref(area) }}>
+              {`${area.label} · ${notebookCountText(area.notebookCount)}`}
+            </Tag>
           </li>
         ))}
       </ul>
-      <PublicationLink />
+      <PublicationLink online={departments.length} />
     </>
   );
 }
@@ -98,16 +118,42 @@ function OnlineLayout({ intro, map, areas }: OnlineLayoutProps) {
   );
 }
 
-export function OnlineSectionView({
+function OnlineIntro({
   departments,
+  departmentTotal,
 }: {
   departments: readonly OnlineDepartment[];
+  departmentTotal: number;
+}) {
+  const summary = onlineSummary(departments, departmentTotal);
+  if (departments.length === 0)
+    return <p className="fr-text--lg fr-mb-0">{summary}</p>;
+  return (
+    <p className="fr-text--lg fr-mb-0">
+      <strong>{summary}</strong>
+      <br />
+      Sélectionnez un département sur la carte, ou cherchez une commune.
+    </p>
+  );
+}
+
+export function OnlineSectionView({
+  departments,
+  departmentTotal,
+}: {
+  departments: readonly OnlineDepartment[];
+  departmentTotal: number;
 }) {
   return (
     <OnlineLayout
-      intro={<p className="fr-mb-0">{onlineSummary(departments)}</p>}
+      intro={
+        <OnlineIntro
+          departments={departments}
+          departmentTotal={departmentTotal}
+        />
+      }
       map={<DepartmentMap departments={departments} />}
-      areas={<AreaTags departments={departments} />}
+      areas={<LatestAreaTags departments={departments} />}
     />
   );
 }
@@ -135,19 +181,23 @@ export function OnlineSectionFallback() {
 // s'affiche. Le détail de l'erreur reste dans les logs du serveur.
 export async function OnlineSection() {
   await connection();
-  const departments = await readOnlineDepartments();
-  return departments === undefined ? (
+  const online = await readOnlineDepartments();
+  return online === undefined ? (
     <OnlineSectionUnavailable />
   ) : (
-    <OnlineSectionView departments={departments} />
+    <OnlineSectionView {...online} />
   );
 }
 
 async function readOnlineDepartments(): Promise<
-  OnlineDepartment[] | undefined
+  { departments: OnlineDepartment[]; departmentTotal: number } | undefined
 > {
   try {
-    return await listOnlineDepartments();
+    const [departments, departmentTotal] = await Promise.all([
+      listOnlineDepartments(),
+      countDepartments(),
+    ]);
+    return { departments, departmentTotal };
   } catch (error) {
     console.error("Accueil : départements en ligne illisibles", error);
     return undefined;

@@ -6,9 +6,24 @@ import type { OnlineDepartment } from "@/lib/departments";
 import { DepartmentMap } from "./department-map";
 
 const ONLINE: OnlineDepartment[] = [
-  { code: "25", name: "Doubs", notebookCount: 3 },
-  { code: "972", name: "Martinique", notebookCount: 1 },
-  { code: "974", name: "La Réunion", notebookCount: 2 },
+  {
+    code: "25",
+    name: "Doubs",
+    notebookCount: 3,
+    lastPublishedMonth: "2027-04",
+  },
+  {
+    code: "972",
+    name: "Martinique",
+    notebookCount: 1,
+    lastPublishedMonth: "2027-04",
+  },
+  {
+    code: "974",
+    name: "La Réunion",
+    notebookCount: 2,
+    lastPublishedMonth: "2027-04",
+  },
 ];
 
 type Listener = (event?: unknown) => void;

@@ -11,8 +11,14 @@ vi.mock("next/server", () => ({ connection: async () => undefined }));
 
 vi.mock("@/lib/online-departments", () => ({
   listOnlineDepartments: async () => [
-    { code: "25", name: "Doubs", notebookCount: 2 },
+    {
+      code: "25",
+      name: "Doubs",
+      notebookCount: 2,
+      lastPublishedMonth: "2027-04",
+    },
   ],
+  countDepartments: async () => 101,
 }));
 
 describe("Home", () => {
@@ -21,8 +27,8 @@ describe("Home", () => {
 
     expect(html).toMatch(/<h1[^>]*>Rechercher des cahiers citoyens<\/h1>/);
     expect(html).toMatch(/<form[^>]*action="\/search"/);
-    expect(html).toContain("2 cahiers sont consultables aujourd&#x27;hui");
-    expect(html).toMatch(/href="\/search\?place=25"[^>]*>Doubs</);
+    expect(html).toContain("1 département sur 101 a ses cahiers en ligne.");
+    expect(html).toMatch(/href="\/search\?place=25"[^>]*>Doubs \(25\)/);
     expect(html).toContain("Pour bien lire les cahiers");
     expect(html).toMatch(/href="\/faq"/);
   });

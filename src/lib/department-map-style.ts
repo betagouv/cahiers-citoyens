@@ -17,17 +17,19 @@ export interface MapPalette {
 
 // Une seule table de couleurs : en variables CSS pour la légende, en hexadécimal
 // pour MapLibre, qui ne lit pas les variables CSS.
+// Bleu France : en ligne en bleu moyen, foncé au survol ; à venir en bleu très
+// clair, cerné du même bleu moyen que les limites.
 export function mapPalette(decisions: ColorDecisions): MapPalette {
-  const caramel = decisions.background.contrast.brownCaramel;
+  const contrast = decisions.background.contrast.blueFrance;
   return {
     status: {
       online: {
-        fill: caramel.active,
-        hover: decisions.border.default.brownCaramel.default,
+        fill: decisions.artwork.minor.blueFrance.default,
+        hover: decisions.background.actionHigh.blueFrance.default,
       },
-      upcoming: { fill: caramel.default, hover: caramel.hover },
+      upcoming: { fill: contrast.default, hover: contrast.hover },
     },
-    border: decisions.background.default.grey.default,
+    border: decisions.border.default.blueFrance.default,
     background: decisions.background.default.grey.default,
   };
 }

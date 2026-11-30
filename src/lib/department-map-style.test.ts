@@ -52,7 +52,7 @@ describe("departmentsSource", () => {
 describe("mapPalette", () => {
   it("donne à la légende les variables CSS du DSFR", () => {
     expect(mapPalette(fr.colors.decisions).status.online.fill).toBe(
-      "var(--background-contrast-brown-caramel-active)",
+      "var(--artwork-minor-blue-france)",
     );
   });
 
@@ -60,7 +60,7 @@ describe("mapPalette", () => {
     const light = mapPalette(fr.colors.getHex({ isDark: false }).decisions);
     const dark = mapPalette(fr.colors.getHex({ isDark: true }).decisions);
     expect(light.status.upcoming.fill).toMatch(/^#[0-9a-f]{6}$/);
-    expect(light.border).not.toBe(dark.border);
+    expect(light.status.upcoming.fill).not.toBe(dark.status.upcoming.fill);
   });
 });
 
@@ -68,8 +68,18 @@ describe("statusFeatureStates", () => {
   it("marque en ligne chaque département qui a un cahier publié", () => {
     expect(
       statusFeatureStates([
-        { code: "04", name: "Alpes-de-Haute-Provence", notebookCount: 1 },
-        { code: "973", name: "Guyane", notebookCount: 2 },
+        {
+          code: "04",
+          name: "Alpes-de-Haute-Provence",
+          notebookCount: 1,
+          lastPublishedMonth: "2027-04",
+        },
+        {
+          code: "973",
+          name: "Guyane",
+          notebookCount: 2,
+          lastPublishedMonth: "2027-04",
+        },
       ]),
     ).toEqual([
       { code: "04", status: "online" },
