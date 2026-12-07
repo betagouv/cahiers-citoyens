@@ -27,6 +27,10 @@ describe("Home", () => {
 
     expect(html).toMatch(/<h1[^>]*>Rechercher des cahiers citoyens<\/h1>/);
     expect(html).toMatch(/<form[^>]*action="\/search"/);
+    expect(html).toMatch(
+      /<h2[^>]*>Comment ces textes ont été transcrits<\/h2>/,
+    );
+    expect(html).toContain("Pas d’IA générative");
     expect(html).toContain("1 département sur 101 a ses cahiers en ligne.");
     expect(html).toMatch(/href="\/search\?place=25"[^>]*>Doubs \(25\)/);
     expect(html).toContain("Pour bien lire les cahiers");
