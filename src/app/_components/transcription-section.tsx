@@ -27,7 +27,7 @@ export function TranscriptionSection() {
       className="[border-bottom:1px_solid_var(--border-default-grey)]"
     >
       <div className="fr-container fr-py-8w">
-        <h2 id="transcription-title" className="text-center">
+        <h2 id="transcription-title" className="md:text-center">
           Comment ces textes ont été transcrits
         </h2>
         <ul className="fr-raw-list fr-grid-row fr-grid-row--gutters">
