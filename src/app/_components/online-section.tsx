@@ -8,6 +8,7 @@ import { mapPalette } from "@/lib/department-map-style";
 import {
   type OnlineDepartment,
   PUBLICATION_STATUSES,
+  type PublicationStatus,
   PUBLICATION_STATUS_LABELS,
 } from "@/lib/departments";
 import { formatNumber } from "@/lib/format";
@@ -24,6 +25,12 @@ import { areaHref, latestAreas, publishedAreas } from "@/lib/published-areas";
 
 const legendPalette = mapPalette(fr.colors.decisions);
 
+function swatchBackground(status: PublicationStatus): string {
+  const { fill } = legendPalette.status[status];
+  if (status !== "missing") return fill;
+  return `repeating-linear-gradient(-45deg, ${legendPalette.hatch} 0 1px, ${fill} 1px 3px)`;
+}
+
 function MapLegend() {
   return (
     <ul className="fr-raw-list fr-mt-2w flex flex-wrap gap-x-3 gap-y-1">
@@ -36,9 +43,9 @@ function MapLegend() {
             aria-hidden="true"
             className="inline-block size-4 rounded-full border border-solid"
             style={{
-              background: legendPalette.status[status].fill,
+              background: swatchBackground(status),
               borderColor:
-                status === "upcoming" ? legendPalette.border : "transparent",
+                status === "online" ? "transparent" : legendPalette.border,
             }}
           />
           {PUBLICATION_STATUS_LABELS[status]}

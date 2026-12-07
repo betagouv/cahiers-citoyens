@@ -4,13 +4,18 @@ import type {
   DataDrivenPropertyValueSpecification,
   StyleSpecification,
 } from "maplibre-gl";
-import type { OnlineDepartment, PublicationStatus } from "./departments";
+import {
+  MISSING_DEPARTMENT_CODES,
+  type OnlineDepartment,
+  type PublicationStatus,
+} from "./departments";
 
 type ColorDecisions =
   typeof fr.colors.decisions | ReturnType<typeof fr.colors.getHex>["decisions"];
 
 export interface MapPalette {
   status: Record<PublicationStatus, { fill: string; hover: string }>;
+  hatch: string;
   border: string;
   background: string;
 }
@@ -28,7 +33,9 @@ export function mapPalette(decisions: ColorDecisions): MapPalette {
         hover: decisions.background.actionHigh.blueFrance.default,
       },
       upcoming: { fill: contrast.default, hover: contrast.hover },
+      missing: { fill: contrast.default, hover: contrast.hover },
     },
+    hatch: decisions.border.default.blueFrance.default,
     border: decisions.border.default.blueFrance.default,
     background: decisions.background.default.grey.default,
   };
@@ -36,11 +43,14 @@ export function mapPalette(decisions: ColorDecisions): MapPalette {
 
 export const DEPARTMENTS_SOURCE_LAYER = "departements";
 export const DEPARTMENTS_FILL_LAYER = "departments-fill";
+const DEPARTMENTS_HATCH_LAYER = "departments-hatch";
 const DEPARTMENTS_LINE_LAYER = "departments-line";
+export const HATCH_IMAGE = "hatch";
 const BACKGROUND_LAYER = "background";
 
 // Seuls les départements en ligne reçoivent un état : les autres gardent la
-// couleur « à venir » par défaut.
+// couleur « à venir » par défaut, les hachures des départements absents du
+// fonds numérisé venant d'une couche à part.
 export function statusFeatureStates(
   online: readonly OnlineDepartment[],
 ): { code: string; status: PublicationStatus }[] {
@@ -67,6 +77,28 @@ function fillColor(
     byStatus("hover"),
     byStatus("fill"),
   ];
+}
+
+const HATCH_SIZE = 12;
+const HATCH_THICKNESS = 2;
+
+// Motif de hachures diagonales sur fond transparent, à poser au-dessus du
+// remplissage pour garder la couleur de survol. Il se raccorde bord à bord.
+export function hatchImage(color: string): {
+  width: number;
+  height: number;
+  data: Uint8Array;
+} {
+  const [red, green, blue] = [1, 3, 5].map((start) =>
+    Number.parseInt(color.slice(start, start + 2), 16),
+  );
+  const data = new Uint8Array(HATCH_SIZE * HATCH_SIZE * 4);
+  for (let y = 0; y < HATCH_SIZE; y++)
+    for (let x = 0; x < HATCH_SIZE; x++) {
+      if ((x + y) % HATCH_SIZE >= HATCH_THICKNESS) continue;
+      data.set([red, green, blue, 255], (y * HATCH_SIZE + x) * 4);
+    }
+  return { width: HATCH_SIZE, height: HATCH_SIZE, data };
 }
 
 export interface DepartmentsSource {
@@ -112,6 +144,18 @@ export function departmentMapStyle(
         source: source.id,
         "source-layer": DEPARTMENTS_SOURCE_LAYER,
         paint: { "fill-color": fillColor(palette) },
+      },
+      {
+        id: DEPARTMENTS_HATCH_LAYER,
+        type: "fill",
+        source: source.id,
+        "source-layer": DEPARTMENTS_SOURCE_LAYER,
+        filter: [
+          "in",
+          ["get", "code"],
+          ["literal", [...MISSING_DEPARTMENT_CODES]],
+        ],
+        paint: { "fill-pattern": HATCH_IMAGE },
       },
       {
         id: DEPARTMENTS_LINE_LAYER,

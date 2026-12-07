@@ -47,6 +47,7 @@ interface FakeMapShape {
   listeners: Map<string, Listener[]>;
   featureStates: Map<string, Record<string, unknown>>;
   styles: unknown[];
+  images: Map<string, { data: Uint8Array }>;
   fitted: number;
   removed: boolean;
   canvas: { style: { cursor: string } };
@@ -88,6 +89,7 @@ vi.mock("maplibre-gl", () => {
     listeners = new Map<string, Listener[]>();
     featureStates = new Map<string, Record<string, unknown>>();
     styles: unknown[];
+    images = new Map<string, { data: Uint8Array }>();
     fitted = 0;
     removed = false;
     canvas = { style: { cursor: "" } };
@@ -110,6 +112,9 @@ vi.mock("maplibre-gl", () => {
     }
     setStyle(style: unknown) {
       this.styles.push(style);
+    }
+    addImage(id: string, image: { data: Uint8Array }) {
+      this.images.set(id, image);
     }
     fitBounds() {
       this.fitted += 1;
@@ -248,6 +253,16 @@ describe("DepartmentMap", () => {
 
     fire(before, "load");
     expect(before.styles).toHaveLength(2);
+  });
+
+  it("fournit le motif des hachures quand MapLibre le réclame", async () => {
+    await render();
+    const map = metropole();
+    fire(map, "styleimagemissing", { id: "autre" });
+    expect(map.images.size).toBe(0);
+
+    fire(map, "styleimagemissing", { id: "hatch" });
+    expect(map.images.has("hatch")).toBe(true);
   });
 
   it("détruit les cartes au démontage, même chargées après coup", async () => {
