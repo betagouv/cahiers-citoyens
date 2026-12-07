@@ -142,7 +142,7 @@ Variables, à mettre dans `.env.local` en local (ignoré par git, voir `.env.exa
 
 - `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` : le stockage compatible S3.
 - `S3_PREFIX` : le dossier du bucket sous lequel se trouvent les clés enregistrées en base.
-- `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` : une clé en lecture seule suffit pour le site.
+- `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` : une clé en lecture seule suffit pour afficher les cahiers. Les liens d'envoi de `POST /api/deliveries/upload-url` portent les droits de cette clé : pour que Condorcet puisse déposer, elle doit aussi pouvoir écrire dans `incoming/` (voir plus bas).
 - `LOCAL_BUCKET_DIR` (développement seulement) : lit les images dans ce dossier au lieu du bucket.
 
 Le client S3 (`src/lib/s3-storage.ts`) n'envoie de somme de contrôle que si l'opération l'exige (`requestChecksumCalculation` et `responseChecksumValidation` à `WHEN_REQUIRED`), pour la même raison que l'AWS CLI ci-dessus. Sans ces variables ni `LOCAL_BUCKET_DIR`, les pages s'affichent mais les images répondent 503.
@@ -193,7 +193,7 @@ Il n'y a pas de Bun sur Scalingo. Les jobs sont donc écrits en TypeScript sous 
 - `ingest` ou `ingest run` (le cron) : prend un verrou consultatif Postgres (si une autre exécution le tient, il s'arrête), déplace chaque ZIP de `incoming/` vers `deliveries/`, le vérifie puis le publie ou le refuse, relance les dépôts `failed` (3 tentatives au plus) et ceux qu'un job interrompu a laissés en cours, puis vectorise les nouveaux chunks avec Albert. Il écrit enfin le rapport `reports/<nom>.json` de chaque dépôt terminé et lance les alertes (détail dans [la phase 9](docs/ingestion-pipeline/phase-9-monitoring.md)).
 - `ingest withdraw <id_cahier> --reason <not_publishable|sensitive_content|source_correction|other>` : retire un cahier du site et de la recherche, puis supprime ses images.
 
-Variables : `DATABASE_URL`, les `S3_*` (avec une clé qui peut lire, écrire et supprimer ; `incoming/`, `deliveries/`, `notebooks/` et `reports/` sont sous `S3_PREFIX`), `ALBERT_API_KEY`, `DELIVERY_NOTIFY_TOKEN` (pour l'app web, jeton de `POST /api/deliveries/notify`, par exemple `openssl rand -hex 32`) et, facultative, `ALERT_WEBHOOK_URL` (webhook Mattermost, Slack ou Tchap qui reçoit les alertes ; sans elle, elles ne vont qu'à la sortie d'erreur). Le job écrit une seule ligne JSON sur la sortie standard, par exemple `{"event":"ingest.run","startedAt":…,"finishedAt":…,"locked":false,"deliveries":[{"name":"delivery-2026-11-24-0930.zip","from":"received","to":"applied"}],"duplicates":[],"embedded":24,"errors":[]}`, et ses messages de suivi en texte sur la sortie d'erreur. Le code de sortie vaut 1 si `errors` n'est pas vide.
+Variables : `DATABASE_URL`, les `S3_*` (avec une clé qui peut lire, écrire et supprimer ; `incoming/`, `deliveries/`, `notebooks/` et `reports/` sont sous `S3_PREFIX`), `ALBERT_API_KEY`, `DELIVERY_NOTIFY_TOKEN` (pour l'app web, jeton de `POST /api/deliveries/notify` et de `POST /api/deliveries/upload-url`, par exemple `openssl rand -hex 32`) et, facultative, `ALERT_WEBHOOK_URL` (webhook Mattermost, Slack ou Tchap qui reçoit les alertes ; sans elle, elles ne vont qu'à la sortie d'erreur). Le job écrit une seule ligne JSON sur la sortie standard, par exemple `{"event":"ingest.run","startedAt":…,"finishedAt":…,"locked":false,"deliveries":[{"name":"delivery-2026-11-24-0930.zip","from":"received","to":"applied"}],"duplicates":[],"embedded":24,"errors":[]}`, et ses messages de suivi en texte sur la sortie d'erreur. Le code de sortie vaut 1 si `errors` n'est pas vide.
 
 En local, après `bun run build` :
 
@@ -206,6 +206,18 @@ DATABASE_URL=… S3_ENDPOINT=… … node dist/jobs/ingest.mjs
 ```bash
 DELIVERY_NOTIFY_TOKEN=jeton-local LOCAL_BUCKET_DIR=$PWD/data/bucket DATABASE_URL=postgres://localhost:5432/cahiers npm start
 curl -X POST http://localhost:3000/api/deliveries/notify -H "Authorization: Bearer jeton-local"
+```
+
+`POST /api/deliveries/upload-url` donne à Condorcet de quoi déposer sans clé S3, avec le même jeton. Le nom du dépôt vient de l'heure de la demande (`deliveryFileName`). Si `incoming/<nom>` ou `deliveries/<nom>` existe déjà, la route répond `409` avec `Retry-After: 60` : un dépôt par minute au plus. Sinon, `200` hors cache avec `delivery`, `upload_url` (PUT signé vers `incoming/<nom>`, 15 min), `report_url` (GET signé de `reports/<nom>.json`, 7 jours, le maximum de SigV4) et `expires_at` (fin de validité de `upload_url`). Le PUT signé n'exige ni `Content-Type` ni somme de contrôle : `curl -T fichier "$URL"` suffit. Les URL sont signées avec la clé `S3_*` de l'app web, qui doit donc pouvoir lire les objets (vérification d'existence), écrire dans `incoming/` et lire `reports/`. Avec `LOCAL_BUCKET_DIR`, la route répond `503` : signer une URL n'a de sens que pour un vrai bucket. Pour l'essayer en local, il faut donc un stockage compatible S3, par exemple un serveur MinIO (son image Docker Hub `minio/minio` n'est plus publiée ; le binaire `minio` suffit) :
+
+```bash
+MINIO_ROOT_USER=local-user MINIO_ROOT_PASSWORD=local-password minio server /tmp/minio-data --address 127.0.0.1:9000
+# créer le bucket `cahiers` (console MinIO, `mc mb` ou le SDK), puis :
+S3_ENDPOINT=http://localhost:9000 S3_REGION=us-east-1 S3_BUCKET=cahiers S3_PREFIX=test/ \
+  S3_ACCESS_KEY_ID=local-user S3_SECRET_ACCESS_KEY=local-password \
+  DELIVERY_NOTIFY_TOKEN=jeton-local DATABASE_URL=postgres://localhost:5432/cahiers npm start
+curl -s -X POST http://localhost:3000/api/deliveries/upload-url -H "Authorization: Bearer jeton-local"
+curl -T delivery.zip "<upload_url de la réponse>"
 ```
 
 `LOCAL_BUCKET_DIR`, s'il est défini, remplace aussi le bucket S3 pour `dist/jobs/ingest.mjs`, comme pour les images servies par le site. Ne jamais le définir sur Scalingo.

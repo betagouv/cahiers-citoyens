@@ -35,7 +35,8 @@ Exclu pour l'instant :
 ## Forme de la pipeline
 
 ```
-Condorcet ──aws s3 cp──▶ incoming/delivery-AAAA-MM-JJ-HHMM.zip
+Condorcet ──POST /api/deliveries/upload-url──▶ lien signé
+          ──curl -T──▶ incoming/delivery-AAAA-MM-JJ-HHMM.zip
           ──POST /api/deliveries/notify──▶ job `ingest` dans l'app web
                               │  sinon cron horaire : même job
                               ▼

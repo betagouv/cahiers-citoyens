@@ -6,26 +6,52 @@ Le format des fichiers est celui que Condorcet produit déjà : noms de champs e
 
 ## 1. Transmission
 
-Condorcet dépose un seul fichier ZIP dans le dossier `incoming/` du stockage S3, avec une clé qui ne permet que cette écriture :
+Condorcet n'a besoin que de deux choses, transmises par l'équipe de la plateforme : l'adresse du site et un jeton. Aucun accès au stockage S3 : la plateforme fournit pour chaque dépôt un lien d'envoi signé, valable 15 minutes. Un dépôt tient en trois appels (valeurs fictives) :
 
 ```bash
-aws s3 cp delivery-2026-11-24-0930.zip s3://<bucket>/incoming/
+SITE=https://cahiers.example.org
+TOKEN=jeton-fictif-0123456789
+
+# 1. Demander un lien d'envoi.
+curl -s -X POST "$SITE/api/deliveries/upload-url" \
+  -H "Authorization: Bearer $TOKEN" > offer.json
+DELIVERY=$(jq -r .delivery offer.json)
+UPLOAD_URL=$(jq -r .upload_url offer.json)
+REPORT_URL=$(jq -r .report_url offer.json)
+
+# 2. Envoyer le ZIP.
+curl -sf -T cahiers.zip "$UPLOAD_URL"
+
+# 3. Prévenir la plateforme.
+curl -X POST "$SITE/api/deliveries/notify" -H "Authorization: Bearer $TOKEN"
 ```
 
-Le nom du fichier est `delivery-AAAA-MM-JJ-HHMM.zip`, en heure UTC (ici le 24 novembre 2026 à 09:30 UTC). Deux dépôts ne partagent jamais le même nom : un second envoi dans la même minute remplacerait le premier s'il n'a pas encore été traité.
+L'exemple lit la réponse avec [jq](https://jqlang.org/) ; tout outil qui lit du JSON convient.
 
-Un objet S3 n'apparaît qu'une fois son envoi terminé. Tout ZIP présent dans `incoming/` est donc complet.
+**Lien d'envoi.** La réponse de `POST /api/deliveries/upload-url` ressemble à :
 
-Une fois l'envoi terminé, Condorcet prévient la plateforme par un appel `POST /api/deliveries/notify`, avec le jeton que l'équipe lui a transmis (valeurs fictives) :
-
-```bash
-curl -X POST https://cahiers.example.org/api/deliveries/notify \
-  -H "Authorization: Bearer jeton-fictif-0123456789"
+```json
+{
+  "delivery": "delivery-2026-11-24-0930.zip",
+  "upload_url": "https://…",
+  "report_url": "https://…",
+  "expires_at": "2026-11-24T09:45:00.000Z"
+}
 ```
 
-La plateforme répond `202 {"status":"accepted"}` tout de suite, puis traite le dépôt. Le corps de la requête est ignoré. Appeler deux fois ne pose aucun problème : un second appel dans les 30 s ne lance rien de plus. Un jeton absent ou faux reçoit `401`.
+- `delivery` est le nom du dépôt, `delivery-AAAA-MM-JJ-HHMM.zip` en heure UTC (ici le 24 novembre 2026 à 09:30 UTC). La plateforme le tire de l'heure de la demande ; le nom du fichier local n'a pas d'importance.
+- `upload_url` reçoit le ZIP par un `PUT` simple, sans en-tête particulier : `curl -T` suffit. Le lien expire à `expires_at`, 15 minutes après la demande ; passé ce délai, en demander un autre.
+- `report_url` sert à lire le rapport du dépôt (section 7) pendant 7 jours.
 
-Sans cet appel, ou s'il échoue, le dépôt est quand même traité dans l'heure : la plateforme relève `incoming/` toutes les heures.
+Le corps de la demande est ignoré. Un jeton absent ou faux reçoit `401`.
+
+**Un dépôt par minute.** Deux dépôts ne partagent jamais le même nom. Si un dépôt de la même minute existe déjà, la demande reçoit `409` avec un message et l'en-tête `Retry-After: 60` : attendre une minute, puis redemander un lien.
+
+**Envoi complet.** Un objet S3 n'apparaît qu'une fois son envoi terminé. Tout ZIP reçu est donc complet. Un envoi interrompu se recommence avec le même lien tant qu'il n'a pas expiré.
+
+**Appel de fin.** Une fois l'envoi terminé, `POST /api/deliveries/notify` prévient la plateforme, avec le même jeton. Elle répond `202 {"status":"accepted"}` tout de suite, puis traite le dépôt. Le corps de la requête est ignoré. Appeler deux fois ne pose aucun problème : un second appel dans les 30 s ne lance rien de plus. Un jeton absent ou faux reçoit `401`.
+
+Sans cet appel, ou s'il échoue, le dépôt est quand même traité dans l'heure : la plateforme relève les dépôts reçus toutes les heures.
 
 ## 2. Contenu du ZIP
 
@@ -293,7 +319,13 @@ Un cahier retiré revient en ligne s'il figure de nouveau dans un dépôt.
 
 ## 7. Rapport
 
-Après traitement, la plateforme écrit `reports/delivery-2026-11-24-0930.json`, sous le même préfixe que `incoming/`, lisible par Condorcet :
+Après traitement, la plateforme écrit le rapport du dépôt. Condorcet le lit avec le `report_url` reçu à la section 1 :
+
+```bash
+curl -s "$REPORT_URL"
+```
+
+Tant que le rapport n'est pas écrit, ce lien répond `404`. Un rapport ressemble à :
 
 ```json
 {
@@ -316,7 +348,7 @@ Le rapport est écrit par le passage du job qui termine le dépôt : quelques mi
 
 **Échec de notre côté.** Si le traitement échoue chez nous (base ou stockage indisponible), la plateforme réessaie aux passages suivants. Après 3 tentatives, elle écrit un rapport `failed` avec l'erreur `processing-failed` et prévient son équipe. Condorcet n'a rien à renvoyer.
 
-**Renvoi d'un nom déjà traité.** Un ZIP qui porte le nom d'un dépôt déjà publié ou refusé est supprimé de `incoming/` sans être lu. Le refus est écrit dans `reports/delivery-2026-11-24-0930.duplicate.json`, avec `status: "rejected"` et l'erreur `duplicate-delivery-name` ; le rapport du dépôt d'origine reste intact. Un autre renvoi du même nom remplace ce fichier. Un nouveau dépôt prend un nouvel horodatage.
+**Renvoi d'un nom déjà traité.** Une demande de lien pour une minute déjà prise reçoit `409` (section 1). Si un ZIP portant le nom d'un dépôt déjà publié ou refusé arrive quand même, par exemple renvoyé avec un lien encore valable, il est supprimé sans être lu. Le refus est écrit dans un rapport à part, `reports/delivery-2026-11-24-0930.duplicate.json`, que l'équipe de la plateforme consulte, avec `status: "rejected"` et l'erreur `duplicate-delivery-name` ; le rapport du dépôt d'origine reste intact. Un autre renvoi du même nom remplace ce fichier. Un nouveau dépôt prend un nouvel horodatage.
 
 ## 8. Premier échange
 
