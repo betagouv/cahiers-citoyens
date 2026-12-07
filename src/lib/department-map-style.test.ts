@@ -3,6 +3,7 @@ import type { OverlayConfig } from "carte-facile";
 import { describe, expect, it } from "vitest";
 import {
   departmentsSource,
+  hatchImage,
   mapPalette,
   statusFeatureStates,
 } from "./department-map-style";
@@ -85,5 +86,15 @@ describe("statusFeatureStates", () => {
       { code: "04", status: "online" },
       { code: "973", status: "online" },
     ]);
+  });
+});
+
+describe("hatchImage", () => {
+  it("trace des diagonales de la couleur donnée sur fond transparent", () => {
+    const { width, height, data } = hatchImage("#a1b2c3");
+    expect(data).toHaveLength(width * height * 4);
+    expect([...data.slice(0, 4)]).toEqual([0xa1, 0xb2, 0xc3, 255]);
+    const middle = (Math.floor(height / 2) * width + 1) * 4;
+    expect(data[middle + 3]).toBe(0);
   });
 });

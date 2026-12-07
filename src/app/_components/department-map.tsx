@@ -10,8 +10,10 @@ import {
   DEPARTMENTS_FILL_LAYER,
   DEPARTMENTS_SOURCE_LAYER,
   type DepartmentsSource,
+  HATCH_IMAGE,
   departmentMapStyle,
   departmentsSource,
+  hatchImage,
   mapPalette,
   statusFeatureStates,
 } from "@/lib/department-map-style";
@@ -76,11 +78,12 @@ interface MapCallbacks {
   onNavigate: (href: string) => void;
 }
 
+function paletteFor(isDark: boolean) {
+  return mapPalette(fr.colors.getHex({ isDark }).decisions);
+}
+
 function styleFor(source: DepartmentsSource, isDark: boolean) {
-  return departmentMapStyle(
-    source,
-    mapPalette(fr.colors.getHex({ isDark }).decisions),
-  );
+  return departmentMapStyle(source, paletteFor(isDark));
 }
 
 function stringProperty(value: unknown): string | undefined {
@@ -141,6 +144,18 @@ function bindEvents(
 ) {
   bindHover(map, source, callbacks);
   const createdDark = callbacks.isDark();
+  // Le motif des hachures n'est pas dans le style : MapLibre le réclame, y
+  // compris après un changement de style.
+  map.on("styleimagemissing", (event) => {
+    if (event.id !== HATCH_IMAGE) return;
+    map.addImage(
+      HATCH_IMAGE,
+      hatchImage(paletteFor(callbacks.isDark()).hatch),
+      {
+        pixelRatio: 2,
+      },
+    );
+  });
   map.on("load", () => {
     callbacks.onLoad({ map, source });
     if (callbacks.isDark() !== createdDark)

@@ -37,4 +37,10 @@ describe("departmentTooltip", () => {
       "Paris (75) · Cahiers à venir",
     );
   });
+
+  it("signale un département absent du fonds numérisé", () => {
+    expect(departmentTooltip("Corse-du-Sud", "2A", undefined)).toBe(
+      "Corse-du-Sud (2A) · Pas de cahier dans le fonds numérisé",
+    );
+  });
 });

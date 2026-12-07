@@ -9,13 +9,23 @@ export interface OnlineDepartment {
   lastPublishedMonth: string;
 }
 
-export const PUBLICATION_STATUSES = ["online", "upcoming"] as const;
+export const PUBLICATION_STATUSES = ["online", "upcoming", "missing"] as const;
 export type PublicationStatus = (typeof PUBLICATION_STATUSES)[number];
 
 export const PUBLICATION_STATUS_LABELS: Record<PublicationStatus, string> = {
   online: "Cahiers en ligne",
   upcoming: "Cahiers à venir",
+  missing: "Pas de cahier dans le fonds numérisé",
 };
+
+// Départements dont le fonds numérisé ne contient aucun cahier : ils ne
+// passeront jamais en ligne.
+export const MISSING_DEPARTMENT_CODES: readonly string[] = ["2A"];
+
+// Statut d'un département sans cahier publié.
+function offlineStatus(code: string): Exclude<PublicationStatus, "online"> {
+  return MISSING_DEPARTMENT_CODES.includes(code) ? "missing" : "upcoming";
+}
 
 // Les départements d'outre-mer ont un code à trois chiffres (971 à 976).
 export function isOverseasDepartment(code: string): boolean {
@@ -34,7 +44,7 @@ export function departmentTooltip(
 ): string {
   const availability =
     online === undefined
-      ? PUBLICATION_STATUS_LABELS.upcoming
+      ? PUBLICATION_STATUS_LABELS[offlineStatus(code)]
       : notebookCountLabel(online.notebookCount);
   return `${name} (${code}) · ${availability}`;
 }
