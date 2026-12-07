@@ -9,6 +9,7 @@ import {
   OnlineSectionFallback,
 } from "@/app/_components/online-section";
 import { QuotesBackdrop } from "@/app/_components/quotes-backdrop";
+import { TranscriptionSection } from "@/app/_components/transcription-section";
 
 const READING_TILES = [
   {
@@ -53,6 +54,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <TranscriptionSection />
 
       <Suspense fallback={<OnlineSectionFallback />}>
         <OnlineSection />
