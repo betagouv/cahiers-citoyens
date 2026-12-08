@@ -26,6 +26,7 @@ describe("pageSearchMetadata", () => {
         keyword: "",
         pageIndex: 1,
         notebookId: "",
+        display: "single",
       }),
     ).resolves.toEqual({
       title: "Cahiers de Charolles (71)",
@@ -51,6 +52,7 @@ describe("pageSearchMetadata", () => {
       keyword: "",
       pageIndex: 1,
       notebookId: "",
+      display: "single",
     });
 
     expect(metadata.title).toBe(
@@ -64,6 +66,7 @@ describe("pageSearchMetadata", () => {
       keyword: "retraite",
       pageIndex: 2,
       notebookId: "",
+      display: "single",
     });
 
     expect(metadata.title).toBe("« retraite » à Charolles (71), page 2");
@@ -76,6 +79,19 @@ describe("pageSearchMetadata", () => {
       keyword: "",
       pageIndex: 1,
       notebookId: "CC_A",
+      display: "single",
+    });
+
+    expect(metadata.robots).toEqual({ index: false, follow: true });
+  });
+
+  it("n'indexe pas les pages affichées à la suite", async () => {
+    const metadata = await pageSearchMetadata({
+      place: "71106",
+      keyword: "",
+      pageIndex: 1,
+      notebookId: "",
+      display: "continuous",
     });
 
     expect(metadata.robots).toEqual({ index: false, follow: true });
@@ -92,6 +108,7 @@ describe("pageSearchMetadata", () => {
       keyword: "",
       pageIndex: 1,
       notebookId: "",
+      display: "single",
     });
 
     expect(metadata.title).toBe("Rechercher");

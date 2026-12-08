@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listMunicipalityNotebooks } from "@/lib/page-search/municipality-notebooks";
-import { findReaderPage } from "@/lib/page-search/reader-pages";
+import { findReaderPages } from "@/lib/page-search/reader-pages";
 import { renderToHtml } from "@/test/render";
 import { MunicipalityResults } from "./municipality-results";
 
@@ -10,7 +10,10 @@ vi.mock("@/lib/page-search/municipality-notebooks", async (importOriginal) => ({
   >()),
   listMunicipalityNotebooks: vi.fn(),
 }));
-vi.mock("@/lib/page-search/reader-pages", () => ({ findReaderPage: vi.fn() }));
+vi.mock("@/lib/page-search/reader-pages", () => ({
+  findReaderPages: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./not-a-word", () => ({
   NotAWord: ({ keyword }: { keyword: string }) => <p>Pas un mot : {keyword}</p>,
 }));
@@ -46,6 +49,7 @@ function render(props: {
   keyword?: string;
   pageIndex?: number;
   notebookId?: string;
+  display?: "single" | "continuous";
 }) {
   return renderToHtml(
     <MunicipalityResults
@@ -54,6 +58,7 @@ function render(props: {
       keyword={props.keyword ?? ""}
       pageIndex={props.pageIndex ?? 1}
       notebookId={props.notebookId ?? ""}
+      display={props.display ?? "single"}
     />,
   );
 }
@@ -64,20 +69,21 @@ beforeEach(() => {
     notebook("CC_A", "Cahier 1", 10),
     notebook("CC_B", "Cahier 2", 14),
   ]);
-  vi.mocked(findReaderPage).mockReset();
-  vi.mocked(findReaderPage).mockResolvedValue(page);
+  vi.mocked(findReaderPages).mockReset();
+  vi.mocked(findReaderPages).mockResolvedValue([page]);
 });
 
 describe("MunicipalityResults", () => {
   it("lit une page à la fois parmi toutes celles de la commune", async () => {
     const html = await render({ pageIndex: 15 });
 
-    expect(findReaderPage).toHaveBeenCalledWith(
+    expect(findReaderPages).toHaveBeenCalledWith(
       { place: codes, keyword: "", notebookId: "" },
-      15,
+      14,
+      1,
     );
     expect(html).toContain(
-      '<h1 id="results-title" class="fr-h3 fr-mb-2w">24 pages à Pontarlier (25)</h1>',
+      '<h1 id="results-title" class="fr-h3 fr-mb-0">24 pages à Pontarlier (25)</h1>',
     );
     expect(html).toContain(
       'aria-current="true" href="/search?place=25462">Tous les cahiers',
@@ -96,12 +102,38 @@ describe("MunicipalityResults", () => {
     expect(html).toMatch(/aria-current="true" title="Page 15">15</);
   });
 
+  it("affiche dix pages à la suite par écran", async () => {
+    vi.mocked(findReaderPages).mockResolvedValue([
+      page,
+      { ...page, number: 5, text: "Une autre page." },
+    ]);
+
+    const html = await render({ pageIndex: 2, display: "continuous" });
+
+    expect(findReaderPages).toHaveBeenCalledWith(
+      { place: codes, keyword: "", notebookId: "" },
+      10,
+      10,
+    );
+    expect(html).toContain("Cahier 2, page 4</h2>");
+    expect(html).toContain("Cahier 2, page 5</h2>");
+    expect(html).toContain(
+      'href="/search?place=25462&amp;display=continuous&amp;page=3"',
+    );
+    expect(html).not.toContain("page=4");
+    expect(html).toContain(
+      'href="/search?place=25462&amp;notebook=CC_A&amp;display=continuous">Cahier 1 (10 pages)',
+    );
+    expect(html).toMatch(/checked="" value="continuous"/);
+  });
+
   it("filtre sur le cahier choisi et pagine dans ses pages", async () => {
     const html = await render({ keyword: "retraite", notebookId: "CC_A" });
 
     expect(listMunicipalityNotebooks).toHaveBeenCalledWith(codes, "retraite");
-    expect(findReaderPage).toHaveBeenCalledWith(
+    expect(findReaderPages).toHaveBeenCalledWith(
       { place: codes, keyword: "retraite", notebookId: "CC_A" },
+      0,
       1,
     );
     expect(html).toContain(
@@ -126,10 +158,9 @@ describe("MunicipalityResults", () => {
       notebook("CC_A", "Cahier 1", 1),
       notebook("CC_B", "Cahier 2", 0),
     ]);
-    vi.mocked(findReaderPage).mockResolvedValue({
-      ...page,
-      notebookId: "CC_X",
-    });
+    vi.mocked(findReaderPages).mockResolvedValue([
+      { ...page, notebookId: "CC_X" },
+    ]);
 
     const html = await render({ keyword: "retraite" });
 
@@ -151,7 +182,7 @@ describe("MunicipalityResults", () => {
   });
 
   it("propose de revenir au début au-delà de la dernière page", async () => {
-    vi.mocked(findReaderPage).mockResolvedValue(undefined);
+    vi.mocked(findReaderPages).mockResolvedValue([]);
 
     const html = await render({ pageIndex: 99 });
 
@@ -171,7 +202,7 @@ describe("MunicipalityResults", () => {
       "Aucune page publiée à Pontarlier (25) pour l’instant",
     );
     expect(html).toContain("Voir l’état de publication");
-    expect(findReaderPage).not.toHaveBeenCalled();
+    expect(findReaderPages).not.toHaveBeenCalled();
   });
 
   it("passe la main à `NotAWord` pour un mot absent de la commune", async () => {

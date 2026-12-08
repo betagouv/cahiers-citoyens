@@ -34,13 +34,14 @@ function readerCondition({
   );
 }
 
-// La page de rang `index` (à partir de 1), cahier par cahier puis dans
-// l'ordre des pages : une page par écran de résultats.
-export async function findReaderPage(
+// Les pages à partir du rang `offset` (à partir de 0), cahier par cahier puis
+// dans l'ordre des pages : `limit` pages par écran de résultats.
+export function findReaderPages(
   filter: ReaderFilter,
-  index: number,
-): Promise<ReaderPage | undefined> {
-  const [row] = await getDatabase()
+  offset: number,
+  limit: number,
+): Promise<ReaderPage[]> {
+  return getDatabase()
     .select({
       notebookId: pages.notebookId,
       number: pages.number,
@@ -53,9 +54,8 @@ export async function findReaderPage(
     .innerJoin(notebooks, eq(notebooks.id, pages.notebookId))
     .where(readerCondition(filter))
     .orderBy(asc(pages.notebookId), asc(pages.number))
-    .limit(1)
-    .offset(index - 1);
-  return row;
+    .limit(limit)
+    .offset(offset);
 }
 
 export interface ExportedPage {

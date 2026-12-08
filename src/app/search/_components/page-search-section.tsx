@@ -47,6 +47,7 @@ function Results({
         keyword={search.keyword}
         pageIndex={search.pageIndex}
         notebookId={search.notebookId}
+        display={search.display}
       />
     );
   }
@@ -108,7 +109,7 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
         )}
         {searching && (
           <Suspense
-            key={`${search.place}|${search.keyword}|${search.notebookId}|${search.pageIndex}`}
+            key={`${search.place}|${search.keyword}|${search.notebookId}|${search.display}|${search.pageIndex}`}
             fallback={<p role="status">Recherche des pages…</p>}
           >
             <Results place={place} search={search} />

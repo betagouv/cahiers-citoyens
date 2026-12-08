@@ -12,13 +12,15 @@ vi.mock("@/lib/page-search/municipality-notebooks", () => ({
 vi.mock("./municipality-results", () => ({
   MunicipalityResults: ({
     notebookId,
+    display,
     pageIndex,
   }: {
     notebookId: string;
+    display: string;
     pageIndex: number;
   }) => (
     <p>
-      Commune {notebookId} {pageIndex}
+      Commune {notebookId} {display} {pageIndex}
     </p>
   ),
 }));
@@ -55,7 +57,13 @@ describe("PageSearchSection", () => {
 
     const html = await renderToHtml(
       <PageSearchSection
-        search={{ place: "971,972", keyword: "", pageIndex: 2, notebookId: "" }}
+        search={{
+          place: "971,972",
+          keyword: "",
+          pageIndex: 2,
+          notebookId: "",
+          display: "single",
+        }}
       />,
     );
 
@@ -97,6 +105,7 @@ describe("PageSearchSection", () => {
           keyword: "",
           pageIndex: 3,
           notebookId: "CC_A",
+          display: "continuous",
         }}
       />,
     );
@@ -107,7 +116,7 @@ describe("PageSearchSection", () => {
     );
     expect(html).toMatch(/href="\/search\?place=25"[^>]*>Doubs \(25\)<\/a>/);
     expect(html).toContain('aria-current="page">Pontarlier</a>');
-    expect(html).toContain("Commune CC_A 3");
+    expect(html).toContain("Commune CC_A continuous 3");
     expect(html).not.toContain("<h1");
   });
 
@@ -141,7 +150,13 @@ describe("PageSearchSection", () => {
 
       const html = await renderToHtml(
         <PageSearchSection
-          search={{ place: "25462", keyword: "", pageIndex: 1, notebookId: "" }}
+          search={{
+            place: "25462",
+            keyword: "",
+            pageIndex: 1,
+            notebookId: "",
+            display: "single",
+          }}
         />,
       );
 
@@ -159,6 +174,7 @@ describe("PageSearchSection", () => {
           keyword: "retraite",
           pageIndex: 1,
           notebookId: "",
+          display: "single",
         }}
       />,
     );
@@ -171,7 +187,13 @@ describe("PageSearchSection", () => {
 
     const html = await renderToHtml(
       <PageSearchSection
-        search={{ place: "", keyword: "", pageIndex: 1, notebookId: "" }}
+        search={{
+          place: "",
+          keyword: "",
+          pageIndex: 1,
+          notebookId: "",
+          display: "single",
+        }}
       />,
     );
 
@@ -193,6 +215,7 @@ describe("PageSearchSection", () => {
           keyword: "retraite",
           pageIndex: 1,
           notebookId: "",
+          display: "single",
         }}
       />,
     );
@@ -215,7 +238,7 @@ describe("PageSearchSection", () => {
 // Clé du formulaire rendu par la section : elle doit changer avec la recherche.
 async function formKey(place: string, keyword: string) {
   const section: unknown = await PageSearchSection({
-    search: { place, keyword, pageIndex: 1, notebookId: "" },
+    search: { place, keyword, pageIndex: 1, notebookId: "", display: "single" },
   });
   if (!isValidElement<{ children: ReactNode }>(section)) return undefined;
   const [wrapper] = Children.toArray(section.props.children);

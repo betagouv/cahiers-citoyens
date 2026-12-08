@@ -1,10 +1,43 @@
 import Link from "next/link";
 import { fr } from "@codegouvfr/react-dsfr";
-import { HighlightedText } from "@/app/_components/highlighted-text";
 import { notebookHref, pageImageSrc } from "@/lib/notebook-links";
-import { keywordWords, splitKeyword } from "@/lib/page-search/keyword-match";
+import { keywordWords } from "@/lib/page-search/keyword-match";
 import type { ReaderPage } from "@/lib/page-search/reader-pages";
 import { PageThumbnail } from "./page-thumbnail";
+import { TranscriptionText } from "./transcription-text";
+
+// L'identifiant du titre d'une carte : unique quand les pages se suivent.
+function titleId(page: ReaderPage): string {
+  return `reader-page-${page.notebookId}-${page.number}`;
+}
+
+// La transcription, précédée de l'avis sur les passages masqués.
+function ReaderPageText({ text, keyword }: { text: string; keyword: string }) {
+  if (text === "") {
+    return (
+      <p className="fr-mb-0 max-w-[680px] text-[var(--text-mention-grey)]">
+        Aucun texte transcrit sur cette page.
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className="fr-text--sm fr-mb-2w text-[var(--text-mention-grey)]">
+        Les noms, adresses et numéros de téléphone sont masqués pour protéger
+        les personnes.{" "}
+        <Link
+          href="/faq"
+          className="text-[var(--text-action-high-blue-france)]"
+        >
+          Pourquoi ?
+        </Link>
+      </p>
+      <p className="fr-mb-0 max-w-[680px] whitespace-pre-line">
+        <TranscriptionText text={text} words={keywordWords(keyword)} />
+      </p>
+    </>
+  );
+}
 
 // Une page trouvée, lue en entier : sa transcription, le mot-clé surligné,
 // la page numérisée en vignette, puis la source (cahier et page).
@@ -19,25 +52,15 @@ export function ReaderPageCard({
 }) {
   return (
     <article
-      aria-labelledby="reader-page-title"
+      aria-labelledby={titleId(page)}
       className="w-full bg-[var(--background-default-grey)] shadow-[var(--overlap-shadow)]"
     >
-      <h2 id="reader-page-title" className={fr.cx("fr-sr-only")}>
+      <h2 id={titleId(page)} className={fr.cx("fr-sr-only")}>
         {notebookLabel}, page {page.number}
       </h2>
       <div className="flex flex-col gap-6 px-4 pt-6 pb-6 md:flex-row md:px-10 md:pt-10">
         <div className="min-w-0 flex-1">
-          {page.text === "" ? (
-            <p className="fr-mb-0 max-w-[680px] text-[var(--text-mention-grey)]">
-              Aucun texte transcrit sur cette page.
-            </p>
-          ) : (
-            <p className="fr-mb-0 max-w-[680px] whitespace-pre-line">
-              <HighlightedText
-                segments={splitKeyword(page.text, keywordWords(keyword))}
-              />
-            </p>
-          )}
+          <ReaderPageText text={page.text} keyword={keyword} />
         </div>
         {page.onlineVersion !== null && (
           <PageThumbnail

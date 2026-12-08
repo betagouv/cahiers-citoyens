@@ -22,11 +22,16 @@ describe("ReaderPageCard", () => {
     );
 
     expect(html).toContain(
-      '<h2 id="reader-page-title" class="fr-sr-only">Cahier 1, page 3</h2>',
+      '<h2 id="reader-page-CC_A-3" class="fr-sr-only">Cahier 1, page 3</h2>',
     );
     expect(html).toMatch(
       /Une petite <mark[^>]*>retraite<\/mark>\.\nRien de plus\./,
     );
+    expect(html).toContain('aria-labelledby="reader-page-CC_A-3"');
+    expect(html).toContain(
+      "Les noms, adresses et numéros de téléphone sont masqués pour protéger les personnes.",
+    );
+    expect(html).toMatch(/href="\/faq"[^>]*>Pourquoi \?<\/a>/);
     expect(html).toContain('alt="Image numérisée de la page 3"');
     expect(html).toContain('src="/notebooks/CC_A/pages/3?v=2"');
     expect(html).toMatch(
@@ -41,6 +46,20 @@ describe("ReaderPageCard", () => {
     );
   });
 
+  it("montre en gris les passages masqués", async () => {
+    const html = await renderToHtml(
+      <ReaderPageCard
+        page={{ ...page, text: "Je m’appelle [Nom 1], retraite." }}
+        notebookLabel="Cahier 1"
+        keyword="retraite"
+      />,
+    );
+
+    expect(html).toMatch(
+      /Je m’appelle <span class="font-medium text-\[var\(--text-mention-grey\)\]">\[Nom 1\]<\/span>, <mark[^>]*>retraite<\/mark>\./,
+    );
+  });
+
   it("se passe de vignette et signale une page sans texte", async () => {
     const html = await renderToHtml(
       <ReaderPageCard
@@ -51,6 +70,7 @@ describe("ReaderPageCard", () => {
     );
 
     expect(html).toContain("Aucun texte transcrit sur cette page.");
+    expect(html).not.toContain("Pourquoi ?");
     expect(html).not.toContain("<img");
     expect(html).toContain('href="/notebooks/CC_A#page-3"');
   });

@@ -8,12 +8,14 @@ describe("parsePageSearch", () => {
       keyword: "retraite",
       pageIndex: 1,
       notebookId: "",
+      display: "single",
     });
     expect(parsePageSearch({ place: [" 71106 ", "25"], page: "3" })).toEqual({
       place: "71106",
       keyword: "",
       pageIndex: 3,
       notebookId: "",
+      display: "single",
     });
   });
 
@@ -26,12 +28,30 @@ describe("parsePageSearch", () => {
     ).toMatchObject({ notebookId: "" });
   });
 
+  it("lit l'affichage des pages à la suite, une page par écran sinon", () => {
+    expect(
+      parsePageSearch({ place: "25462", display: ["continuous", "single"] }),
+    ).toMatchObject({ display: "continuous" });
+    expect(
+      parsePageSearch({ place: "25462", display: "grille" }),
+    ).toMatchObject({ display: "single" });
+  });
+
   it("laisse une question seule à la recherche en langage courant", () => {
     expect(parsePageSearch({ q: "médecin" })).toBeUndefined();
   });
 });
 
 describe("pageSearchHref", () => {
+  it("garde l'affichage des pages à la suite", () => {
+    expect(pageSearchHref("25462", "", 2, "CC_A", "continuous")).toBe(
+      "/search?place=25462&notebook=CC_A&display=continuous&page=2",
+    );
+    expect(pageSearchHref("25462", "", 1, "", "single")).toBe(
+      "/search?place=25462",
+    );
+  });
+
   it("construit le lien d'une page de résultats", () => {
     expect(pageSearchHref("71106", "retraite", 1)).toBe(
       "/search?place=71106&q=retraite",
