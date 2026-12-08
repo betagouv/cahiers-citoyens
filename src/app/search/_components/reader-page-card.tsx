@@ -26,13 +26,13 @@ export function ReaderPageCard({
         {notebookLabel}, page {page.number}
       </h2>
       <div className="flex flex-col gap-6 px-4 pt-6 pb-6 md:flex-row md:px-10 md:pt-10">
-        <div className="max-w-[680px] min-w-0 flex-1">
+        <div className="min-w-0 flex-1">
           {page.text === "" ? (
-            <p className="fr-mb-0 text-[var(--text-mention-grey)]">
+            <p className="fr-mb-0 max-w-[680px] text-[var(--text-mention-grey)]">
               Aucun texte transcrit sur cette page.
             </p>
           ) : (
-            <p className="fr-mb-0 whitespace-pre-line">
+            <p className="fr-mb-0 max-w-[680px] whitespace-pre-line">
               <HighlightedText
                 segments={splitKeyword(page.text, keywordWords(keyword))}
               />
