@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { findReaderPage, listReaderPages } from "./reader-pages";
+import { findReaderPages, listReaderPages } from "./reader-pages";
 
 const fake = await vi.hoisted(async () => {
   const { createFakePostgres } = await import("../../test/fake-postgres");
@@ -14,35 +14,42 @@ beforeEach(() => {
   fake.reset();
 });
 
-describe("findReaderPage", () => {
-  it("lit la page de rang demandé, dans l'ordre des cahiers", async () => {
+describe("findReaderPages", () => {
+  it("lit les pages à partir du rang demandé, dans l'ordre des cahiers", async () => {
     fake.reply([["CC_1", 3, 1200, 1700, "Texte de la page", 2]]);
 
     await expect(
-      findReaderPage({ place: pontarlier, keyword: "", notebookId: "" }, 3),
-    ).resolves.toEqual({
-      notebookId: "CC_1",
-      number: 3,
-      width: 1200,
-      height: 1700,
-      text: "Texte de la page",
-      onlineVersion: 2,
-    });
+      findReaderPages(
+        { place: pontarlier, keyword: "", notebookId: "" },
+        20,
+        10,
+      ),
+    ).resolves.toEqual([
+      {
+        notebookId: "CC_1",
+        number: 3,
+        width: 1200,
+        height: 1700,
+        text: "Texte de la page",
+        onlineVersion: 2,
+      },
+    ]);
     const [{ sql, params }] = fake.queries;
     expect(sql).toContain(
       'order by "pages"."notebook_id" asc, "pages"."number" asc limit $',
     );
     expect(sql).not.toContain("plainto_tsquery");
-    expect(params.slice(-2)).toEqual([1, 2]);
+    expect(params.slice(-2)).toEqual([10, 20]);
   });
 
   it("filtre par mot-clé et par cahier", async () => {
     await expect(
-      findReaderPage(
+      findReaderPages(
         { place: pontarlier, keyword: "retraite", notebookId: "CC_2" },
+        0,
         1,
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual([]);
 
     const [{ sql, params }] = fake.queries;
     expect(sql).toContain("plainto_tsquery('simple', $");
