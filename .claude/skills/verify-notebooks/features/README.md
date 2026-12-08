@@ -36,6 +36,7 @@ Un titre H1, un paragraphe de comportement visible, puis exactement quatre H2 : 
 - [Gabarit DSFR](./dsfr-layout.md) — en-tête, navigation, paramètres d'affichage, pied de page, liens d'évitement, titre de page, communs à toutes les pages.
 - [Cahiers : liste et page d'un cahier](./notebooks.md) — tableau paginé, pages en image à côté de leur transcription, route des images, retrait, 404.
 - [Recherche](./search.md) — pages d'un lieu et d'un mot-clé (liste paginée, extraits surlignés) ; question en langage courant, réponse sourcée, replis quand Albert est indisponible.
+- [Ingestion des dépôts](./ingestion.md) — URL signée de dépôt, signal de dépôt, santé du job, ingestion et retrait en local.
 - [Accueil](./home.md) — recherche par lieu et mot-clé avec suggestions et nombre de pages, carte MapLibre des départements publiés, étiquettes par zone, tuiles de lecture.
 
 ## État de vérification
@@ -56,4 +57,4 @@ Un titre H1, un paragraphe de comportement visible, puis exactement quatre H2 : 
 
 **Vérifié de bout en bout le 2026-11-06, en dev et en `--prod` :** `layout-header`, `layout-footer`.
 
-**Dérivé du code sans exécution :** le comportement de `layout-skip-links` au clavier (liens présents dans le `snapshot`, navigation par Tab non exercée).
+**Dérivé du code sans exécution :** le comportement de `layout-skip-links` au clavier (liens présents dans le `snapshot`, navigation par Tab non exercée) ; toute la fiche `ingestion.md` (`ingest-upload-url`, `ingest-notify`, `ingest-health`, `ingest-run`, `ingest-withdraw` hors ce que citent `notebooks.md` et `search.md`) ; `search-pages-form-reset` (couvert par un test unitaire, parcours navigateur non exercé).
