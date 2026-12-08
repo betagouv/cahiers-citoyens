@@ -36,6 +36,9 @@ describe("ReaderPageCard", () => {
       /href="\/notebooks\/CC_A\?q=retraite#page-3"[^>]*>Cahier 1<\/a>/,
     );
     expect(html).toContain("<strong>Page 3</strong>");
+    expect(html).toMatch(
+      /href="\/report"[^>]*>Signaler<span class="fr-sr-only"> la page 3 du Cahier 1<\/span><\/a>/,
+    );
   });
 
   it("se passe de vignette et signale une page sans texte", async () => {

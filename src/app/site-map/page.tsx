@@ -10,6 +10,7 @@ const SITE_PAGES = [
   { href: "/understanding", label: "Comprendre les cahiers" },
   { href: "/publication", label: "Publication des cahiers" },
   { href: "/faq", label: "Questions fréquentes" },
+  { href: "/report", label: "Signaler une page" },
   { href: "/accessibility", label: "Accessibilité" },
   { href: "/legal-notice", label: "Mentions légales" },
   { href: "/personal-data", label: "Données personnelles" },
