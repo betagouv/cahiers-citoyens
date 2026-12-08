@@ -48,21 +48,50 @@ export function ReaderPageCard({
           />
         )}
       </div>
-      <footer className="border-t border-[var(--border-default-grey)] px-4 py-4 md:px-6">
-        <p className="fr-text--xs fr-mb-0 flex items-center gap-1">
-          <Link
-            href={notebookHref(page.notebookId, page.number, keyword)}
-            className="text-[var(--text-mention-grey)]"
-          >
-            {notebookLabel}
-          </Link>
-          <span
-            aria-hidden="true"
-            className={fr.cx("fr-icon-arrow-right-s-line", "fr-icon--sm")}
-          />
-          <strong>Page {page.number}</strong>
-        </p>
-      </footer>
+      <ReaderPageFooter
+        page={page}
+        notebookLabel={notebookLabel}
+        keyword={keyword}
+      />
     </article>
+  );
+}
+
+// La source de la page (cahier et page) et le bouton « Signaler ».
+function ReaderPageFooter({
+  page,
+  notebookLabel,
+  keyword,
+}: {
+  page: ReaderPage;
+  notebookLabel: string;
+  keyword: string;
+}) {
+  return (
+    <footer className="flex items-center justify-between gap-4 border-t border-[var(--border-default-grey)] px-4 py-4 md:px-6">
+      <p className="fr-text--xs fr-mb-0 flex items-center gap-1">
+        <Link
+          href={notebookHref(page.notebookId, page.number, keyword)}
+          className="text-[var(--text-mention-grey)]"
+        >
+          {notebookLabel}
+        </Link>
+        <span
+          aria-hidden="true"
+          className={fr.cx("fr-icon-arrow-right-s-line", "fr-icon--sm")}
+        />
+        <strong>Page {page.number}</strong>
+      </p>
+      <Link
+        href="/report"
+        className={fr.cx("fr-btn", "fr-btn--tertiary-no-outline", "fr-btn--sm")}
+      >
+        Signaler
+        <span className={fr.cx("fr-sr-only")}>
+          {" "}
+          la page {page.number} du {notebookLabel}
+        </span>
+      </Link>
+    </footer>
   );
 }

@@ -13,7 +13,7 @@ Chaque page porte le gabarit de l'État : liens d'évitement, en-tête avec le b
 
 ## How to get to it (user POV)
 
-- Ouvrir n'importe quelle page : `/`, `/understanding`, `/publication`, `/faq`, `/accessibility`, `/legal-notice`, `/personal-data`, `/site-map`, `/search`, `/notebooks`, `/notebooks/<id>`.
+- Ouvrir n'importe quelle page : `/`, `/understanding`, `/publication`, `/faq`, `/report`, `/accessibility`, `/legal-notice`, `/personal-data`, `/site-map`, `/search`, `/notebooks`, `/notebooks/<id>`.
 - Les liens d'évitement apparaissent à la première tabulation.
 
 ## Driving it with agent-browser
