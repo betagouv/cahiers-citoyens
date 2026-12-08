@@ -52,7 +52,7 @@ export function ReaderPageCard({
         <p className="fr-text--xs fr-mb-0 flex items-center gap-1">
           <Link
             href={notebookHref(page.notebookId, page.number, keyword)}
-            className="text-[var(--text-mention-grey)] underline"
+            className="text-[var(--text-mention-grey)]"
           >
             {notebookLabel}
           </Link>
