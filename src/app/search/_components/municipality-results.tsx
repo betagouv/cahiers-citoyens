@@ -35,7 +35,12 @@ function ReadingNotice() {
       />
       <span>
         Vous lisez la transcription des pages manuscrites.{" "}
-        <Link href="/understanding">Comprendre les cahiers</Link>
+        <Link
+          href="/understanding"
+          className="text-[var(--text-action-high-blue-france)]"
+        >
+          Comprendre les cahiers
+        </Link>
       </span>
     </p>
   );
