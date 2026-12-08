@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { renderToHtml } from "@/test/render";
+import { ReaderPageCard } from "./reader-page-card";
+
+const page = {
+  notebookId: "CC_A",
+  number: 3,
+  width: 1200,
+  height: 1700,
+  text: "Une petite retraite.\nRien de plus.",
+  onlineVersion: 2,
+};
+
+describe("ReaderPageCard", () => {
+  it("montre le texte entier, la vignette et la source", async () => {
+    const html = await renderToHtml(
+      <ReaderPageCard
+        page={page}
+        notebookLabel="Cahier 1"
+        keyword="retraite"
+      />,
+    );
+
+    expect(html).toContain(
+      '<h2 id="reader-page-title" class="fr-sr-only">Cahier 1, page 3</h2>',
+    );
+    expect(html).toMatch(
+      /Une petite <mark[^>]*>retraite<\/mark>\.\nRien de plus\./,
+    );
+    expect(html).toContain('alt="Image numérisée de la page 3"');
+    expect(html).toContain('src="/notebooks/CC_A/pages/3?v=2"');
+    expect(html).toMatch(
+      /href="\/notebooks\/CC_A\/pages\/3\?v=2"[^>]*>Voir l’original<\/a>/,
+    );
+    expect(html).toMatch(
+      /href="\/notebooks\/CC_A\?q=retraite#page-3"[^>]*>Cahier 1<\/a>/,
+    );
+    expect(html).toContain("<strong>Page 3</strong>");
+  });
+
+  it("se passe de vignette et signale une page sans texte", async () => {
+    const html = await renderToHtml(
+      <ReaderPageCard
+        page={{ ...page, text: "", onlineVersion: null }}
+        notebookLabel="Cahier 2"
+        keyword=""
+      />,
+    );
+
+    expect(html).toContain("Aucun texte transcrit sur cette page.");
+    expect(html).not.toContain("<img");
+    expect(html).toContain('href="/notebooks/CC_A#page-3"');
+  });
+});

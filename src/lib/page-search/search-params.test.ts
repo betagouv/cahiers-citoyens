@@ -7,12 +7,23 @@ describe("parsePageSearch", () => {
       place: "",
       keyword: "retraite",
       pageIndex: 1,
+      notebookId: "",
     });
     expect(parsePageSearch({ place: [" 71106 ", "25"], page: "3" })).toEqual({
       place: "71106",
       keyword: "",
       pageIndex: 3,
+      notebookId: "",
     });
+  });
+
+  it("garde le cahier choisi, et ignore une valeur trop longue", () => {
+    expect(
+      parsePageSearch({ place: "25462", notebook: [" CC_25462_1 ", "x"] }),
+    ).toMatchObject({ notebookId: "CC_25462_1" });
+    expect(
+      parsePageSearch({ place: "25462", notebook: "x".repeat(201) }),
+    ).toMatchObject({ notebookId: "" });
   });
 
   it("laisse une question seule à la recherche en langage courant", () => {
@@ -30,6 +41,9 @@ describe("pageSearchHref", () => {
     );
     expect(pageSearchHref("", "impôts", 1)).toBe(
       "/search?place=&q=imp%C3%B4ts",
+    );
+    expect(pageSearchHref("25462", "", 3, "CC_1")).toBe(
+      "/search?place=25462&notebook=CC_1&page=3",
     );
   });
 });

@@ -54,7 +54,7 @@ describe("NotAWord", () => {
     expect(suggestWords).toHaveBeenCalledWith("retr", charolles.codes);
     expect(listPages).toHaveBeenCalledWith(charolles.codes, "", 2);
     expect(html).toMatch(
-      /<h2 id="word-notice-title"[^>]*>« retr » n’est pas un mot des cahiers de Charolles \(71\)<\/h2>/,
+      /<h1 id="word-notice-title"[^>]*>« retr » n’est pas un mot des cahiers de Charolles \(71\)<\/h1>/,
     );
     expect(html).toContain(">retraite</a> (7 pages)");
     expect(html).toMatch(

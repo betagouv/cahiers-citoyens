@@ -45,7 +45,7 @@ describe("PageResults", () => {
     expect(countPages).toHaveBeenCalledWith(charolles.codes, "retraite");
     expect(listPages).toHaveBeenCalledWith(charolles.codes, "retraite", 1);
     expect(html).toContain(
-      "7 pages à Charolles (71) contiennent « retraite »</h2>",
+      "7 pages à Charolles (71) contiennent « retraite »</h1>",
     );
     expect(html).toContain("<ol");
     expect(html).not.toContain("fr-pagination");
