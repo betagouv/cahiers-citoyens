@@ -1,0 +1,68 @@
+import Link from "next/link";
+import { fr } from "@codegouvfr/react-dsfr";
+import { HighlightedText } from "@/app/_components/highlighted-text";
+import { notebookHref, pageImageSrc } from "@/lib/notebook-links";
+import { keywordWords, splitKeyword } from "@/lib/page-search/keyword-match";
+import type { ReaderPage } from "@/lib/page-search/reader-pages";
+import { PageThumbnail } from "./page-thumbnail";
+
+// Une page trouvée, lue en entier : sa transcription, le mot-clé surligné,
+// la page numérisée en vignette, puis la source (cahier et page).
+export function ReaderPageCard({
+  page,
+  notebookLabel,
+  keyword,
+}: {
+  page: ReaderPage;
+  notebookLabel: string;
+  keyword: string;
+}) {
+  return (
+    <article
+      aria-labelledby="reader-page-title"
+      className="w-full bg-[var(--background-default-grey)] shadow-[var(--overlap-shadow)]"
+    >
+      <h2 id="reader-page-title" className={fr.cx("fr-sr-only")}>
+        {notebookLabel}, page {page.number}
+      </h2>
+      <div className="flex flex-col gap-6 px-4 pt-6 pb-6 md:flex-row md:px-10 md:pt-10">
+        <div className="max-w-[680px] min-w-0 flex-1">
+          {page.text === "" ? (
+            <p className="fr-mb-0 text-[var(--text-mention-grey)]">
+              Aucun texte transcrit sur cette page.
+            </p>
+          ) : (
+            <p className="fr-mb-0 whitespace-pre-line">
+              <HighlightedText
+                segments={splitKeyword(page.text, keywordWords(keyword))}
+              />
+            </p>
+          )}
+        </div>
+        {page.onlineVersion !== null && (
+          <PageThumbnail
+            src={pageImageSrc(page.notebookId, page.number, page.onlineVersion)}
+            number={page.number}
+            width={page.width}
+            height={page.height}
+          />
+        )}
+      </div>
+      <footer className="border-t border-[var(--border-default-grey)] px-4 py-4 md:px-6">
+        <p className="fr-text--xs fr-mb-0 flex items-center gap-1">
+          <Link
+            href={notebookHref(page.notebookId, page.number, keyword)}
+            className="text-[var(--text-mention-grey)] underline"
+          >
+            {notebookLabel}
+          </Link>
+          <span
+            aria-hidden="true"
+            className={fr.cx("fr-icon-arrow-right-s-line", "fr-icon--sm")}
+          />
+          <strong>Page {page.number}</strong>
+        </p>
+      </footer>
+    </article>
+  );
+}

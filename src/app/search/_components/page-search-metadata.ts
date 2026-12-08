@@ -7,15 +7,19 @@ import type { PageSearch } from "@/lib/page-search/search-params";
 import { resolvePlaceForRequest } from "./resolve-place";
 
 // Titre et description propres à chaque recherche. Les pages d'un lieu sont
-// indexables (une par commune ou département) ; une recherche par mot-clé ne
-// l'est pas, pour ne pas multiplier des pages de résultats presque vides.
+// indexables (une par commune ou département) ; une recherche par mot-clé ou
+// filtrée sur un cahier ne l'est pas, pour ne pas multiplier des pages de
+// résultats presque vides ou en double.
 export async function pageSearchMetadata(
   search: PageSearch,
 ): Promise<Metadata> {
   const resolution = await resolvePlaceForRequest(search.place);
   const label =
     resolution.status === "found" ? resolution.place.displayName : undefined;
-  const indexable = resolution.status === "found" && search.keyword === "";
+  const indexable =
+    resolution.status === "found" &&
+    search.keyword === "" &&
+    search.notebookId === "";
   return {
     title: searchTitle(search.keyword, label, search.pageIndex),
     description: searchDescription(search.keyword, label),

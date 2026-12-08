@@ -35,20 +35,20 @@ export async function NotAWord({
   ]);
   if (!placeHasPages && suggestions.length === 0) {
     return (
-      <section aria-labelledby="results-title" className="fr-mt-6w">
-        <h2 id="results-title" className={fr.cx("fr-h4")}>
+      <section aria-labelledby="results-title">
+        <h1 id="results-title" className={fr.cx("fr-h3")}>
           {resultsSummary(0, keyword, place?.displayName)}
-        </h2>
+        </h1>
         <NoPages />
       </section>
     );
   }
   return (
     <>
-      <section aria-labelledby="word-notice-title" className="fr-mt-6w">
-        <h2 id="word-notice-title" className={fr.cx("fr-h4")}>
+      <section aria-labelledby="word-notice-title">
+        <h1 id="word-notice-title" className={fr.cx("fr-h3")}>
           {notAWordTitle(keyword, place?.displayName)}
-        </h2>
+        </h1>
         <WordAlternatives
           suggestions={suggestions}
           placeCode={placeCode}

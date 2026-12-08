@@ -39,10 +39,10 @@ export async function PageResults({
     );
   }
   return (
-    <section aria-labelledby="results-title" className="fr-mt-6w">
-      <h2 id="results-title" className={fr.cx("fr-h4")}>
+    <section aria-labelledby="results-title">
+      <h1 id="results-title" className={fr.cx("fr-h3")}>
         {resultsSummary(total, keyword, place?.displayName)}
-      </h2>
+      </h1>
       {total === 0 ? (
         <NoPages />
       ) : (

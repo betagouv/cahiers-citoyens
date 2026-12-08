@@ -2,9 +2,26 @@ import { Children, type ReactNode, isValidElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToHtml } from "@/test/render";
 import { PageSearchSection } from "./page-search-section";
+import { listMunicipalityNotebooks } from "@/lib/page-search/municipality-notebooks";
 import { resolvePlaceForRequest } from "./resolve-place";
 
 vi.mock("./resolve-place", () => ({ resolvePlaceForRequest: vi.fn() }));
+vi.mock("@/lib/page-search/municipality-notebooks", () => ({
+  listMunicipalityNotebooks: vi.fn(),
+}));
+vi.mock("./municipality-results", () => ({
+  MunicipalityResults: ({
+    notebookId,
+    pageIndex,
+  }: {
+    notebookId: string;
+    pageIndex: number;
+  }) => (
+    <p>
+      Commune {notebookId} {pageIndex}
+    </p>
+  ),
+}));
 vi.mock("./page-results", () => ({
   PageResults: ({
     keyword,
@@ -21,6 +38,7 @@ vi.mock("./page-results", () => ({
 
 beforeEach(() => {
   vi.mocked(resolvePlaceForRequest).mockReset();
+  vi.mocked(listMunicipalityNotebooks).mockReset();
 });
 
 describe("PageSearchSection", () => {
@@ -37,7 +55,7 @@ describe("PageSearchSection", () => {
 
     const html = await renderToHtml(
       <PageSearchSection
-        search={{ place: "971,972", keyword: "", pageIndex: 2 }}
+        search={{ place: "971,972", keyword: "", pageIndex: 2, notebookId: "" }}
       />,
     );
 
@@ -46,6 +64,89 @@ describe("PageSearchSection", () => {
       /<input[^>]*name="place"[^>]*value="Guadeloupe, Martinique"/,
     );
     expect(html).toContain("Résultats  2");
+    expect(html).toContain('aria-current="page">Guadeloupe, Martinique</a>');
+    expect(listMunicipalityNotebooks).not.toHaveBeenCalled();
+  });
+
+  const pontarlier = {
+    codes: { kind: "municipality", code: "25462" },
+    label: "Pontarlier (25)",
+    displayName: "Pontarlier (25)",
+    pageCount: 24,
+  } as const;
+
+  it("lit une commune page par page, sous le fil de son département", async () => {
+    vi.mocked(resolvePlaceForRequest).mockResolvedValue({
+      status: "found",
+      place: pontarlier,
+    });
+    vi.mocked(listMunicipalityNotebooks).mockResolvedValue([
+      {
+        id: "CC_A",
+        label: "Cahier 1",
+        pageCount: 10,
+        departmentName: "Doubs",
+        departmentCode: "25",
+      },
+    ]);
+
+    const html = await renderToHtml(
+      <PageSearchSection
+        search={{
+          place: "25462",
+          keyword: "",
+          pageIndex: 3,
+          notebookId: "CC_A",
+        }}
+      />,
+    );
+
+    expect(listMunicipalityNotebooks).toHaveBeenCalledWith(
+      pontarlier.codes,
+      "",
+    );
+    expect(html).toMatch(/href="\/search\?place=25"[^>]*>Doubs \(25\)<\/a>/);
+    expect(html).toContain('aria-current="page">Pontarlier</a>');
+    expect(html).toContain("Commune CC_A 3");
+    expect(html).not.toContain("<h1");
+  });
+
+  it("se passe du département quand les cahiers ne le donnent pas", async () => {
+    vi.mocked(resolvePlaceForRequest).mockResolvedValue({
+      status: "found",
+      place: pontarlier,
+    });
+    for (const notebooks of [
+      [],
+      [
+        {
+          id: "CC_A",
+          label: "Cahier 1",
+          pageCount: 10,
+          departmentName: null,
+          departmentCode: null,
+        },
+      ],
+      [
+        {
+          id: "CC_A",
+          label: "Cahier 1",
+          pageCount: 10,
+          departmentName: "Doubs",
+          departmentCode: null,
+        },
+      ],
+    ]) {
+      vi.mocked(listMunicipalityNotebooks).mockResolvedValue(notebooks);
+
+      const html = await renderToHtml(
+        <PageSearchSection
+          search={{ place: "25462", keyword: "", pageIndex: 1, notebookId: "" }}
+        />,
+      );
+
+      expect(html).not.toContain("Doubs");
+    }
   });
 
   it("cherche un mot-clé dans toute la France", async () => {
@@ -53,7 +154,12 @@ describe("PageSearchSection", () => {
 
     const html = await renderToHtml(
       <PageSearchSection
-        search={{ place: "", keyword: "retraite", pageIndex: 1 }}
+        search={{
+          place: "",
+          keyword: "retraite",
+          pageIndex: 1,
+          notebookId: "",
+        }}
       />,
     );
 
@@ -64,10 +170,13 @@ describe("PageSearchSection", () => {
     vi.mocked(resolvePlaceForRequest).mockResolvedValue({ status: "none" });
 
     const html = await renderToHtml(
-      <PageSearchSection search={{ place: "", keyword: "", pageIndex: 1 }} />,
+      <PageSearchSection
+        search={{ place: "", keyword: "", pageIndex: 1, notebookId: "" }}
+      />,
     );
 
     expect(html).toContain("Saisissez un lieu, un mot-clé, ou les deux");
+    expect(html).toContain("Rechercher dans les cahiers</h1>");
     expect(html).not.toContain("Résultats");
   });
 
@@ -79,7 +188,12 @@ describe("PageSearchSection", () => {
 
     const html = await renderToHtml(
       <PageSearchSection
-        search={{ place: "Nulle part", keyword: "retraite", pageIndex: 1 }}
+        search={{
+          place: "Nulle part",
+          keyword: "retraite",
+          pageIndex: 1,
+          notebookId: "",
+        }}
       />,
     );
 
@@ -101,7 +215,7 @@ describe("PageSearchSection", () => {
 // Clé du formulaire rendu par la section : elle doit changer avec la recherche.
 async function formKey(place: string, keyword: string) {
   const section: unknown = await PageSearchSection({
-    search: { place, keyword, pageIndex: 1 },
+    search: { place, keyword, pageIndex: 1, notebookId: "" },
   });
   if (!isValidElement<{ children: ReactNode }>(section)) return undefined;
   const [wrapper] = Children.toArray(section.props.children);

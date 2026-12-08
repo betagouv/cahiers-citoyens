@@ -21,7 +21,12 @@ beforeEach(() => {
 describe("pageSearchMetadata", () => {
   it("rend indexables les pages d'un lieu", async () => {
     await expect(
-      pageSearchMetadata({ place: "71106", keyword: "", pageIndex: 1 }),
+      pageSearchMetadata({
+        place: "71106",
+        keyword: "",
+        pageIndex: 1,
+        notebookId: "",
+      }),
     ).resolves.toEqual({
       title: "Cahiers de Charolles (71)",
       description:
@@ -45,6 +50,7 @@ describe("pageSearchMetadata", () => {
       place: "01039",
       keyword: "",
       pageIndex: 1,
+      notebookId: "",
     });
 
     expect(metadata.title).toBe(
@@ -57,9 +63,21 @@ describe("pageSearchMetadata", () => {
       place: "71106",
       keyword: "retraite",
       pageIndex: 2,
+      notebookId: "",
     });
 
     expect(metadata.title).toBe("« retraite » à Charolles (71), page 2");
+    expect(metadata.robots).toEqual({ index: false, follow: true });
+  });
+
+  it("n'indexe pas les pages d'un seul cahier de la commune", async () => {
+    const metadata = await pageSearchMetadata({
+      place: "71106",
+      keyword: "",
+      pageIndex: 1,
+      notebookId: "CC_A",
+    });
+
     expect(metadata.robots).toEqual({ index: false, follow: true });
   });
 
@@ -73,6 +91,7 @@ describe("pageSearchMetadata", () => {
       place: "zzz",
       keyword: "",
       pageIndex: 1,
+      notebookId: "",
     });
 
     expect(metadata.title).toBe("Rechercher");

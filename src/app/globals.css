@@ -12,3 +12,58 @@
 :root[data-fr-theme="dark"] .quotes-backdrop--hero {
   opacity: 0.08;
 }
+
+/* Filtre par cahier (`NotebookFilter`) : des liens, pour filtrer sans
+   JavaScript, dessinés comme les tags sélectionnables du DSFR, que celui-ci
+   ne prévoit que sur des boutons (`aria-pressed`). */
+/* Rattrape la marge basse des tags : le groupe s'aligne sur les boutons. */
+.notebook-filter {
+  margin-bottom: -0.5rem;
+}
+
+.notebook-filter .fr-tag {
+  color: var(--text-action-high-blue-france);
+  background-color: var(--background-action-low-blue-france);
+  --idle: transparent;
+  --hover: var(--background-action-low-blue-france-hover);
+  --active: var(--background-action-low-blue-france-active);
+}
+
+.notebook-filter .fr-tag[aria-current="true"] {
+  position: relative;
+  overflow: visible;
+  color: var(--text-inverted-blue-france);
+  background-color: transparent;
+  /* Sur un lien, le DSFR dimensionne le fond pour son soulignement. */
+  background-position: 50%;
+  background-size: 100%;
+  background-repeat: no-repeat;
+  background-image: radial-gradient(
+    circle at 100% 0.25rem,
+    transparent 0.578125rem,
+    var(--background-active-blue-france) 0.625rem
+  );
+}
+
+.notebook-filter .fr-tag[aria-current="true"]:hover {
+  background-image: radial-gradient(
+    circle at 100% 0.25rem,
+    transparent 0.578125rem,
+    var(--background-active-blue-france-hover) 0.625rem
+  );
+}
+
+.notebook-filter .fr-tag[aria-current="true"]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 0;
+  margin: -0.375rem;
+  width: 1rem;
+  height: 1rem;
+  background-color: var(--background-active-blue-france);
+  -webkit-mask-image: url("/dsfr/icons/system/checkbox-circle-line.svg");
+  mask-image: url("/dsfr/icons/system/checkbox-circle-line.svg");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
