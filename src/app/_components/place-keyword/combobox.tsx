@@ -31,10 +31,10 @@ export function statusText(count: number, emptyText?: string): string {
     : `${count} suggestions. Flèches haut et bas pour les parcourir.`;
 }
 
-// Cible de 44 px, débordant de 2 px le champ de 40 px, icône grise centrée
-// comme sur la maquette ; le libellé reste lu par les aides techniques.
+// Cible de 48 px, de la hauteur du champ, icône grise centrée comme sur la
+// maquette ; le libellé reste lu par les aides techniques.
 const CLEAR_BUTTON =
-  "absolute right-0 top-[-0.125rem] !h-11 !max-h-11 !min-h-11 !w-11 !max-w-11 justify-center !p-0 !text-[var(--text-mention-grey)] before:!m-0";
+  "absolute right-0 top-0 !h-12 !max-h-12 !min-h-12 !w-12 !max-w-12 justify-center !p-0 !text-[var(--text-mention-grey)] before:!m-0";
 
 function ClearButton({
   label,
@@ -75,7 +75,8 @@ export function Combobox<Option>(props: ComboboxProps<Option>) {
           ref={inputRef}
           id={id}
           name={props.name}
-          className={`${fr.cx("fr-input")}${value === "" ? "" : " !pr-12"}`}
+          // Champ de 48 px, comme sur la maquette (40 px au plus pour le DSFR).
+          className={`${fr.cx("fr-input")} max-h-12 py-3${value === "" ? "" : " !pr-12"}`}
           type="text"
           role="combobox"
           aria-expanded={box.expanded}

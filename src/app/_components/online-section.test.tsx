@@ -93,7 +93,7 @@ describe("OnlineSection sans base", () => {
       expect(html).toContain("momentanément indisponible");
       expect(html).not.toContain("base injoignable");
       expect(html).toContain(
-        "Voir l&#x27;état de publication de tous les départements",
+        "Voir l’état de publication de tous les départements",
       );
       expect(log).toHaveBeenCalledOnce();
     } finally {
@@ -134,7 +134,7 @@ describe("OnlineSectionView", () => {
       <OnlineSectionView departments={[]} departmentTotal={101} />,
     );
 
-    expect(html).toContain("Aucun cahier n&#x27;est encore consultable.");
+    expect(html).toContain("Aucun cahier n’est encore consultable.");
     expect(html).not.toContain("0 département");
     expect(html).not.toContain("fr-tags-group");
     expect(html).not.toContain("Mis en ligne en");

@@ -2,6 +2,7 @@ import type { fr } from "@codegouvfr/react-dsfr";
 import type { OverlayConfig } from "carte-facile";
 import type {
   DataDrivenPropertyValueSpecification,
+  FilterSpecification,
   StyleSpecification,
 } from "maplibre-gl";
 import {
@@ -22,10 +23,12 @@ export interface MapPalette {
 
 // Une seule table de couleurs : en variables CSS pour la légende, en hexadécimal
 // pour MapLibre, qui ne lit pas les variables CSS.
-// Bleu France : en ligne en bleu moyen, foncé au survol ; à venir en bleu très
-// clair, cerné du même bleu moyen que les limites.
+// Bleu France, comme sur la maquette : en ligne en bleu moyen cerné de blanc,
+// foncé au survol ; à venir en bleu très clair, cerné du même bleu moyen que
+// les limites ; absent du fonds en blanc, hachuré de ce bleu moyen.
 export function mapPalette(decisions: ColorDecisions): MapPalette {
   const contrast = decisions.background.contrast.blueFrance;
+  const blank = decisions.background.default.grey;
   return {
     status: {
       online: {
@@ -33,18 +36,21 @@ export function mapPalette(decisions: ColorDecisions): MapPalette {
         hover: decisions.background.actionHigh.blueFrance.default,
       },
       upcoming: { fill: contrast.default, hover: contrast.hover },
-      missing: { fill: contrast.default, hover: contrast.hover },
+      missing: { fill: blank.default, hover: blank.hover },
     },
     hatch: decisions.border.default.blueFrance.default,
     border: decisions.border.default.blueFrance.default,
-    background: decisions.background.default.grey.default,
+    background: blank.default,
   };
 }
 
 export const DEPARTMENTS_SOURCE_LAYER = "departements";
 export const DEPARTMENTS_FILL_LAYER = "departments-fill";
+const DEPARTMENTS_MISSING_LAYER = "departments-missing";
 const DEPARTMENTS_HATCH_LAYER = "departments-hatch";
 const DEPARTMENTS_LINE_LAYER = "departments-line";
+const DEPARTMENTS_ONLINE_LINE_LAYER = "departments-online-line";
+const LINE_WIDTH = 0.65;
 export const HATCH_IMAGE = "hatch";
 const BACKGROUND_LAYER = "background";
 
@@ -125,6 +131,73 @@ export function departmentsSource(overlay: OverlayConfig): DepartmentsSource {
   };
 }
 
+type Layer = StyleSpecification["layers"][number];
+
+const missingFilter: FilterSpecification = [
+  "in",
+  ["get", "code"],
+  ["literal", [...MISSING_DEPARTMENT_CODES]],
+];
+
+// Les départements absents du fonds numérisé : un fond propre, puis les
+// hachures, transparentes entre les traits.
+function missingLayers(
+  source: DepartmentsSource,
+  palette: MapPalette,
+): Layer[] {
+  return [
+    {
+      id: DEPARTMENTS_MISSING_LAYER,
+      type: "fill",
+      source: source.id,
+      "source-layer": DEPARTMENTS_SOURCE_LAYER,
+      filter: missingFilter,
+      paint: {
+        "fill-color": [
+          "case",
+          ["boolean", ["feature-state", "hover"], false],
+          palette.status.missing.hover,
+          palette.status.missing.fill,
+        ],
+      },
+    },
+    {
+      id: DEPARTMENTS_HATCH_LAYER,
+      type: "fill",
+      source: source.id,
+      "source-layer": DEPARTMENTS_SOURCE_LAYER,
+      filter: missingFilter,
+      paint: { "fill-pattern": HATCH_IMAGE },
+    },
+  ];
+}
+
+function lineLayers(source: DepartmentsSource, palette: MapPalette): Layer[] {
+  return [
+    {
+      id: DEPARTMENTS_LINE_LAYER,
+      type: "line",
+      source: source.id,
+      "source-layer": DEPARTMENTS_SOURCE_LAYER,
+      paint: { "line-color": palette.border, "line-width": LINE_WIDTH },
+    },
+    // Le contour blanc des départements en ligne passe par-dessus le bleu
+    // de leurs voisins. L'état des entités ne sert pas de filtre : il règle
+    // l'opacité.
+    {
+      id: DEPARTMENTS_ONLINE_LINE_LAYER,
+      type: "line",
+      source: source.id,
+      "source-layer": DEPARTMENTS_SOURCE_LAYER,
+      paint: {
+        "line-color": palette.background,
+        "line-width": LINE_WIDTH,
+        "line-opacity": ["match", ["feature-state", "status"], "online", 1, 0],
+      },
+    },
+  ];
+}
+
 export function departmentMapStyle(
   source: DepartmentsSource,
   palette: MapPalette,
@@ -145,25 +218,8 @@ export function departmentMapStyle(
         "source-layer": DEPARTMENTS_SOURCE_LAYER,
         paint: { "fill-color": fillColor(palette) },
       },
-      {
-        id: DEPARTMENTS_HATCH_LAYER,
-        type: "fill",
-        source: source.id,
-        "source-layer": DEPARTMENTS_SOURCE_LAYER,
-        filter: [
-          "in",
-          ["get", "code"],
-          ["literal", [...MISSING_DEPARTMENT_CODES]],
-        ],
-        paint: { "fill-pattern": HATCH_IMAGE },
-      },
-      {
-        id: DEPARTMENTS_LINE_LAYER,
-        type: "line",
-        source: source.id,
-        "source-layer": DEPARTMENTS_SOURCE_LAYER,
-        paint: { "line-color": palette.border, "line-width": 0.75 },
-      },
+      ...missingLayers(source, palette),
+      ...lineLayers(source, palette),
     ],
   };
 }

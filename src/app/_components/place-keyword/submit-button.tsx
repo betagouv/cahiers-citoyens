@@ -31,7 +31,8 @@ export function SubmitButton({ count }: { count: PageCountState }) {
   return (
     <Button
       type="submit"
-      className="w-full justify-center md:w-auto md:min-w-[13rem]"
+      size="large"
+      className="w-full justify-center md:w-auto md:min-w-[14.5rem]"
     >
       {count.status === "loading" && <Spinner />}
       {submitLabel(count)}
