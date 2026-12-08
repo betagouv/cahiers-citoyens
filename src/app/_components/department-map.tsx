@@ -18,6 +18,7 @@ import {
   statusFeatureStates,
 } from "@/lib/department-map-style";
 import { type OnlineDepartment, departmentTooltip } from "@/lib/departments";
+import { MAP_SIZE } from "@/lib/department-map-size";
 import { areaHrefByCode, publishedAreas } from "@/lib/published-areas";
 
 const METROPOLE: LngLatBoundsLike = [
@@ -34,6 +35,11 @@ const OVERSEAS: readonly { name: string; bounds: LngLatBoundsLike }[] = [
 ];
 
 const FIT_PADDING = 4;
+
+// Les tuiles des départements commencent au zoom 3 : en dessous, un encart
+// resterait vide. La Guyane, la plus étendue, y mesure 42 px de haut, d'où sa
+// rangée de 44 px.
+const MIN_ZOOM = 3;
 
 // MapLibre cherche son worker à côté de son propre module, qu'il ne retrouve
 // pas une fois regroupé par Turbopack : on lui donne l'URL du fichier publié.
@@ -192,6 +198,7 @@ async function createMap(
     style: styleFor(source, callbacks.isDark()),
     bounds,
     fitBoundsOptions: { padding: FIT_PADDING },
+    minZoom: MIN_ZOOM,
     interactive: false,
     attributionControl: false,
     renderWorldCopies: false,
@@ -240,6 +247,25 @@ interface MapFrameProps {
   online: OnlineIndex;
 }
 
+// L'infobulle de la maquette, au-dessus du pointeur : texte de 12 px sur fond
+// blanc, filet gris en bas, flèche cernée du même gris, ombre « overlap ».
+function MapTooltip({ x, y, text }: Tooltip) {
+  return (
+    <div
+      className="pointer-events-none absolute z-10 flex -translate-x-1/2 -translate-y-full flex-col items-center drop-shadow-[0_4px_6px_rgba(0,0,18,0.16)]"
+      style={{ left: x, top: y - 8 }}
+    >
+      <p className="fr-text--xs fr-m-0 whitespace-nowrap bg-[var(--background-overlap-grey)] p-2 text-[var(--text-default-grey)] [border-bottom:1px_solid_var(--border-default-grey)]">
+        {text}
+      </p>
+      <span className="relative block h-1.5 w-2">
+        <span className="absolute inset-x-0 top-0 h-1.5 bg-[var(--border-default-grey)] [clip-path:polygon(0_0,100%_0,50%_100%)]" />
+        <span className="absolute inset-x-0 -top-0.5 h-1.5 bg-[var(--background-overlap-grey)] [clip-path:polygon(0_0,100%_0,50%_100%)]" />
+      </span>
+    </div>
+  );
+}
+
 function MapFrame({ bounds, online }: MapFrameProps) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [tooltip, setTooltip] = useState<Tooltip | null>(null);
@@ -248,29 +274,15 @@ function MapFrame({ bounds, online }: MapFrameProps) {
   return (
     <div className="relative h-full w-full">
       <div ref={setContainer} className="h-full w-full" />
-      {tooltip !== null && (
-        <p
-          className={fr.cx("fr-text--xs", "fr-m-0", "fr-px-1w", "fr-py-1v")}
-          style={{
-            position: "absolute",
-            left: tooltip.x + 12,
-            top: tooltip.y + 12,
-            zIndex: 10,
-            pointerEvents: "none",
-            whiteSpace: "nowrap",
-            background: fr.colors.decisions.background.default.grey.default,
-            boxShadow: "var(--raised-shadow)",
-          }}
-        >
-          {tooltip.text}
-        </p>
-      )}
+      {tooltip !== null && <MapTooltip {...tooltip} />}
     </div>
   );
 }
 
 // Carte à la souris seulement : clavier et lecteurs d'écran passent par la
 // liste d'étiquettes voisine, qui mène aux mêmes pages.
+// Comme sur la maquette : un carré de 330 px (440 px sur grand écran), la
+// métropole au centre, les encarts d'outre-mer empilés en bas à gauche.
 export function DepartmentMap({
   departments,
 }: {
@@ -278,16 +290,15 @@ export function DepartmentMap({
 }) {
   const online = useMemo(() => onlineIndex(departments), [departments]);
   return (
-    <div
-      aria-hidden="true"
-      className="grid h-[18rem] grid-cols-[3.5rem_1fr] gap-2 md:h-[26rem]"
-    >
-      <div className="grid grid-rows-5 gap-1">
+    <div aria-hidden="true" className={MAP_SIZE}>
+      <div className="absolute inset-0">
+        <MapFrame bounds={METROPOLE} online={online} />
+      </div>
+      <div className="absolute bottom-[2%] left-[3%] grid h-[40%] w-[8%] grid-rows-[1fr_1fr_2.75rem_1fr_1fr] gap-1">
         {OVERSEAS.map(({ name, bounds }) => (
           <MapFrame key={name} bounds={bounds} online={online} />
         ))}
       </div>
-      <MapFrame bounds={METROPOLE} online={online} />
     </div>
   );
 }

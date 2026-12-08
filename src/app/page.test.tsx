@@ -25,7 +25,10 @@ describe("Home", () => {
   it("propose la recherche, les départements en ligne et les clés de lecture", async () => {
     const html = await renderToHtml(<Home />);
 
-    expect(html).toMatch(/<h1[^>]*>Rechercher des cahiers citoyens<\/h1>/);
+    // Le titre passe à la ligne sur mobile seulement, comme sur la maquette.
+    expect(html).toMatch(
+      /<h1[^>]*>Rechercher <br class="md:hidden"\/>des cahiers citoyens<\/h1>/,
+    );
     expect(html).toMatch(/<form[^>]*action="\/search"/);
     expect(html).toMatch(
       /<h2[^>]*>Comment ces textes ont été transcrits<\/h2>/,

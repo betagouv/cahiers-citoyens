@@ -14,7 +14,7 @@ export function onlineSummary(
 ): string {
   const online = departments.length;
   if (online === 0)
-    return "Aucun cahier n'est encore consultable. Les cahiers sont mis en ligne progressivement, département par département.";
+    return "Aucun cahier n’est encore consultable. Les cahiers sont mis en ligne progressivement, département par département.";
   return online === 1
     ? `1 département sur ${departmentTotal} a ses cahiers en ligne.`
     : `${online} départements sur ${departmentTotal} ont leurs cahiers en ligne.`;
@@ -28,7 +28,7 @@ export function publishedMonthTitle(month: string): string {
 // Le lien vers `/publication` : « Voir les 34 départements en ligne et ceux à venir ».
 export function publicationLinkLabel(online?: number): string {
   if (online === undefined)
-    return "Voir l'état de publication de tous les départements";
+    return "Voir l’état de publication de tous les départements";
   if (online === 0) return "Voir les départements à venir";
   return online === 1
     ? "Voir le département en ligne et ceux à venir"
