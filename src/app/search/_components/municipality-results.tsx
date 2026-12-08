@@ -31,7 +31,7 @@ function ReadingNotice() {
     <p className="fr-text--sm fr-mb-2w flex items-start gap-2">
       <span
         aria-hidden="true"
-        className={fr.cx("fr-icon-information-line", "fr-icon--sm")}
+        className={`${fr.cx("fr-icon-information-line", "fr-icon--sm")} flex h-6 shrink-0 items-center`}
       />
       <span>
         Vous lisez la transcription des pages manuscrites.{" "}
