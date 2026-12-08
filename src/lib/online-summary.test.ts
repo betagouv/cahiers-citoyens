@@ -18,7 +18,7 @@ function online(code: string): OnlineDepartment {
 describe("onlineSummary", () => {
   it("annonce qu'aucun cahier n'est encore consultable", () => {
     expect(onlineSummary([], 101)).toBe(
-      "Aucun cahier n'est encore consultable. Les cahiers sont mis en ligne progressivement, département par département.",
+      "Aucun cahier n’est encore consultable. Les cahiers sont mis en ligne progressivement, département par département.",
     );
   });
 
@@ -57,7 +57,7 @@ describe("publicationLinkLabel", () => {
 
   it("ne compte rien quand la liste est illisible", () => {
     expect(publicationLinkLabel()).toBe(
-      "Voir l'état de publication de tous les départements",
+      "Voir l’état de publication de tous les départements",
     );
   });
 });

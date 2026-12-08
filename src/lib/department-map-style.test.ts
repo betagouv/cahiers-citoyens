@@ -2,6 +2,7 @@ import { fr } from "@codegouvfr/react-dsfr";
 import type { OverlayConfig } from "carte-facile";
 import { describe, expect, it } from "vitest";
 import {
+  departmentMapStyle,
   departmentsSource,
   hatchImage,
   mapPalette,
@@ -62,6 +63,43 @@ describe("mapPalette", () => {
     const dark = mapPalette(fr.colors.getHex({ isDark: true }).decisions);
     expect(light.status.upcoming.fill).toMatch(/^#[0-9a-f]{6}$/);
     expect(light.status.upcoming.fill).not.toBe(dark.status.upcoming.fill);
+  });
+});
+
+describe("departmentMapStyle", () => {
+  const palette = mapPalette(fr.colors.getHex({ isDark: false }).decisions);
+  const style = departmentMapStyle(departmentsSource(overlay), palette);
+  function paint(id: string) {
+    const layer = style.layers.find((candidate) => candidate.id === id);
+    return layer !== undefined && "paint" in layer ? layer.paint : undefined;
+  }
+
+  it("peint en blanc les départements absents du fonds, sous les hachures", () => {
+    expect(palette.status.missing.fill).toBe("#ffffff");
+    expect(paint("departments-missing")).toEqual({
+      "fill-color": [
+        "case",
+        ["boolean", ["feature-state", "hover"], false],
+        palette.status.missing.hover,
+        "#ffffff",
+      ],
+    });
+    expect(style.layers.map(({ id }) => id)).toEqual([
+      "background",
+      "departments-fill",
+      "departments-missing",
+      "departments-hatch",
+      "departments-line",
+      "departments-online-line",
+    ]);
+  });
+
+  it("cerne de blanc les seuls départements en ligne", () => {
+    expect(paint("departments-online-line")).toEqual({
+      "line-color": "#ffffff",
+      "line-width": 0.65,
+      "line-opacity": ["match", ["feature-state", "status"], "online", 1, 0],
+    });
   });
 });
 
