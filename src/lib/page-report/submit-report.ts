@@ -18,13 +18,26 @@ export type ReportState =
   | { status: "busy" }
   | { status: "failed" };
 
+// L'image de la page, déjà déposée sur le serveur Matrix.
+export interface UploadedImage {
+  image: ReportImage;
+  filename: string;
+  // `mxc://…`
+  url: string;
+}
+
 export interface ReportTchap {
-  // La page visée part avec le texte, pour que l'assistant la retrouve.
-  // Renvoie l'identifiant du message posté.
-  sendText: (message: ReportMessage, target: ReportTarget) => Promise<string>;
+  uploadImage: (image: ReportImage, filename: string) => Promise<string>;
+  // Un seul message : l'image de la page, le signalement en légende. Sans
+  // image, le signalement seul. La page visée part avec, pour que
+  // l'assistant la retrouve. Renvoie l'identifiant du message posté.
+  send: (
+    message: ReportMessage,
+    target: ReportTarget,
+    image: UploadedImage | undefined,
+  ) => Promise<string>;
   // Le bouton « Masquer la page », en réaction au signalement.
   addHideButton: (eventId: string) => Promise<void>;
-  sendImage: (image: ReportImage, filename: string) => Promise<void>;
 }
 
 const IMAGE_EXTENSIONS: Record<ImageContentType, string> = {
@@ -67,12 +80,14 @@ export async function submitReport(
     deps.log(JSON.stringify({ event: "report.unsent", report }));
     return { status: "failed" };
   }
+  const image = await uploadReportImage(report, tchap, deps);
   let eventId: string;
   try {
-    eventId = await tchap.sendText(message, {
-      notebookId: report.notebookId,
-      page: report.page,
-    });
+    eventId = await tchap.send(
+      message,
+      { notebookId: report.notebookId, page: report.page },
+      image,
+    );
   } catch (error) {
     deps.log(
       JSON.stringify({ event: "report.failed", error: errorMessage(error) }),
@@ -80,7 +95,6 @@ export async function submitReport(
     return { status: "failed" };
   }
   await addHideButton(eventId, tchap, deps);
-  await sendReportImage(report, tchap, deps);
   return { status: "sent" };
 }
 
@@ -104,20 +118,21 @@ async function addHideButton(
 }
 
 // L'image aide le modérateur sans être indispensable : son échec est
-// journalisé, le signalement reste transmis.
-async function sendReportImage(
+// journalisé, le signalement part sans elle.
+async function uploadReportImage(
   { notebookId, page }: PageReport,
   tchap: ReportTchap,
   { loadImage, log }: SubmitReportDeps,
-): Promise<void> {
+): Promise<UploadedImage | undefined> {
   try {
     const image = await loadImage(notebookId, page);
     if (image === undefined) {
       log(JSON.stringify({ event: "report.image-failed", reason: "missing" }));
-      return;
+      return undefined;
     }
     const extension = IMAGE_EXTENSIONS[image.contentType];
-    await tchap.sendImage(image, `${notebookId}-page-${page}.${extension}`);
+    const filename = `${notebookId}-page-${page}.${extension}`;
+    return { image, filename, url: await tchap.uploadImage(image, filename) };
   } catch (error) {
     log(
       JSON.stringify({
@@ -125,5 +140,6 @@ async function sendReportImage(
         error: errorMessage(error),
       }),
     );
+    return undefined;
   }
 }

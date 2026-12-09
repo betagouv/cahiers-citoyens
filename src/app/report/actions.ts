@@ -31,45 +31,46 @@ const throttle = createThrottle(REPORT_INTERVAL_MS);
 function reportTchap(config: TchapConfig): ReportTchap {
   const reportTxnId = crypto.randomUUID();
   return {
-    sendText: ({ text, html }, { notebookId, page }) =>
-      sendTchapMessage(
+    uploadImage: ({ bytes, contentType }, filename) =>
+      uploadTchapMedia(config, { bytes, contentType, filename }, { fetch }),
+    send: ({ text, html }, { notebookId, page }, uploaded) => {
+      const report = {
+        body: text,
+        format: "org.matrix.custom.html",
+        formatted_body: html,
+        [REPORT_KEY]: { notebook_id: notebookId, page },
+      } as const;
+      const options = { fetch, txnId: reportTxnId };
+      if (uploaded === undefined) {
+        return sendTchapMessage(
+          config,
+          { msgtype: "m.text", ...report },
+          options,
+        );
+      }
+      const { image, filename, url } = uploaded;
+      return sendTchapMessage(
         config,
         {
-          msgtype: "m.text",
-          body: text,
-          format: "org.matrix.custom.html",
-          formatted_body: html,
-          [REPORT_KEY]: { notebook_id: notebookId, page },
+          msgtype: "m.image",
+          ...report,
+          filename,
+          url,
+          info: {
+            mimetype: image.contentType,
+            size: image.bytes.byteLength,
+            w: image.width,
+            h: image.height,
+          },
         },
-        { fetch, txnId: reportTxnId },
-      ),
+        options,
+      );
+    },
     addHideButton: (eventId) =>
       reactTo(config, config.roomId, eventId, PAGE_BUTTONS.hide, {
         fetch,
         txnId: `${reportTxnId}-button`,
       }),
-    async sendImage({ bytes, contentType, width, height }, filename) {
-      const url = await uploadTchapMedia(
-        config,
-        { bytes, contentType, filename },
-        { fetch },
-      );
-      await sendTchapMessage(
-        config,
-        {
-          msgtype: "m.image",
-          body: filename,
-          url,
-          info: {
-            mimetype: contentType,
-            size: bytes.byteLength,
-            w: width,
-            h: height,
-          },
-        },
-        { fetch, txnId: crypto.randomUUID() },
-      );
-    },
   };
 }
 

@@ -80,10 +80,15 @@ export interface TchapTextContent {
 
 export interface TchapImageContent {
   msgtype: "m.image";
+  // Avec `filename`, `body` est la légende affichée sous l'image.
   body: string;
+  filename?: string;
+  format?: "org.matrix.custom.html";
+  formatted_body?: string;
   // `mxc://…` renvoyé par `uploadTchapMedia`.
   url: string;
   info: { mimetype: string; size: number; w: number; h: number };
+  [REPORT_KEY]?: { notebook_id: string; page: number };
 }
 
 export type TchapMessageContent = TchapTextContent | TchapImageContent;

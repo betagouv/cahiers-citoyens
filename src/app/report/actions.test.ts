@@ -60,8 +60,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const SEND =
+  /^https:\/\/matrix\.test\/_matrix\/client\/v3\/rooms\/!salon%3Amatrix\.test\/send\/m\.room\.message\/[0-9a-f-]{36}$/;
+
 describe("reportPage", () => {
-  it("poste le signalement, son bouton, puis l'image de la page dans le salon Tchap", async () => {
+  it("poste un seul message, l'image de la page avec le signalement en légende, puis son bouton", async () => {
     vi.stubEnv("TCHAP_HOMESERVER_URL", "https://matrix.test");
     vi.stubEnv("TCHAP_ACCESS_TOKEN", "jeton-fictif");
     vi.stubEnv("TCHAP_ROOM_ID", "!salon:matrix.test");
@@ -79,17 +82,27 @@ describe("reportPage", () => {
     await expect(reportPage({ status: "idle" }, form())).resolves.toEqual({
       status: "sent",
     });
-    const send =
-      /^https:\/\/matrix\.test\/_matrix\/client\/v3\/rooms\/!salon%3Amatrix\.test\/send\/m\.room\.message\/[0-9a-f-]{36}$/;
-    const [
-      [textUrl, text],
-      [buttonUrl, button],
-      [uploadUrl, upload],
-      [imageUrl, image],
-    ] = fetch.mock.calls;
-    expect(textUrl).toMatch(send);
+    const [[uploadUrl, upload], [messageUrl, message], [buttonUrl, button]] =
+      fetch.mock.calls;
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(uploadUrl).toBe(
+      "https://matrix.test/_matrix/media/v3/upload?filename=CC_A-page-3.jpg",
+    );
+    expect(upload.body).toEqual(new Uint8Array([1, 2, 3]));
+    expect(messageUrl).toMatch(SEND);
+    expect(JSON.parse(String(message.body))).toMatchObject({
+      msgtype: "m.image",
+      filename: "CC_A-page-3.jpg",
+      format: "org.matrix.custom.html",
+      url: "mxc://matrix.test/abc",
+      info: { mimetype: "image/jpeg", size: 3, w: 800, h: 1200 },
+      "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
+    });
+    expect(String(message.body)).toContain(
+      "https://site.test/notebooks/CC_A#page-3",
+    );
     expect(buttonUrl).toBe(
-      `${textUrl.replace("m.room.message", "m.reaction")}-button`,
+      `${messageUrl.replace("m.room.message", "m.reaction")}-button`,
     );
     expect(JSON.parse(String(button.body))).toEqual({
       "m.relates_to": {
@@ -98,26 +111,37 @@ describe("reportPage", () => {
         key: "Masquer la page",
       },
     });
-    expect(JSON.parse(String(text.body))).toMatchObject({
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("poste le signalement en texte quand le dépôt de l'image échoue", async () => {
+    vi.stubEnv("TCHAP_HOMESERVER_URL", "https://matrix.test");
+    vi.stubEnv("TCHAP_ACCESS_TOKEN", "jeton-fictif");
+    vi.stubEnv("TCHAP_ROOM_ID", "!salon:matrix.test");
+    const fetch = vi.fn<Fetch>((url) =>
+      Promise.resolve(
+        url.includes("/media/")
+          ? new Response(null, { status: 413 })
+          : Response.json({ event_id: "$signalement" }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { reportPage } = await loadAction();
+
+    await expect(reportPage({ status: "idle" }, form())).resolves.toEqual({
+      status: "sent",
+    });
+    const [, [messageUrl, message]] = fetch.mock.calls;
+    expect(messageUrl).toMatch(SEND);
+    expect(JSON.parse(String(message.body))).toMatchObject({
       msgtype: "m.text",
+      format: "org.matrix.custom.html",
       "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
     });
-    expect(String(text.body)).toContain(
-      "https://site.test/notebooks/CC_A#page-3",
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('"event":"report.image-failed"'),
     );
-    expect(uploadUrl).toBe(
-      "https://matrix.test/_matrix/media/v3/upload?filename=CC_A-page-3.jpg",
-    );
-    expect(upload.body).toEqual(new Uint8Array([1, 2, 3]));
-    expect(imageUrl).toMatch(send);
-    expect(imageUrl).not.toBe(textUrl);
-    expect(JSON.parse(String(image.body))).toEqual({
-      msgtype: "m.image",
-      body: "CC_A-page-3.jpg",
-      url: "mxc://matrix.test/abc",
-      info: { mimetype: "image/jpeg", size: 3, w: 800, h: 1200 },
-    });
-    expect(error).not.toHaveBeenCalled();
   });
 
   it("journalise et échoue sans Tchap configuré, ni origine", async () => {
