@@ -196,6 +196,10 @@ export const pages = pgTable(
     words: tsvector("words").generatedAlwaysAs(
       sql`to_tsvector('simple', "text")`,
     ),
+    // Page masquée par l'équipe (contenu signalé) : absente du site comme un
+    // cahier retiré. Une nouvelle version ne la garde masquée que si son
+    // texte n'a pas changé (`keepHiddenPages`).
+    hiddenAt: timestamp("hidden_at", { withTimezone: true }),
   },
   (table) => [
     primaryKey({

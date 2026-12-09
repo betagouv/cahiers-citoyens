@@ -106,6 +106,7 @@ describe("applyDelivery", () => {
       'insert into "notebooks"',
       'insert into "notebook_versions"',
       'update "notebooks" set',
+      'select "number", "text",',
       'delete from "chunks"',
       'delete from "pages"',
       'insert into "pages"',
@@ -116,7 +117,8 @@ describe("applyDelivery", () => {
       "select refresh_search_counts()",
     ]);
     expect(fake.queries[4].sql).toMatch(/for update$/);
-    expect(fake.queries[15].params).toEqual(["applied", 1, 0, 0, 4]);
+    expect(fake.queries[16].params).toEqual(["applied", 1, 0, 0, 4]);
+    expect(result.kind === "applied" && result.unhiddenPages).toEqual([]);
   });
 
   it("supprime après le commit les images de la version remplacée", async () => {
@@ -144,7 +146,38 @@ describe("applyDelivery", () => {
     ).toEqual(["applied", 0, 1, 0, 4]);
   });
 
-  it("n'écrit rien pour un cahier inchangé", async () => {
+  it("remet en ligne et journalise une page masquée dont le texte a changé", async () => {
+    const { storage } = memoryStorage();
+    const log = vi.fn();
+    fake.reply(
+      [["applying"]],
+      ...publishedRows(),
+      [["applying"]],
+      ...publishedRows(),
+      [],
+      [],
+      [],
+      [["3", "Texte avant correction", "2027-02-01 09:00:00+00"]],
+    );
+
+    const result = await applyDelivery(
+      { db, storage, log },
+      { id: 4, zipPath, verified },
+    );
+
+    expect(result.kind === "applied" && result.unhiddenPages).toEqual([
+      { notebookId: EXAMPLE_ID, page: 3 },
+    ]);
+    expect(log).toHaveBeenCalledWith(
+      JSON.stringify({
+        event: "ingest.page-unhidden",
+        notebookId: EXAMPLE_ID,
+        page: 3,
+      }),
+    );
+  });
+
+  it("n'écrit rien pour un cahier inchangé, dont les pages masquées le restent", async () => {
     const { storage, puts } = memoryStorage();
     const same = [
       [[EXAMPLE_ID, "published", 1, verified.notebooks[0].fingerprint, "1"]],
@@ -159,6 +192,8 @@ describe("applyDelivery", () => {
 
     expect(puts).toEqual([]);
     expect(statements()).not.toContain('insert into "notebook_versions"');
+    expect(statements()).not.toContain('select "number", "text",');
+    expect(statements()).not.toContain('delete from "pages"');
     expect(fake.queries.at(-3)?.params).toEqual(["applied", 0, 0, 1, 4]);
   });
 

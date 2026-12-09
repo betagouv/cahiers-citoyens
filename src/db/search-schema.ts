@@ -1,7 +1,8 @@
 import { integer, pgMaterializedView, text } from "drizzle-orm/pg-core";
 
 // Comptes précalculés pour les suggestions de la recherche par lieu et
-// mot-clé. Les vues sont créées par la migration `0004_search-counts.sql`
+// mot-clé. Les vues sont créées par la migration `0004_search-counts.sql`,
+// redéfinies sans les pages masquées par `0011_page-hidden-at.sql`
 // (`.existing()` : drizzle-kit ne les gère pas) et recalculées par
 // `select refresh_search_counts()` après chaque changement des pages publiées.
 

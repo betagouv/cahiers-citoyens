@@ -12,6 +12,7 @@ const fake = await vi.hoisted(async () => {
 vi.mock("postgres", () => ({ default: fake.connect }));
 
 const db = createDatabase("postgres://test/app");
+const HIDDEN_AT = "2027-02-01 09:00:00+00";
 
 function publish(): WriteChange {
   const [change] = planChanges(
@@ -28,13 +29,16 @@ beforeEach(() => {
 
 describe("writeNotebookVersion", () => {
   it("crée le cahier, ajoute la version, le met en ligne puis remplace pages, lignes et chunks", async () => {
-    await db.transaction((tx) => writeNotebookVersion(tx, publish(), 7));
+    await expect(
+      db.transaction((tx) => writeNotebookVersion(tx, publish(), 7)),
+    ).resolves.toEqual([]);
 
     expect(fake.queries.map(({ sql }) => sql.split(" (")[0])).toEqual([
       "begin",
       'insert into "notebooks"',
       'insert into "notebook_versions"',
       expect.stringMatching(/^update "notebooks" set /),
+      'select "number", "text", "hidden_at" from "pages" where',
       'delete from "chunks" where "chunks"."notebook_id" = $1',
       'delete from "pages" where "pages"."notebook_id" = $1',
       'insert into "pages"',
@@ -67,6 +71,48 @@ describe("writeNotebookVersion", () => {
       "manual",
       EXAMPLE_ID,
     ]);
-    expect(fake.queries[6].params).toHaveLength(14);
+    expect(fake.queries[4].sql).toBe(
+      'select "number", "text", "hidden_at" from "pages" where ("pages"."notebook_id" = $1 and "pages"."hidden_at" is not null)',
+    );
+    expect(fake.queries[7].params).toHaveLength(16);
+  });
+
+  it("garde masquée une page au texte inchangé et renvoie celles dont le texte a changé", async () => {
+    fake.reply(
+      [],
+      [],
+      [],
+      [
+        ["1", "Cahier de doléances\nPlus de trains le dimanche.", HIDDEN_AT],
+        ["3", "Texte avant correction", HIDDEN_AT],
+      ],
+    );
+
+    await expect(
+      db.transaction((tx) => writeNotebookVersion(tx, publish(), 7)),
+    ).resolves.toEqual([3]);
+
+    const insertPages = fake.queries[7];
+    expect(insertPages.sql).toMatch(/^insert into "pages"/);
+    expect(insertPages.params.slice(0, 8)).toEqual([
+      EXAMPLE_ID,
+      1,
+      `notebooks/${EXAMPLE_ID}/v1/1.jpg`,
+      "image/jpeg",
+      2484,
+      3507,
+      "Cahier de doléances\nPlus de trains le dimanche.",
+      new Date(HIDDEN_AT).toISOString(),
+    ]);
+    expect(insertPages.params.slice(8)).toEqual([
+      EXAMPLE_ID,
+      3,
+      `notebooks/${EXAMPLE_ID}/v1/3.png`,
+      "image/png",
+      2484,
+      3507,
+      "",
+      null,
+    ]);
   });
 });

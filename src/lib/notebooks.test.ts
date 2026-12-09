@@ -76,6 +76,9 @@ describe("listNotebooks", () => {
     });
     const [countQuery, pageQuery] = fake.queries;
     expect(countQuery.sql).toContain('where "notebooks"."status" = $1');
+    expect(pageQuery.sql).toContain(
+      'left join "pages" on ("pages"."notebook_id" = "notebooks"."id" and "pages"."hidden_at" is null)',
+    );
     expect(pageQuery.sql).toContain('order by "notebooks"."id" asc');
     expect(pageQuery.params).toEqual(["published", NOTEBOOKS_PAGE_SIZE, 20]);
   });
@@ -106,7 +109,7 @@ describe("listNotebooks", () => {
 });
 
 describe("getNotebook", () => {
-  it("renvoie le cahier publié et ses pages dans l'ordre", async () => {
+  it("renvoie le cahier publié et ses pages visibles dans l'ordre", async () => {
     fake.reply(
       [["CC_1", "2", "Exempleville", "Ain", "01"]],
       [
@@ -133,6 +136,9 @@ describe("getNotebook", () => {
     });
     const [notebookQuery, pagesQuery] = fake.queries;
     expect(notebookQuery.params).toEqual(["CC_1", "published"]);
+    expect(pagesQuery.sql).toContain(
+      'where ("pages"."notebook_id" = $1 and "notebooks"."status" = $2 and "pages"."hidden_at" is null)',
+    );
     expect(pagesQuery.sql).toContain('order by "pages"."number" asc');
     expect(pagesQuery.params).toEqual(["CC_1", "published"]);
   });

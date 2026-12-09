@@ -6,7 +6,7 @@ Le bouton `Signaler` d'une page lue dans la recherche par commune ouvre une moda
 
 - `report-modal` : sur `/search?place=<code>`, cliquer `Signaler` au pied d'une page ouvre la modale (le `dialog` passe en `open`, le focus y entre) ; `Fermer` ou Échap la referme. Chaque page a sa propre modale.
 - `report-form` : `/report?notebook=<id>&page=<n>` sur un cahier publié montre le formulaire ; les motifs sont `La transcription ne correspond pas à la page manuscrite`, `L’image est illisible`, `Ce contenu ne devrait pas être publié`. Pas d'encart `Page provisoire`.
-- `report-help` : `/report` sans paramètres, avec une page qui n’est pas un entier ≥ 1 ou absente du cahier, ou un cahier inconnu ou retiré : le titre, puis un texte qui renvoie au bouton `Signaler` sous une page des résultats de recherche. Aucun formulaire.
+- `report-help` : `/report` sans paramètres, avec une page qui n’est pas un entier ≥ 1, absente du cahier ou masquée (`pages.hidden_at`), ou un cahier inconnu ou retiré : le titre, puis un texte qui renvoie au bouton `Signaler` sous une page des résultats de recherche. Aucun formulaire.
 - `report-sent` : avec les `TCHAP_*` configurées, alerte succès `Merci, votre signalement a été transmis.` ; le formulaire disparaît. Le message posté : `Signalement : <motif>`, `Cahier <id>, page <n>`, l'URL complète de la page, puis `Commentaire : …` s'il y en a un. Juste après, l'image scannée de la page, affichée dans le salon, nommée `<id>-page-<n>.jpg` (ou `.png`). Si l'image manque ou que son envoi échoue, seule une ligne `{"event":"report.image-failed",…}` part sur la sortie d'erreur : l'alerte reste celle du succès.
 - `report-failed` : sans `TCHAP_*`, ou Tchap en erreur, alerte `Le signalement n’a pas pu être envoyé. Réessayez plus tard.` et une ligne `{"event":"report.unsent",…}` ou `{"event":"report.failed",…}` sur la sortie d'erreur du serveur. Le formulaire reste.
 - `report-busy` : un second signalement moins de 10 s après le précédent, sur le même processus : alerte `Trop de signalements en même temps. Réessayez dans un instant.`
@@ -26,7 +26,7 @@ Préconditions : base migrée, au moins un cahier publié (`select id from noteb
 - **Envoi sans Tchap (local).** Sans `TCHAP_*` dans `.env.local`, cocher un motif et envoyer : le `status` contient `Le signalement n’a pas pu être envoyé. Réessayez plus tard.`, et le log du serveur a la ligne `report.unsent` avec le signalement. C'est le comportement attendu en local.
 - **Limite.** Renvoyer aussitôt : `Trop de signalements en même temps. Réessayez dans un instant.` ; après 10 s, de nouveau l'alerte précédente.
 - **Envoi réel.** Avec un compte de service et un salon de test dans `TCHAP_*` : `Merci, votre signalement a été transmis.`, le formulaire disparaît, le message arrive dans le salon, suivi de l'image de la page.
-- **Aide.** `notebooks-verify shot report-help "/report"` puis `/report?notebook=inconnu&page=1` : texte d'aide, pas de `form`.
+- **Aide.** `notebooks-verify shot report-help "/report"` puis `/report?notebook=inconnu&page=1` : texte d'aide, pas de `form`. De même pour une page masquée (`bun scripts/ingest-local.ts hide-page <id> <n>`, voir `notebooks.md`).
 
 ## Gotchas
 

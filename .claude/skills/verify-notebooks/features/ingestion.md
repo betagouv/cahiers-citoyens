@@ -10,6 +10,8 @@ Condorcet dépose les cahiers sous forme de ZIP dans `incoming/` du bucket. Le j
 - `ingest-run` : `bun scripts/ingest-local.ts run` traite `LOCAL_BUCKET_DIR/incoming/` (`data/bucket` par défaut) comme le cron traite le bucket ; un fichier `.partial` est ignoré. Les cahiers publiés apparaissent dans `/notebooks`, `/search` et sur la carte de l'accueil.
 - `ingest-withdraw` : `bun scripts/ingest-local.ts withdraw <id_cahier> --reason <not_publishable|sensitive_content|source_correction|other>` retire un cahier : page et images en 404, absent de la liste et des recherches (voir `notebooks.md` et `search.md`).
 
+- `ingest-hide-page` : `bun scripts/ingest-local.ts hide-page <id_cahier> <page>` masque une page d'un cahier publié, `show-page` la remet en ligne. Ligne JSON `{"event":"ingest.hide-page","id":…,"page":…,"result":"hidden|already-hidden|not-found"}` (`shown|already-visible|not-found` pour `show-page`), code de sortie 1 pour `not-found`. Un dépôt qui remplace le cahier garde la page masquée si son texte n'a pas changé, sinon la remet en ligne et journalise `ingest.page-unhidden` sur la sortie d'erreur.
+
 ## How to get to it (user POV)
 
 - Aucun parcours dans le site : ce sont les appels de Condorcet (`docs/ingestion-protocol.md`), du cron (`cron.json`) et de l'outil de supervision.
@@ -24,6 +26,8 @@ Pas de navigateur : `curl` contre le serveur lancé par `notebooks-verify launch
 - **Upload-url en local.** Même appel sur `/api/deliveries/upload-url` avec `LOCAL_BUCKET_DIR` : `503` et le message ci-dessus. Le cas `200`/`409` demande un vrai bucket S3 : le vérifier sur le staging, en lisant seulement la forme de la réponse, sans déposer.
 - **Santé.** `curl -s "$NOTEBOOKS_BASE_URL/api/health"` : `degraded` tant que le job n'a pas tourné depuis 75 min, `ok` juste après `ingest-local.ts run`. Confronter `pendingDeliveries` aux dépôts non traités en base (`src/ingestion/delivery-rows.ts`, `countPendingDeliveries`).
 - **Ingestion locale.** Recette complète dans le README (« Ingestion locale ») : `deliver.ts`, puis `ingest-local.ts run`. Le job lance lui-même `refresh_search_counts()` : les nouvelles pages comptent tout de suite dans la recherche.
+
+- **Page masquée et nouvelle version.** Masquer une page, puis livrer le même cahier avec un autre texte sur cette page : la sortie d'erreur de `ingest-local.ts run` porte `{"event":"ingest.page-unhidden",…}` et `select hidden_at from pages where notebook_id = '<id>' and number = <n>` est vide. Avec le même texte, la date reste.
 
 ## Gotchas
 

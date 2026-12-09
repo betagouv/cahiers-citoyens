@@ -1,12 +1,16 @@
-import { type SQL, and, eq, inArray, sql } from "drizzle-orm";
-import { notebooks } from "@/db/schema";
+import { type SQL, and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { notebooks, pages } from "@/db/schema";
 import type { PlaceCodes } from "./place-codes";
 
-// Condition sur `notebooks` : publié et, si un lieu est donné, dans ce lieu.
-// Les comptes, les suggestions de mots et la liste des résultats partagent
-// cette définition, pour afficher les mêmes nombres.
+// Condition sur `pages` jointe à `notebooks` : page non masquée d'un cahier
+// publié et, si un lieu est donné, dans ce lieu. Les comptes, les suggestions
+// de mots et la liste des résultats partagent cette définition, pour afficher
+// les mêmes nombres.
 export function publishedIn(place: PlaceCodes | undefined): SQL | undefined {
-  const published = eq(notebooks.status, "published");
+  const published = and(
+    eq(notebooks.status, "published"),
+    isNull(pages.hiddenAt),
+  );
   if (place === undefined) return published;
   switch (place.kind) {
     case "departments":

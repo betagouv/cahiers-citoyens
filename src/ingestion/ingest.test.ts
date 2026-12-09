@@ -3,11 +3,13 @@ import { createDatabase } from "../db/client";
 import { type CommandContext, runIngestCommand } from "./ingest";
 import { type JobRun, runIngest } from "./ingest-run";
 import { type IngestServices, openIngestServices } from "./ingest-services";
+import { hidePage, showPage } from "./page-visibility";
 import { withdrawNotebook } from "./withdraw";
 
 vi.mock("./ingest-run", () => ({ runIngest: vi.fn() }));
 vi.mock("./ingest-services", () => ({ openIngestServices: vi.fn() }));
 vi.mock("./withdraw", () => ({ withdrawNotebook: vi.fn() }));
+vi.mock("./page-visibility", () => ({ hidePage: vi.fn(), showPage: vi.fn() }));
 
 const NOW = new Date("2026-11-26T10:00:00Z");
 const RUN: JobRun = {
@@ -154,6 +156,64 @@ describe("runIngestCommand", () => {
     ]);
   });
 
+  it("masque puis remet en ligne une page", async () => {
+    vi.mocked(hidePage).mockResolvedValue("hidden");
+    vi.mocked(showPage).mockResolvedValue("shown");
+    const ctx = context();
+
+    await expect(
+      runIngestCommand(["hide-page", "CC_1", "3"], ctx),
+    ).resolves.toBe(0);
+    await expect(
+      runIngestCommand(["show-page", "CC_1", "3"], ctx),
+    ).resolves.toBe(0);
+
+    expect(ctx.lines).toEqual([
+      { event: "ingest.hide-page", id: "CC_1", page: 3, result: "hidden" },
+      { event: "ingest.show-page", id: "CC_1", page: 3, result: "shown" },
+    ]);
+    expect(hidePage).toHaveBeenCalledWith(services.db, "CC_1", 3, NOW);
+    expect(showPage).toHaveBeenCalledWith(services.db, "CC_1", 3);
+  });
+
+  it("sort en erreur pour une page introuvable", async () => {
+    vi.mocked(hidePage).mockResolvedValue("not-found");
+    vi.mocked(showPage).mockResolvedValue("not-found");
+    const ctx = context();
+
+    await expect(
+      runIngestCommand(["hide-page", "CC_1", "99"], ctx),
+    ).resolves.toBe(1);
+    await expect(
+      runIngestCommand(["show-page", "CC_1", "99"], ctx),
+    ).resolves.toBe(1);
+
+    expect(ctx.lines).toEqual([
+      { event: "ingest.hide-page", id: "CC_1", page: 99, result: "not-found" },
+      { event: "ingest.show-page", id: "CC_1", page: 99, result: "not-found" },
+    ]);
+  });
+
+  it("rapporte une configuration invalide au format de la commande de page", async () => {
+    vi.mocked(openIngestServices).mockImplementation(() => {
+      throw new Error("DATABASE_URL est obligatoire");
+    });
+    const ctx = context();
+
+    await expect(
+      runIngestCommand(["show-page", "CC_1", "3"], ctx),
+    ).resolves.toBe(1);
+
+    expect(ctx.lines).toEqual([
+      {
+        event: "ingest.show-page",
+        id: "CC_1",
+        page: 3,
+        error: "DATABASE_URL est obligatoire",
+      },
+    ]);
+  });
+
   it("refuse une commande mal formée sans rien ouvrir", async () => {
     const ctx = context();
 
@@ -163,7 +223,7 @@ describe("runIngestCommand", () => {
       {
         event: "ingest.usage",
         error:
-          "usage : ingest [run] | ingest withdraw <id_cahier> --reason <motif>",
+          "usage : ingest [run] | ingest withdraw <id_cahier> --reason <motif> | ingest hide-page <id_cahier> <page> | ingest show-page <id_cahier> <page>",
       },
     ]);
     expect(openIngestServices).not.toHaveBeenCalled();

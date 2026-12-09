@@ -19,8 +19,15 @@ export interface DeliveryToApply {
   verified: VerifiedDelivery;
 }
 
+// Page masquée remise en ligne par le dépôt, son texte ayant changé.
+export interface UnhiddenPage {
+  notebookId: string;
+  page: number;
+}
+
 export type ApplyResult =
-  { kind: "applied"; plan: ChangePlan } | { kind: "already-applied" };
+  | { kind: "applied"; plan: ChangePlan; unhiddenPages: UnhiddenPage[] }
+  | { kind: "already-applied" };
 
 export interface ApplyDependencies {
   db: Database;
@@ -32,8 +39,8 @@ async function commit(
   db: Database,
   delivery: DeliveryToApply,
   plan: ChangePlan,
-): Promise<void> {
-  await db.transaction(async (tx) => {
+): Promise<UnhiddenPage[]> {
+  return db.transaction(async (tx) => {
     assertTransition(
       await readDeliveryStatus(tx, delivery.id, true),
       "applied",
@@ -42,10 +49,14 @@ async function commit(
       plan,
       await readNotebookStates(tx, notebookIds(plan.delivery), true),
     );
+    const unhidden: UnhiddenPage[] = [];
     for (const change of plan.changes.filter(isWrite)) {
-      await writeNotebookVersion(tx, change, delivery.id);
+      const notebookId = change.verified.notebook.id;
+      const pages = await writeNotebookVersion(tx, change, delivery.id);
+      unhidden.push(...pages.map((page) => ({ notebookId, page })));
     }
     await markApplied(tx, delivery.id, planCounts(plan));
+    return unhidden;
   });
 }
 
@@ -60,6 +71,8 @@ function notebookIds({ notebooks }: VerifiedDelivery): string[] {
 //    chaque nouvelle version et passe le dépôt à `applied` ;
 // 3. après le commit, supprime les images des versions remplacées, au mieux ;
 // 4. recalcule les comptes de la recherche.
+// Les pages masquées remises en ligne, texte changé, sont journalisées et
+// renvoyées.
 // Un arrêt avant le commit ne laisse rien de visible ; la relance planifie
 // les mêmes versions et réécrit les mêmes clés. Appliquer un dépôt déjà
 // appliqué ne fait que recalculer les comptes, que l'arrêt a pu laisser en
@@ -84,12 +97,15 @@ export async function applyDelivery(
     writes.flatMap(({ uploads }) => uploads),
     storage,
   );
-  await commit(db, delivery, plan);
+  const unhiddenPages = await commit(db, delivery, plan);
+  for (const { notebookId, page } of unhiddenPages) {
+    log(JSON.stringify({ event: "ingest.page-unhidden", notebookId, page }));
+  }
   await removeFiles(
     storage,
     writes.flatMap(({ removedKeys }) => removedKeys),
     log,
   );
   await refreshSearchCounts(db);
-  return { kind: "applied", plan };
+  return { kind: "applied", plan, unhiddenPages };
 }
