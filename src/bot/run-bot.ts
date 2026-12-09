@@ -39,6 +39,7 @@ async function handleBatch(
         break;
       case "reply":
       case "command":
+      case "ask":
         await handleMention(action, context.botUserId, deps);
         break;
       case "button":

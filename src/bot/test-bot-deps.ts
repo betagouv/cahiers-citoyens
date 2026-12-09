@@ -1,10 +1,23 @@
 import { vi } from "vitest";
 import type { FetchedEvent } from "../lib/tchap-account";
-import type { BotDeps } from "./bot-deps";
+import type { BotAskOutcome, BotDeps } from "./bot-deps";
 import type { SyncBatch } from "./matrix-sync";
 
 export const BOT = "@bot:matrix.test";
 export const ROOM = "!equipe:matrix.test";
+
+const ANSWER: BotAskOutcome = {
+  status: "answered",
+  answer: "12 cahiers.",
+  queries: ["select 12"],
+};
+
+function fakeAsk(trace: unknown[]): BotDeps["ask"] {
+  return vi.fn(async (question: string) => {
+    trace.push(["ask", question]);
+    return ANSWER;
+  });
+}
 
 export function batch(
   nextBatch: string,
@@ -59,6 +72,7 @@ export function fakeDeps(
       trace.push(["show", notebookId, page]);
       return "shown";
     }),
+    ask: fakeAsk(trace),
     readSyncToken: async () => token,
     writeSyncToken: vi.fn(async (value: string) => {
       trace.push(["token", value]);

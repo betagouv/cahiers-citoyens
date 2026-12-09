@@ -16,3 +16,29 @@ export function parseCommand(body: string): PageActionKind | undefined {
   const text = normalize(body);
   return COMMANDS.find(([, pattern]) => pattern.test(text))?.[0];
 }
+
+// Ce que demande le texte d'une mention, la mention retirée.
+export type MentionRequest =
+  | { kind: "empty" }
+  | { kind: "command"; command: PageActionKind }
+  | { kind: "question"; question: string };
+
+// « Combien de pages masquées ? » contient « masqu » : une question, à son
+// point d'interrogation ou à son premier mot, n'est jamais une commande.
+const QUESTION_START =
+  /^(combien|quel|quelle|quels|quelles|qui|quoi|ou|comment|pourquoi|quand|est-ce|y a-t-il|liste|donne|montre)\b/;
+
+export function parseMention(text: string): MentionRequest {
+  const question = text.trim();
+  const normalized = normalize(question);
+  if (!/[a-z0-9]/.test(normalized)) return { kind: "empty" };
+  const command = parseCommand(question);
+  if (
+    command === undefined ||
+    normalized.includes("?") ||
+    QUESTION_START.test(normalized)
+  ) {
+    return { kind: "question", question };
+  }
+  return { kind: "command", command };
+}

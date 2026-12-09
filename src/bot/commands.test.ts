@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCommand } from "./commands";
+import { parseCommand, parseMention } from "./commands";
 
 describe("parseCommand", () => {
   it.each([
@@ -31,4 +31,29 @@ describe("parseCommand", () => {
       expect(parseCommand(body)).toBeUndefined();
     },
   );
+});
+
+describe("parseMention", () => {
+  it.each(["", " ", "!", "…"])("ne lit rien dans « %s »", (text) => {
+    expect(parseMention(text)).toEqual({ kind: "empty" });
+  });
+
+  it("lit une commande", () => {
+    expect(parseMention("masque cette page")).toEqual({
+      kind: "command",
+      command: "hide",
+    });
+  });
+
+  it.each([
+    "quelles communes ont le plus de pages masquées",
+    "Combien de pages masquées",
+    "des pages masquées hier ?",
+    "Bonjour",
+  ])("lit « %s » comme une question", (text) => {
+    expect(parseMention(` ${text} `)).toEqual({
+      kind: "question",
+      question: text,
+    });
+  });
 });

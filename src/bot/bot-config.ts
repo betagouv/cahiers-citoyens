@@ -1,4 +1,5 @@
 import type { TchapAccount } from "../lib/tchap";
+import { type AskConfig, parseAskConfig } from "./agent/ask-config";
 import type { BotApiConfig } from "./bot-api";
 
 export interface BotConfig {
@@ -11,6 +12,9 @@ export interface BotConfig {
   // ses écritures passent par l'API du site. Il ne lit pas `DATABASE_URL`.
   readonlyDatabaseUrl: string;
   api: BotApiConfig;
+  // Albert, pour les questions sur la base. Facultatif : sans lui, les
+  // boutons marchent et une question reçoit « non configuré ».
+  ask: AskConfig | undefined;
 }
 
 const REQUIRED_VARIABLES = [
@@ -59,6 +63,7 @@ export function parseBotConfig(
       moderatorIds: parseIdList(env.TCHAP_MODERATOR_IDS),
       readonlyDatabaseUrl: read("DATABASE_READONLY_URL"),
       api: { baseUrl: read("BOT_API_URL"), token: read("BOT_API_TOKEN") },
+      ask: parseAskConfig(env),
     },
   };
 }

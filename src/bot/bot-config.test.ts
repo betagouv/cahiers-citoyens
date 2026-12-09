@@ -23,8 +23,15 @@ describe("parseBotConfig", () => {
         moderatorIds: new Set(["@alice:matrix.test", "@bob:matrix.test"]),
         readonlyDatabaseUrl: "postgres://lecteur@base.test/app",
         api: { baseUrl: "https://site.test", token: "jeton-api-fictif" },
+        ask: undefined,
       },
     });
+  });
+
+  it("lit Albert pour les questions quand sa clé est là", () => {
+    const parsed = parseBotConfig({ ...ENV, ALBERT_API_KEY: "cle-fictive" });
+
+    expect("config" in parsed && parsed.config.ask?.apiKey).toBe("cle-fictive");
   });
 
   it("accepte une liste de modérateurs vide ou absente", () => {

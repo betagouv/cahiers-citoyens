@@ -1,10 +1,11 @@
 import type { BotDeps } from "./bot-deps";
 import type { BotAction } from "./decide";
+import { handleAsk } from "./handle-ask";
 import { applyPageAction, threadReply } from "./page-action";
 import { type ReportMessage, parseReportRoot } from "./report-root";
 import { bestEffort, errorMessage, sendReply, showTyping } from "./respond";
 
-type MentionAction = Extract<BotAction, { kind: "reply" | "command" }>;
+type MentionAction = Extract<BotAction, { kind: "reply" | "command" | "ask" }>;
 type CommandAction = Extract<BotAction, { kind: "command" }>;
 
 export const NOT_A_REPORT_REPLY =
@@ -117,10 +118,16 @@ export async function handleMention(
     deps,
   );
   await showTyping(roomId, botUserId, true, deps);
-  if (action.kind === "reply") {
-    await replyText(action, action.text, "replied", {}, deps);
-  } else {
-    await runCommand(action, botUserId, deps);
+  switch (action.kind) {
+    case "reply":
+      await replyText(action, action.text, "replied", {}, deps);
+      break;
+    case "command":
+      await runCommand(action, botUserId, deps);
+      break;
+    case "ask":
+      await handleAsk(action, deps);
+      break;
   }
   await showTyping(roomId, botUserId, false, deps);
 }

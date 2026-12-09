@@ -9,6 +9,7 @@ import {
   setTyping,
   whoAmI,
 } from "../lib/tchap-account";
+import { createBotAsk } from "./agent/bot-ask";
 import { type BotApi, createBotApi } from "./bot-api";
 import { type BotConfig, type BotVariable, parseBotConfig } from "./bot-config";
 import { readSyncToken } from "./bot-state";
@@ -43,9 +44,10 @@ export function nodeRuntime(): BotRuntime {
   };
 }
 
-// Lectures sur la base en lecture seule, écritures par l'API du site.
+// Lectures sur la base en lecture seule, écritures par l'API du site,
+// questions par Albert.
 function botDeps(
-  { tchap }: BotConfig,
+  { tchap, ask }: BotConfig,
   db: Database,
   api: BotApi,
   { fetch, log, sleep }: BotRuntime,
@@ -64,6 +66,7 @@ function botDeps(
     fetchEvent: (roomId, eventId) =>
       fetchEvent(tchap, roomId, eventId, { fetch }),
     ...api,
+    ask: createBotAsk(ask, db.$client, fetch, log),
     readSyncToken: () => readSyncToken(db),
     sleep,
     log,

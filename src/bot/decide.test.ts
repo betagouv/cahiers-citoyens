@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   HELP_REPLY,
+  NOT_A_MODERATOR_ASK_REPLY,
   NOT_A_MODERATOR_REPLY,
   OUTSIDE_THREAD_REPLY,
   decide,
@@ -21,7 +22,7 @@ function message(overrides: Partial<RoomMessage>): RoomMessage {
     roomId: "!equipe:matrix.test",
     eventId: "$question",
     sender: "@alice:matrix.test",
-    body: "Bonjour",
+    body: BOT,
     formattedBody: undefined,
     mentionedUserIds: [],
     threadRootId: undefined,
@@ -47,13 +48,13 @@ const REPLY = {
   inReplyTo: "$question",
   threadRootId: "$question",
   sender: "@alice:matrix.test",
-  text: "Bonjour, je suis l’assistant des cahiers citoyens. Pour masquer une page signalée, un modérateur clique sur la réaction « Masquer la page » sous le signalement, puis sur « Remettre en ligne » pour annuler. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ».",
+  text: "Bonjour, je suis l’assistant des cahiers citoyens. Pour masquer une page signalée, un modérateur clique sur la réaction « Masquer la page » sous le signalement, puis sur « Remettre en ligne » pour annuler. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ». Un modérateur peut aussi me poser une question sur les cahiers, par exemple « combien de cahiers sont publiés ? ».",
 };
 
 describe("decide, pour un message", () => {
   it.each<[string, Partial<RoomMessage>]>([
     ["par m.mentions", { mentionedUserIds: [BOT] }],
-    ["par l'identifiant dans le texte", { body: `${BOT} es-tu là ?` }],
+    ["par l'identifiant dans le texte", { body: ` ${BOT} : ` }],
     [
       "par un lien matrix.to",
       { formattedBody: `<a href="https://matrix.to/#/${BOT}">Bot</a>` },
@@ -135,6 +136,51 @@ describe("decide, pour un message", () => {
     });
     expect(OUTSIDE_THREAD_REPLY).toBe(
       "Utilisez cette commande dans le fil d’un signalement.",
+    );
+  });
+
+  it.each([
+    ["hors fil", undefined, "$question"],
+    ["dans un fil", "$racine", "$racine"],
+  ])(
+    "transmet la question d'un modérateur %s",
+    (_case, threadRootId, expectedRoot) => {
+      expect(
+        decide(
+          message({
+            body: `${BOT} quelles communes ont le plus de pages masquées ?`,
+            sender: MODERATOR,
+            mentionedUserIds: [BOT],
+            threadRootId,
+          }),
+          CONTEXT,
+        ),
+      ).toEqual({
+        kind: "ask",
+        question: "quelles communes ont le plus de pages masquées ?",
+        roomId: "!equipe:matrix.test",
+        inReplyTo: "$question",
+        threadRootId: expectedRoot,
+        sender: MODERATOR,
+      });
+    },
+  );
+
+  it("réserve les questions aux modérateurs", () => {
+    expect(
+      decide(
+        message({
+          body: `${BOT} combien de cahiers ?`,
+          mentionedUserIds: [BOT],
+        }),
+        CONTEXT,
+      ),
+    ).toEqual({
+      ...REPLY,
+      text: "Seul un modérateur peut me poser des questions sur les cahiers.",
+    });
+    expect(NOT_A_MODERATOR_ASK_REPLY).toBe(
+      "Seul un modérateur peut me poser des questions sur les cahiers.",
     );
   });
 

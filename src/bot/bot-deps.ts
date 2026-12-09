@@ -4,6 +4,7 @@ import type {
 } from "../ingestion/page-visibility";
 import type { TchapMessageContent } from "../lib/tchap";
 import type { FetchedEvent } from "../lib/tchap-account";
+import type { AskOutcome } from "./agent/ask-database";
 import type { AuditRow } from "./bot-audit";
 import type { SyncBatch } from "./matrix-sync";
 
@@ -15,7 +16,12 @@ export type BotEvent =
   | { event: "bot.typing-failed"; error: string }
   | { event: "bot.react-failed"; error: string }
   | { event: "bot.lookup-failed"; error: string }
-  | { event: "bot.action-failed"; error: string };
+  | { event: "bot.action-failed"; error: string }
+  | { event: "bot.ask-failed"; error: string }
+  | { event: "bot.ask-unconfigured" };
+
+// Sans accès au modèle, une question reçoit `unconfigured`.
+export type BotAskOutcome = AskOutcome | { status: "unconfigured" };
 
 export interface BotDeps {
   whoAmI(): Promise<string>;
@@ -36,6 +42,7 @@ export interface BotDeps {
   fetchEvent(roomId: string, eventId: string): Promise<FetchedEvent>;
   hidePage(notebookId: string, page: number): Promise<HidePageResult>;
   showPage(notebookId: string, page: number): Promise<ShowPageResult>;
+  ask(question: string): Promise<BotAskOutcome>;
   readSyncToken(): Promise<string | undefined>;
   writeSyncToken(token: string): Promise<void>;
   recordAudit(row: AuditRow): Promise<void>;
