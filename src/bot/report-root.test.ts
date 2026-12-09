@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FetchedEvent } from "../lib/tchap-account";
-import { parseReportRoot } from "./report-root";
+import { parseReportMessage, parseReportRoot } from "./report-root";
 
 const BOT = "@bot:matrix.test";
 const LEGACY_BODY = [
@@ -13,7 +13,6 @@ function root(content: Record<string, unknown>, sender = BOT): FetchedEvent {
   return {
     eventId: "$racine",
     sender,
-    sentAt: new Date(0),
     content: { msgtype: "m.text", body: LEGACY_BODY, ...content },
   };
 }
@@ -26,13 +25,18 @@ describe("parseReportRoot", () => {
   it("lit la page dans la clé structurée du signalement", () => {
     expect(
       parseReportRoot(report({ notebook_id: "CC_B", page: 12 }), BOT),
-    ).toEqual({ notebookId: "CC_B", page: 12 });
+    ).toEqual({
+      eventId: "$racine",
+      threadRootId: "$racine",
+      target: { notebookId: "CC_B", page: 12 },
+    });
   });
 
   it("lit la page dans le texte d'un signalement d'avant la clé", () => {
     expect(parseReportRoot(root({}), BOT)).toEqual({
-      notebookId: "CC_A",
-      page: 3,
+      eventId: "$racine",
+      threadRootId: "$racine",
+      target: { notebookId: "CC_A", page: 3 },
     });
   });
 
@@ -59,5 +63,57 @@ describe("parseReportRoot", () => {
     ["à la page 0", "Signalement : x\nCahier CC_A, page 0"],
   ])("refuse un ancien message %s", (_case, body) => {
     expect(parseReportRoot(root({ body }), BOT)).toBeUndefined();
+  });
+});
+
+describe("parseReportMessage", () => {
+  it("rattache une réponse de l'assistant au fil de son signalement", () => {
+    const reply: FetchedEvent = {
+      eventId: "$reponse",
+      sender: BOT,
+      content: {
+        msgtype: "m.text",
+        body: "Page 3 du cahier CC_A masquée.",
+        "m.relates_to": { rel_type: "m.thread", event_id: "$racine" },
+        "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
+      },
+    };
+
+    expect(parseReportMessage(reply, BOT)).toEqual({
+      eventId: "$reponse",
+      threadRootId: "$racine",
+      target: { notebookId: "CC_A", page: 3 },
+    });
+  });
+
+  it.each<[string, unknown]>([
+    ["sans relation", undefined],
+    ["en réponse simple", { "m.in_reply_to": { event_id: "$autre" } }],
+    ["à la racine mal typée", { rel_type: "m.thread", event_id: 3 }],
+  ])("prend le message pour racine %s", (_case, relation) => {
+    const event = report({ notebook_id: "CC_A", page: 3 });
+
+    expect(
+      parseReportMessage(
+        { ...event, content: { ...event.content, "m.relates_to": relation } },
+        BOT,
+      )?.threadRootId,
+    ).toBe("$racine");
+  });
+
+  it("refuse un signalement d'avant la clé structurée", () => {
+    expect(parseReportMessage(root({}), BOT)).toBeUndefined();
+  });
+
+  it("refuse un message qui n'est pas de l'assistant", () => {
+    expect(
+      parseReportMessage(
+        {
+          ...report({ notebook_id: "CC_A", page: 3 }),
+          sender: "@alice:matrix.test",
+        },
+        BOT,
+      ),
+    ).toBeUndefined();
   });
 });

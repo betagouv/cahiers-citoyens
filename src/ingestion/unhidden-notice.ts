@@ -1,4 +1,11 @@
-import { type Fetch, type TchapConfig, sendTchapMessage } from "../lib/tchap";
+import {
+  type Fetch,
+  PAGE_BUTTONS,
+  REPORT_KEY,
+  type TchapConfig,
+  sendTchapMessage,
+} from "../lib/tchap";
+import { reactTo } from "../lib/tchap-account";
 import type { UnhiddenPage } from "./apply-delivery";
 import { errorMessage } from "./error-message";
 
@@ -18,7 +25,8 @@ export function unhiddenText({ notebookId, page }: UnhiddenPage): string {
 }
 
 // Prévient le salon de modération, où la page avait été signalée, qu'une
-// page masquée est revenue en ligne avec un nouveau texte.
+// page masquée est revenue en ligne avec un nouveau texte. Le message porte
+// la page et le bouton « Masquer la page », pour la remasquer d'un clic.
 export function createUnhiddenNotifier({
   tchap,
   fetch,
@@ -27,12 +35,21 @@ export function createUnhiddenNotifier({
   return async (pages) => {
     if (tchap === undefined) return;
     for (const page of pages) {
+      const txnId = crypto.randomUUID();
       try {
-        await sendTchapMessage(
+        const eventId = await sendTchapMessage(
           tchap,
-          { msgtype: "m.text", body: unhiddenText(page) },
-          { fetch, txnId: crypto.randomUUID() },
+          {
+            msgtype: "m.text",
+            body: unhiddenText(page),
+            [REPORT_KEY]: { notebook_id: page.notebookId, page: page.page },
+          },
+          { fetch, txnId },
         );
+        await reactTo(tchap, tchap.roomId, eventId, PAGE_BUTTONS.hide, {
+          fetch,
+          txnId: `${txnId}-button`,
+        });
       } catch (error) {
         log(
           JSON.stringify({

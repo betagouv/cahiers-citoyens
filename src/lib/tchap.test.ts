@@ -62,14 +62,16 @@ describe("parseTchapAccount", () => {
 describe("sendTchapMessage", () => {
   it("poste un m.text dans le salon avec le jeton du compte de service", async () => {
     const fetch = vi.fn<Fetch>(() =>
-      Promise.resolve(new Response("{}", { status: 200 })),
+      Promise.resolve(Response.json({ event_id: "$envoye" })),
     );
 
-    await sendTchapMessage(
-      CONFIG,
-      { msgtype: "m.text", body: "Bonjour" },
-      { fetch, txnId: "txn/1" },
-    );
+    await expect(
+      sendTchapMessage(
+        CONFIG,
+        { msgtype: "m.text", body: "Bonjour" },
+        { fetch, txnId: "txn/1" },
+      ),
+    ).resolves.toBe("$envoye");
 
     const [[url, init]] = fetch.mock.calls;
     expect(url).toBe(
@@ -103,8 +105,26 @@ describe("sendTchapMessage", () => {
     ).rejects.toThrow(/^Tchap en 403$/);
   });
 
+  it.each([
+    ["sans identifiant", {}],
+    ["à l'identifiant mal typé", { event_id: 3 }],
+    ["au corps null", null],
+  ])("lève sur une réponse %s", async (_case, body) => {
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json(body)));
+
+    await expect(
+      sendTchapMessage(
+        CONFIG,
+        { msgtype: "m.text", body: "Bonjour" },
+        { fetch, txnId: "1" },
+      ),
+    ).rejects.toThrow(/^Tchap : réponse d'envoi invalide$/);
+  });
+
   it("poste un m.image qui cite le média déposé", async () => {
-    const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response("{}")));
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(Response.json({ event_id: "$envoye" })),
+    );
     const content: TchapMessageContent = {
       msgtype: "m.image",
       body: "CC_A-page-3.jpg",
@@ -126,7 +146,9 @@ describe("sendTchapMessage", () => {
 
 describe("sendTchapMessage dans un fil", () => {
   it("répond dans le fil en citant le message", async () => {
-    const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response("{}")));
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(Response.json({ event_id: "$envoye" })),
+    );
 
     await sendTchapMessage(
       CONFIG,

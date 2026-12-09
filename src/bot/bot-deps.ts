@@ -32,14 +32,13 @@ export interface BotDeps {
     roomId: string,
     content: TchapMessageContent,
     txnId: string,
-  ): Promise<void>;
+  ): Promise<string>;
   fetchEvent(roomId: string, eventId: string): Promise<FetchedEvent>;
   hidePage(notebookId: string, page: number): Promise<HidePageResult>;
   showPage(notebookId: string, page: number): Promise<ShowPageResult>;
   readSyncToken(): Promise<string | undefined>;
   writeSyncToken(token: string): Promise<void>;
   recordAudit(row: AuditRow): Promise<void>;
-  now(): Date;
   sleep(ms: number): Promise<void>;
   log(line: BotEvent): void;
   shouldStop(): boolean;

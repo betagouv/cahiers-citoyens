@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { HELP_REPLY, OUTSIDE_THREAD_REPLY, decide } from "./decide";
+import {
+  HELP_REPLY,
+  NOT_A_MODERATOR_REPLY,
+  OUTSIDE_THREAD_REPLY,
+  decide,
+} from "./decide";
 import type { RoomMessage, RoomReaction } from "./matrix-sync";
 
 const BOT = "@bot:matrix.test";
@@ -30,8 +35,8 @@ function reaction(overrides: Partial<RoomReaction>): RoomReaction {
     roomId: "!equipe:matrix.test",
     eventId: "$reaction",
     sender: MODERATOR,
-    targetEventId: "$apercu",
-    key: "✅",
+    targetEventId: "$signalement",
+    key: "Masquer la page",
     ...overrides,
   };
 }
@@ -42,7 +47,7 @@ const REPLY = {
   inReplyTo: "$question",
   threadRootId: "$question",
   sender: "@alice:matrix.test",
-  text: "Bonjour, je suis l’assistant des cahiers citoyens. Pour masquer une page signalée, ou la remettre en ligne, mentionnez-moi avec « masque » ou « démasque » dans le fil du signalement.",
+  text: "Bonjour, je suis l’assistant des cahiers citoyens. Pour masquer une page signalée, un modérateur clique sur la réaction « Masquer la page » sous le signalement, puis sur « Remettre en ligne » pour annuler. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ».",
 };
 
 describe("decide, pour un message", () => {
@@ -77,20 +82,48 @@ describe("decide, pour un message", () => {
   it.each([
     ["masque", "hide"],
     ["Démasque", "show"],
-  ])("propose l'action « %s » demandée dans un fil", (body, command) => {
+  ])(
+    "transmet la commande « %s » d'un modérateur dans un fil",
+    (body, command) => {
+      expect(
+        decide(
+          message({
+            body,
+            sender: MODERATOR,
+            mentionedUserIds: [BOT],
+            threadRootId: "$racine",
+          }),
+          CONTEXT,
+        ),
+      ).toEqual({
+        kind: "command",
+        command,
+        roomId: "!equipe:matrix.test",
+        inReplyTo: "$question",
+        threadRootId: "$racine",
+        sender: MODERATOR,
+      });
+    },
+  );
+
+  it("répond à la commande d'un membre qu'elle est réservée aux modérateurs", () => {
     expect(
       decide(
-        message({ body, mentionedUserIds: [BOT], threadRootId: "$racine" }),
+        message({
+          body: "masque",
+          mentionedUserIds: [BOT],
+          threadRootId: "$racine",
+        }),
         CONTEXT,
       ),
     ).toEqual({
-      kind: "preview",
-      command,
-      roomId: "!equipe:matrix.test",
-      inReplyTo: "$question",
+      ...REPLY,
       threadRootId: "$racine",
-      sender: "@alice:matrix.test",
+      text: "Seul un modérateur peut masquer une page ou la remettre en ligne.",
     });
+    expect(NOT_A_MODERATOR_REPLY).toBe(
+      "Seul un modérateur peut masquer une page ou la remettre en ligne.",
+    );
   });
 
   it("renvoie une commande hors fil vers le fil d'un signalement", () => {
@@ -135,34 +168,39 @@ describe("decide, pour un message", () => {
 });
 
 describe("decide, pour une réaction", () => {
-  it.each(["✅", "✅️", "✔️", "✔", "☑️"])(
-    "lit %s d'un modérateur comme une confirmation",
-    (key) => {
-      expect(decide(reaction({ key }), CONTEXT)).toEqual({
-        kind: "confirm",
-        roomId: "!equipe:matrix.test",
-        reactionEventId: "$reaction",
-        previewEventId: "$apercu",
-        confirmedBy: MODERATOR,
-      });
-    },
-  );
+  it.each([
+    ["Masquer la page", "hide"],
+    ["Remettre en ligne", "show"],
+    [" Masquer la page\uFE0F ", "hide"],
+  ])("lit « %s » d'un modérateur comme un bouton", (key, button) => {
+    expect(decide(reaction({ key }), CONTEXT)).toEqual({
+      kind: "button",
+      button,
+      roomId: "!equipe:matrix.test",
+      reactionEventId: "$reaction",
+      targetEventId: "$signalement",
+      moderator: MODERATOR,
+    });
+  });
 
-  it("ignore ✅ d'un membre qui n'est pas modérateur", () => {
+  it("ignore le bouton cliqué par un membre qui n'est pas modérateur", () => {
     expect(decide(reaction({ sender: "@alice:matrix.test" }), CONTEXT)).toEqual(
       { kind: "ignore", reason: "not-a-moderator" },
     );
   });
 
-  it("ignore une autre réaction d'un modérateur", () => {
-    expect(decide(reaction({ key: "👍" }), CONTEXT)).toEqual({
-      kind: "ignore",
-      reason: "not-a-confirmation",
-    });
-  });
+  it.each(["👍", "✅", "masquer la page", "Masquer"])(
+    "ignore la réaction « %s » d'un modérateur",
+    (key) => {
+      expect(decide(reaction({ key }), CONTEXT)).toEqual({
+        kind: "ignore",
+        reason: "not-a-button",
+      });
+    },
+  );
 
-  it("ignore ses propres réactions et les salons hors de la liste", () => {
-    expect(decide(reaction({ sender: BOT, key: "👀" }), CONTEXT)).toEqual({
+  it("ignore ses propres boutons et les salons hors de la liste", () => {
+    expect(decide(reaction({ sender: BOT }), CONTEXT)).toEqual({
       kind: "ignore",
       reason: "own-event",
     });

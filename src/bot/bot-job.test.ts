@@ -27,7 +27,7 @@ const MENTION = {
   },
 };
 
-function confirmation(eventId: string, previewId: string) {
+function click(eventId: string, targetId: string, key: string) {
   return {
     type: "m.reaction",
     event_id: eventId,
@@ -35,27 +35,21 @@ function confirmation(eventId: string, previewId: string) {
     content: {
       "m.relates_to": {
         rel_type: "m.annotation",
-        event_id: previewId,
-        key: "✅",
+        event_id: targetId,
+        key,
       },
     },
   };
 }
 
-function previewEvent(eventId: string, kind: "hide" | "show") {
+function reportEvent(eventId: string) {
   return {
     event_id: eventId,
     sender: "@bot:matrix.test",
-    origin_server_ts: Date.now(),
     content: {
       msgtype: "m.text",
       body: "…",
-      "fr.gouv.cahiers-citoyens.action": {
-        kind,
-        notebook_id: "CC_A",
-        page: 3,
-        requested_by: "@alice:matrix.test",
-      },
+      "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
     },
   };
 }
@@ -85,10 +79,7 @@ function matrixRuntime(
       });
     }
     const fetched = /\/event\/%24(\w+)$/.exec(url)?.[1];
-    if (fetched === "masquer")
-      return Response.json(previewEvent("$masquer", "hide"));
-    if (fetched === "afficher")
-      return Response.json(previewEvent("$afficher", "show"));
+    if (fetched !== undefined) return Response.json(reportEvent(`$${fetched}`));
     return Response.json({ event_id: "$r" });
   });
   return {
@@ -135,18 +126,20 @@ describe("runBotJob", () => {
     expect(fake.ended).toBe(true);
   });
 
-  it("applique les actions confirmées par un modérateur sur la base", async () => {
+  it("applique sur la base les boutons cliqués par un modérateur", async () => {
     const runtime = matrixRuntime([
-      confirmation("$c1", "$masquer"),
-      confirmation("$c2", "$afficher"),
+      click("$c1", "$signalement", "Masquer la page"),
+      click("$c2", "$reponse", "Remettre en ligne"),
     ]);
-    fake.reply([["s1"]]);
+    // La première page est en ligne, la seconde introuvable.
+    fake.reply([["s1"]], [[null]]);
 
     await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
 
     expect(runtime.urls.filter((url) => url.includes("/send/"))).toEqual([
-      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/confirm-%24c1",
-      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/confirm-%24c2",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/button-%24c1",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.reaction/button-react-%24c1",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/button-%24c2",
     ]);
     expect(
       fake.queries

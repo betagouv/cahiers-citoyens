@@ -12,19 +12,24 @@ import {
 } from "@/lib/page-report/submit-report";
 import { openObject } from "@/lib/s3-storage";
 import {
+  PAGE_BUTTONS,
   REPORT_KEY,
   type TchapConfig,
   parseTchapConfig,
   sendTchapMessage,
   uploadTchapMedia,
 } from "@/lib/tchap";
+import { reactTo } from "@/lib/tchap-account";
 
 // Un signalement au plus toutes les 10 s, pour tout le processus.
 const REPORT_INTERVAL_MS = 10_000;
 
 const throttle = createThrottle(REPORT_INTERVAL_MS);
 
+// Un objet par signalement : le bouton reprend l'identifiant de transaction
+// du message qu'il accompagne.
 function reportTchap(config: TchapConfig): ReportTchap {
+  const reportTxnId = crypto.randomUUID();
   return {
     sendText: (text, { notebookId, page }) =>
       sendTchapMessage(
@@ -34,8 +39,13 @@ function reportTchap(config: TchapConfig): ReportTchap {
           body: text,
           [REPORT_KEY]: { notebook_id: notebookId, page },
         },
-        { fetch, txnId: crypto.randomUUID() },
+        { fetch, txnId: reportTxnId },
       ),
+    addHideButton: (eventId) =>
+      reactTo(config, config.roomId, eventId, PAGE_BUTTONS.hide, {
+        fetch,
+        txnId: `${reportTxnId}-button`,
+      }),
     async sendImage({ bytes, contentType, width, height }, filename) {
       const url = await uploadTchapMedia(
         config,

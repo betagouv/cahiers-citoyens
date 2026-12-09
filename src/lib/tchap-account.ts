@@ -114,7 +114,6 @@ export async function setTyping(
 export interface FetchedEvent {
   eventId: string;
   sender: string;
-  sentAt: Date;
   content: Record<string, unknown>;
 }
 
@@ -127,13 +126,11 @@ function parseEvent(json: unknown): FetchedEvent {
     isRecord(json) &&
     typeof json.event_id === "string" &&
     typeof json.sender === "string" &&
-    typeof json.origin_server_ts === "number" &&
     isRecord(json.content)
   ) {
     return {
       eventId: json.event_id,
       sender: json.sender,
-      sentAt: new Date(json.origin_server_ts),
       content: json.content,
     };
   }

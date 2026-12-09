@@ -4,40 +4,38 @@ import type {
 } from "../ingestion/page-visibility";
 import type { ReportTarget } from "../lib/page-report/page-report";
 import {
-  ACTION_KEY,
-  PAGE_ACTION_KINDS,
+  PAGE_BUTTONS,
   type PageActionKind,
+  REPORT_KEY,
   type TchapTextContent,
 } from "../lib/tchap";
-import type { FetchedEvent } from "../lib/tchap-account";
+import type { BotDeps } from "./bot-deps";
+import type { ReportMessage } from "./report-root";
+import { bestEffort, errorMessage, sendReply } from "./respond";
 
-export interface PageAction extends ReportTarget {
+export type ActionResult = HidePageResult | ShowPageResult | "failed";
+
+// Une action demandée par un modérateur, d'un clic ou d'une mention, sur la
+// page que porte un message de l'assistant.
+export interface PageRequest {
+  roomId: string;
   kind: PageActionKind;
-  // Qui l'a demandée, pour le journal.
-  requestedBy: string;
+  report: ReportMessage;
+  // Le message auquel la réponse répond : le bouton cliqué ou la mention.
+  inReplyTo: string;
+  moderator: string;
+  // Tirés de l'événement déclencheur : un lot rejoué ne double ni la réponse
+  // ni son bouton.
+  txnIds: { reply: string; button: string };
 }
 
-// Un aperçu posté par l'assistant : l'action qu'il porte attend un ✅.
-export interface Preview {
-  eventId: string;
-  threadRootId: string;
-  sentAt: Date;
-  action: PageAction;
-}
+export const ACTION_FAILED_REPLY =
+  "La page n’a pas pu être modifiée. Réessayez dans un moment.";
 
-const VALIDITY_MS = 24 * 60 * 60 * 1000;
-
-const CONFIRM_HINT =
-  "Un modérateur confirme en réagissant ✅ à ce message (valable 24 h).";
-
-export function previewText({ kind, notebookId, page }: PageAction): string {
-  switch (kind) {
-    case "hide":
-      return `Masquer la page ${page} du cahier ${notebookId} ? Elle disparaîtra du site et de la recherche jusqu’à ce qu’on la démasque, ou qu’une version au texte corrigé arrive. ${CONFIRM_HINT}`;
-    case "show":
-      return `Remettre en ligne la page ${page} du cahier ${notebookId} ? Elle reviendra sur le site et dans la recherche. ${CONFIRM_HINT}`;
-  }
-}
+const TOOLS: Record<PageActionKind, string> = {
+  hide: "hide_page",
+  show: "show_page",
+};
 
 export function threadReply(
   text: string,
@@ -56,81 +54,9 @@ export function threadReply(
   };
 }
 
-export function previewContent(
-  action: PageAction,
-  threadRootId: string,
-  inReplyTo: string,
-): TchapTextContent {
-  return {
-    ...threadReply(previewText(action), threadRootId, inReplyTo),
-    [ACTION_KEY]: {
-      kind: action.kind,
-      notebook_id: action.notebookId,
-      page: action.page,
-      requested_by: action.requestedBy,
-    },
-  };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isKind(value: unknown): value is PageActionKind {
-  return PAGE_ACTION_KINDS.some((kind) => kind === value);
-}
-
-function parseAction(value: unknown): PageAction | undefined {
-  if (
-    !isRecord(value) ||
-    !isKind(value.kind) ||
-    typeof value.notebook_id !== "string" ||
-    typeof value.page !== "number" ||
-    typeof value.requested_by !== "string"
-  ) {
-    return undefined;
-  }
-  return {
-    kind: value.kind,
-    notebookId: value.notebook_id,
-    page: value.page,
-    requestedBy: value.requested_by,
-  };
-}
-
-function threadRootOf(event: FetchedEvent): string {
-  const relation = event.content["m.relates_to"];
-  return isRecord(relation) &&
-    relation.rel_type === "m.thread" &&
-    typeof relation.event_id === "string"
-    ? relation.event_id
-    : event.eventId;
-}
-
-// Seul un aperçu de l'assistant porte une action : un membre du salon ne
-// peut pas en fabriquer un qu'un modérateur confirmerait par mégarde.
-export function parsePreview(
-  event: FetchedEvent,
-  botUserId: string,
-): Preview | undefined {
-  if (event.sender !== botUserId) return undefined;
-  const action = parseAction(event.content[ACTION_KEY]);
-  if (action === undefined) return undefined;
-  return {
-    eventId: event.eventId,
-    threadRootId: threadRootOf(event),
-    sentAt: event.sentAt,
-    action,
-  };
-}
-
-export function isExpired({ sentAt }: Preview, now: Date): boolean {
-  return now.getTime() - sentAt.getTime() > VALIDITY_MS;
-}
-
 export function resultText(
   { notebookId, page }: ReportTarget,
-  result: HidePageResult | ShowPageResult,
+  result: ActionResult,
 ): string {
   switch (result) {
     case "hidden":
@@ -143,5 +69,85 @@ export function resultText(
       return `La page ${page} du cahier ${notebookId} était déjà en ligne.`;
     case "not-found":
       return "Cette page n’est plus en ligne.";
+    case "failed":
+      return ACTION_FAILED_REPLY;
   }
+}
+
+// Le bouton qui défait le résultat, d'un clic. Aucun quand il n'y a rien à
+// défaire.
+export function undoButton(result: ActionResult): PageActionKind | undefined {
+  switch (result) {
+    case "hidden":
+    case "already-hidden":
+      return "show";
+    case "shown":
+    case "already-visible":
+      return "hide";
+    case "not-found":
+    case "failed":
+      return undefined;
+  }
+}
+
+async function run(
+  { kind, report: { target } }: PageRequest,
+  deps: BotDeps,
+): Promise<ActionResult> {
+  try {
+    return kind === "hide"
+      ? await deps.hidePage(target.notebookId, target.page)
+      : await deps.showPage(target.notebookId, target.page);
+  } catch (error) {
+    deps.log({ event: "bot.action-failed", error: errorMessage(error) });
+    return "failed";
+  }
+}
+
+// Applique l'action sans attendre de confirmation : le bouton posé sous la
+// réponse l'annule d'un clic. La réponse porte la page, pour que ce bouton
+// la retrouve. Rejouée, l'action ne change rien de plus : masquer une page
+// masquée ne fait rien.
+export async function applyPageAction(
+  request: PageRequest,
+  deps: BotDeps,
+): Promise<void> {
+  const { roomId, report, txnIds, moderator } = request;
+  const { notebookId, page } = report.target;
+  const result = await run(request, deps);
+  const sent = await sendReply(
+    roomId,
+    {
+      ...threadReply(
+        resultText(report.target, result),
+        report.threadRootId,
+        request.inReplyTo,
+      ),
+      [REPORT_KEY]: { notebook_id: notebookId, page },
+    },
+    txnIds.reply,
+    deps,
+  );
+  const button = undoButton(result);
+  if (sent.status === "sent" && button !== undefined) {
+    const label = PAGE_BUTTONS[button];
+    await bestEffort(
+      () => deps.react(roomId, sent.eventId, label, txnIds.button),
+      "bot.react-failed",
+      deps,
+    );
+  }
+  await deps.recordAudit({
+    matrixUser: moderator,
+    room: roomId,
+    tool: TOOLS[request.kind],
+    params: {
+      notebookId,
+      page: String(page),
+      targetEventId: report.eventId,
+      ...(sent.status === "failed" ? { replyError: sent.error } : {}),
+    },
+    outcome: result,
+    confirmedBy: moderator,
+  });
 }

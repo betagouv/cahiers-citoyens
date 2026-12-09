@@ -67,7 +67,6 @@ function botDeps(
     readSyncToken: () => readSyncToken(db),
     writeSyncToken: (token) => writeSyncToken(db, token),
     recordAudit: (row) => recordAudit(db, row),
-    now: () => new Date(),
     sleep,
     log,
     shouldStop,

@@ -47,11 +47,18 @@ export function parseTchapConfig(
 // Clés propres à l'application dans le contenu d'un message : Matrix les
 // transmet telles quelles, les clients les ignorent, l'assistant les relit.
 export const REPORT_KEY = "fr.gouv.cahiers-citoyens.report";
-export const ACTION_KEY = "fr.gouv.cahiers-citoyens.action";
 
 export const PAGE_ACTION_KINDS = ["hide", "show"] as const;
 
 export type PageActionKind = (typeof PAGE_ACTION_KINDS)[number];
+
+// Matrix n'a pas de boutons : une réaction en texte libre en tient lieu, et
+// un clic sur une réaction existante l'ajoute au nom du modérateur. Un
+// message n'en porte qu'une, les clients triant les réactions par nombre.
+export const PAGE_BUTTONS: Record<PageActionKind, string> = {
+  hide: "Masquer la page",
+  show: "Remettre en ligne",
+};
 
 export interface TchapTextContent {
   msgtype: "m.text";
@@ -64,15 +71,8 @@ export interface TchapTextContent {
     is_falling_back: true;
     "m.in_reply_to": { event_id: string };
   };
-  // Page signalée, sur le message d'un signalement.
+  // Page visée, sur un signalement ou un message qui porte un bouton.
   [REPORT_KEY]?: { notebook_id: string; page: number };
-  // Action proposée, en attente de confirmation.
-  [ACTION_KEY]?: {
-    kind: PageActionKind;
-    notebook_id: string;
-    page: number;
-    requested_by: string;
-  };
 }
 
 export interface TchapImageContent {
@@ -95,11 +95,24 @@ export function homeserverBase(config: TchapAccount): string {
   return config.homeserverUrl.replace(/\/+$/, "");
 }
 
+function parseEventId(json: unknown): string {
+  if (
+    typeof json === "object" &&
+    json !== null &&
+    "event_id" in json &&
+    typeof json.event_id === "string"
+  ) {
+    return json.event_id;
+  }
+  throw new Error("Tchap : réponse d'envoi invalide");
+}
+
+// Renvoie l'identifiant du message posté, pour y réagir ensuite.
 export async function sendTchapMessage(
   config: TchapConfig,
   content: TchapMessageContent,
   { fetch, txnId, timeoutMs = 10_000 }: SendOptions,
-): Promise<void> {
+): Promise<string> {
   const room = encodeURIComponent(config.roomId);
   const url = `${homeserverBase(config)}/_matrix/client/v3/rooms/${room}/send/m.room.message/${encodeURIComponent(txnId)}`;
   const response = await fetch(url, {
@@ -112,6 +125,7 @@ export async function sendTchapMessage(
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new Error(`Tchap en ${response.status}`);
+  return parseEventId(await response.json());
 }
 
 function parseContentUri(json: unknown): string {

@@ -5,23 +5,24 @@ import {
   NOT_A_REPORT_REPLY,
   handleMention,
 } from "./handle-mention";
-import { previewContent, threadReply } from "./page-action";
+import { threadReply } from "./page-action";
 import { BOT, ROOM, fakeDeps } from "./test-bot-deps";
 
-const PREVIEW = {
-  kind: "preview",
+const MODERATOR = "@modo:matrix.test";
+
+const COMMAND = {
+  kind: "command",
   command: "hide",
   roomId: ROOM,
   inReplyTo: "$q",
   threadRootId: "$racine",
-  sender: "@alice:matrix.test",
+  sender: MODERATOR,
 } as const;
 
 function root(content: Record<string, unknown>, sender = BOT): FetchedEvent {
   return {
     eventId: "$racine",
     sender,
-    sentAt: new Date(0),
     content: { msgtype: "m.text", body: "Signalement : x", ...content },
   };
 }
@@ -31,46 +32,65 @@ const REPORT = root({
 });
 
 describe("handleMention", () => {
-  it("relit la racine du fil et propose l'action sur la page signalée", async () => {
+  it("répond à une mention sans commande dans le fil", async () => {
+    const deps = fakeDeps("s1", []);
+
+    await handleMention(
+      { ...COMMAND, kind: "reply", text: "Bonjour" },
+      BOT,
+      deps,
+    );
+
+    expect(deps.trace).toEqual([
+      ["react", ROOM, "$q", "👀", "react-$q"],
+      ["typing", ROOM, BOT, true],
+      ["send", ROOM, threadReply("Bonjour", "$racine", "$q"), "reply-$q"],
+      [
+        "audit",
+        {
+          matrixUser: MODERATOR,
+          room: ROOM,
+          tool: "mention",
+          params: { eventId: "$q" },
+          outcome: "replied",
+        },
+      ],
+      ["typing", ROOM, BOT, false],
+    ]);
+  });
+
+  it("masque la page du signalement en tête du fil, sans aperçu", async () => {
     const deps = fakeDeps("s1", [], { $racine: REPORT });
 
-    await handleMention(PREVIEW, BOT, deps);
+    await handleMention(COMMAND, BOT, deps);
 
     expect(deps.trace).toEqual([
       ["react", ROOM, "$q", "👀", "react-$q"],
       ["typing", ROOM, BOT, true],
       ["fetch", ROOM, "$racine"],
+      ["hide", "CC_A", 3],
       [
         "send",
         ROOM,
-        previewContent(
-          {
-            kind: "hide",
-            notebookId: "CC_A",
-            page: 3,
-            requestedBy: "@alice:matrix.test",
-          },
-          "$racine",
-          "$q",
-        ),
+        {
+          ...threadReply("Page 3 du cahier CC_A masquée.", "$racine", "$q"),
+          "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
+        },
         "reply-$q",
       ],
-      ["typing", ROOM, BOT, false],
+      ["react", ROOM, "$sent-reply-$q", "Remettre en ligne", "reply-react-$q"],
       [
         "audit",
         {
-          matrixUser: "@alice:matrix.test",
+          matrixUser: MODERATOR,
           room: ROOM,
-          tool: "mention",
-          params: {
-            eventId: "$q",
-            command: "hide",
-            notebookId: "CC_A",
-            page: "3",
-          },
-          outcome: "previewed",
+          tool: "hide_page",
+          params: { notebookId: "CC_A", page: "3", targetEventId: "$racine" },
+          outcome: "hidden",
+          confirmedBy: MODERATOR,
         },
       ],
+      ["typing", ROOM, BOT, false],
     ]);
   });
 
@@ -81,18 +101,14 @@ describe("handleMention", () => {
       }),
     });
 
-    await handleMention({ ...PREVIEW, command: "show" }, BOT, deps);
+    await handleMention({ ...COMMAND, command: "show" }, BOT, deps);
 
-    expect(deps.recordAudit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: {
-          eventId: "$q",
-          command: "show",
-          notebookId: "CC_B",
-          page: "7",
-        },
-        outcome: "previewed",
-      }),
+    expect(deps.showPage).toHaveBeenCalledWith("CC_B", 7);
+    expect(deps.react).toHaveBeenLastCalledWith(
+      ROOM,
+      "$sent-reply-$q",
+      "Masquer la page",
+      "reply-react-$q",
     );
   });
 
@@ -101,7 +117,7 @@ describe("handleMention", () => {
       $racine: root({}, "@alice:matrix.test"),
     });
 
-    await handleMention(PREVIEW, BOT, deps);
+    await handleMention(COMMAND, BOT, deps);
 
     expect(deps.send).toHaveBeenCalledWith(
       ROOM,
@@ -111,8 +127,10 @@ describe("handleMention", () => {
     expect(NOT_A_REPORT_REPLY).toBe(
       "Je ne trouve pas de signalement en tête de ce fil.",
     );
+    expect(deps.hidePage).not.toHaveBeenCalled();
     expect(deps.recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({
+        tool: "mention",
         params: { eventId: "$q" },
         outcome: "not-a-report",
       }),
@@ -122,7 +140,7 @@ describe("handleMention", () => {
   it("le dit dans le fil quand la racine ne peut pas être relue", async () => {
     const deps = fakeDeps("s1", []);
 
-    await handleMention(PREVIEW, BOT, deps);
+    await handleMention(COMMAND, BOT, deps);
 
     expect(deps.trace.slice(3)).toEqual([
       ["log", { event: "bot.lookup-failed", error: "Tchap en 404" }],
@@ -132,7 +150,6 @@ describe("handleMention", () => {
         threadReply(LOOKUP_FAILED_REPLY, "$racine", "$q"),
         "reply-$q",
       ],
-      ["typing", ROOM, BOT, false],
       [
         "audit",
         expect.objectContaining({
@@ -140,26 +157,25 @@ describe("handleMention", () => {
           outcome: "failed",
         }),
       ],
+      ["typing", ROOM, BOT, false],
     ]);
   });
 
-  it("inscrit un aperçu qui n'a pas pu partir comme un échec", async () => {
-    const deps = fakeDeps("s1", [], { $racine: REPORT });
+  it("inscrit une réponse qui n'a pas pu partir comme un échec", async () => {
+    const deps = fakeDeps("s1", []);
     deps.send = async () => {
       throw new Error("Tchap en 403");
     };
 
-    await handleMention(PREVIEW, BOT, deps);
+    await handleMention(
+      { ...COMMAND, kind: "reply", text: "Bonjour" },
+      BOT,
+      deps,
+    );
 
     expect(deps.recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({
-        params: {
-          eventId: "$q",
-          command: "hide",
-          notebookId: "CC_A",
-          page: "3",
-          error: "Tchap en 403",
-        },
+        params: { eventId: "$q", error: "Tchap en 403" },
         outcome: "failed",
       }),
     );

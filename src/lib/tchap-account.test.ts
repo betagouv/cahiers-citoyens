@@ -188,7 +188,6 @@ describe("fetchEvent", () => {
     ).resolves.toEqual({
       eventId: "$racine",
       sender: "@bot:matrix.test",
-      sentAt: new Date(1_765_000_000_000),
       content: { msgtype: "m.text", body: "Signalement" },
     });
 
@@ -224,7 +223,6 @@ describe("fetchEvent", () => {
     ["avec un corps null", null],
     ["sans event_id", { ...VALID, event_id: undefined }],
     ["sans expéditeur", { ...VALID, sender: 3 }],
-    ["sans date", { ...VALID, origin_server_ts: "1" }],
     ["avec un contenu en liste", { ...VALID, content: [] }],
     ["avec un contenu null", { ...VALID, content: null }],
   ])("lève sur un événement %s", async (_case, json) => {

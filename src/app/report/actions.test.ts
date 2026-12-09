@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 describe("reportPage", () => {
-  it("poste le signalement puis l'image de la page dans le salon Tchap", async () => {
+  it("poste le signalement, son bouton, puis l'image de la page dans le salon Tchap", async () => {
     vi.stubEnv("TCHAP_HOMESERVER_URL", "https://matrix.test");
     vi.stubEnv("TCHAP_ACCESS_TOKEN", "jeton-fictif");
     vi.stubEnv("TCHAP_ROOM_ID", "!salon:matrix.test");
@@ -69,7 +69,7 @@ describe("reportPage", () => {
       Promise.resolve(
         url.includes("/media/")
           ? Response.json({ content_uri: "mxc://matrix.test/abc" })
-          : new Response("{}"),
+          : Response.json({ event_id: "$signalement" }),
       ),
     );
     vi.stubGlobal("fetch", fetch);
@@ -81,9 +81,23 @@ describe("reportPage", () => {
     });
     const send =
       /^https:\/\/matrix\.test\/_matrix\/client\/v3\/rooms\/!salon%3Amatrix\.test\/send\/m\.room\.message\/[0-9a-f-]{36}$/;
-    const [[textUrl, text], [uploadUrl, upload], [imageUrl, image]] =
-      fetch.mock.calls;
+    const [
+      [textUrl, text],
+      [buttonUrl, button],
+      [uploadUrl, upload],
+      [imageUrl, image],
+    ] = fetch.mock.calls;
     expect(textUrl).toMatch(send);
+    expect(buttonUrl).toBe(
+      `${textUrl.replace("m.room.message", "m.reaction")}-button`,
+    );
+    expect(JSON.parse(String(button.body))).toEqual({
+      "m.relates_to": {
+        rel_type: "m.annotation",
+        event_id: "$signalement",
+        key: "Masquer la page",
+      },
+    });
     expect(JSON.parse(String(text.body))).toMatchObject({
       msgtype: "m.text",
       "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
