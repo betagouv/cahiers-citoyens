@@ -1,4 +1,4 @@
-import type { ReportTarget } from "../lib/page-report/page-report";
+import { type ReportTarget, isReportId } from "../lib/page-report/page-report";
 import { REPORT_KEY } from "../lib/tchap";
 import type { FetchedEvent } from "../lib/tchap-account";
 
@@ -9,6 +9,9 @@ export interface ReportMessage {
   // Le fil du signalement : le message lui-même s'il n'est dans aucun fil.
   threadRootId: string;
   target: ReportTarget;
+  // Le signalement en base, pour un signalement du formulaire et les
+  // réponses de l'assistant dans son fil.
+  reportId?: string;
 }
 
 // Signalements envoyés avant la clé structurée : la page se lit dans le texte.
@@ -47,14 +50,15 @@ function threadRootOf(event: FetchedEvent): string {
 function reportMessage(
   event: FetchedEvent,
   found: ReportTarget | undefined,
+  reportId?: string,
 ): ReportMessage | undefined {
-  return (
-    found && {
-      eventId: event.eventId,
-      threadRootId: threadRootOf(event),
-      target: found,
-    }
-  );
+  if (found === undefined) return undefined;
+  const message = {
+    eventId: event.eventId,
+    threadRootId: threadRootOf(event),
+    target: found,
+  };
+  return reportId === undefined ? message : { ...message, reportId };
 }
 
 // Seul un message de l'assistant compte : le formulaire public et
@@ -66,9 +70,11 @@ export function parseReportMessage(
 ): ReportMessage | undefined {
   if (event.sender !== botUserId) return undefined;
   const report = event.content[REPORT_KEY];
+  if (!isRecord(report)) return undefined;
   return reportMessage(
     event,
-    isRecord(report) ? target(report.notebook_id, report.page) : undefined,
+    target(report.notebook_id, report.page),
+    isReportId(report.report_id) ? report.report_id : undefined,
   );
 }
 

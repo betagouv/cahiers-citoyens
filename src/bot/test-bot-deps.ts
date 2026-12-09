@@ -5,6 +5,7 @@ import type { SyncBatch } from "./matrix-sync";
 
 export const BOT = "@bot:matrix.test";
 export const ROOM = "!equipe:matrix.test";
+export const HANDLED_AT = new Date("2026-12-09T10:00:00Z");
 
 const ANSWER: BotAskOutcome = {
   status: "answered",
@@ -39,6 +40,22 @@ function fakeReads(
       const replies = threads[rootId];
       if (replies === undefined) throw new Error("Tchap en 404");
       return replies;
+    }),
+  };
+}
+
+// La décision inscrite à `HANDLED_AT`, par « Camille Martin ».
+function fakeReportDeps(
+  trace: unknown[],
+): Pick<BotDeps, "setReportStatus" | "displayName"> {
+  return {
+    setReportStatus: vi.fn<BotDeps["setReportStatus"]>(async (change) => {
+      trace.push(["status", change]);
+      return { result: "updated", handledAt: HANDLED_AT };
+    }),
+    displayName: vi.fn(async (userId: string) => {
+      trace.push(["name", userId]);
+      return "Camille Martin";
     }),
   };
 }
@@ -93,6 +110,7 @@ export function fakeDeps(
       trace.push(["show", notebookId, page]);
       return "shown";
     }),
+    ...fakeReportDeps(trace),
     ask: fakeAsk(trace),
     readSyncToken: async () => token,
     writeSyncToken: vi.fn(async (value: string) => {

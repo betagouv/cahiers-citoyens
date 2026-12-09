@@ -1,5 +1,10 @@
 import type { AuditRow } from "../../bot/bot-audit";
-import type { ReportTarget } from "../page-report/page-report";
+import {
+  type HandledReportStatus,
+  type ReportTarget,
+  isReportId,
+} from "../page-report/page-report";
+import type { ReportStatusChange } from "../page-report/report-store";
 
 // Les écritures de l'assistant Tchap passent par ces routes du site :
 // l'assistant ne lit la base qu'avec un utilisateur en lecture seule.
@@ -8,7 +13,14 @@ export const BOT_API_PATHS = {
   showPage: "/api/bot/pages/show",
   audit: "/api/bot/audit",
   syncToken: "/api/bot/sync-token",
+  reportStatus: "/api/bot/reports/status",
 } as const;
+
+// Statuts qu'un modérateur peut donner à un signalement.
+export const HANDLED_REPORT_STATUSES = [
+  "hidden",
+  "kept",
+] as const satisfies readonly HandledReportStatus[];
 
 // Au-delà, ce n'est plus un identifiant Matrix, un outil ni un résultat.
 const MAX_TEXT_LENGTH = 1000;
@@ -67,4 +79,20 @@ export function parseAuditRow(body: unknown): AuditRow | undefined {
 // `{value}` : le jeton de synchronisation Matrix à garder.
 export function parseSyncToken(body: unknown): string | undefined {
   return isRecord(body) && isText(body.value) ? body.value : undefined;
+}
+
+// `{reportId, status, handledBy}` : la décision d'un modérateur sur un
+// signalement.
+export function parseReportStatusChange(
+  body: unknown,
+): ReportStatusChange | undefined {
+  if (!isRecord(body)) return undefined;
+  const { reportId, status, handledBy } = body;
+  const handled = HANDLED_REPORT_STATUSES.find(
+    (candidate) => candidate === status,
+  );
+  if (!isReportId(reportId) || handled === undefined || !isText(handledBy)) {
+    return undefined;
+  }
+  return { reportId, status: handled, handledBy };
 }

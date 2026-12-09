@@ -101,6 +101,28 @@ describe("parseReportMessage", () => {
     ).toBe("$racine");
   });
 
+  it("lit le signalement en base, et ignore un identifiant mal formé", () => {
+    const id = "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f";
+
+    expect(
+      parseReportMessage(
+        report({ notebook_id: "CC_A", page: 3, report_id: id }),
+        BOT,
+      ),
+    ).toEqual({
+      eventId: "$racine",
+      threadRootId: "$racine",
+      target: { notebookId: "CC_A", page: 3 },
+      reportId: id,
+    });
+    expect(
+      parseReportMessage(
+        report({ notebook_id: "CC_A", page: 3, report_id: "CC_A" }),
+        BOT,
+      ),
+    ).not.toHaveProperty("reportId");
+  });
+
   it("refuse un signalement d'avant la clé structurée", () => {
     expect(parseReportMessage(root({}), BOT)).toBeUndefined();
   });

@@ -10,6 +10,7 @@ import {
   setTyping,
   whoAmI,
 } from "../lib/tchap-account";
+import { fetchDisplayName } from "../lib/tchap-profile";
 import { createBotAsk } from "./agent/bot-ask";
 import { type BotApi, createBotApi } from "./bot-api";
 import { type BotConfig, type BotVariable, parseBotConfig } from "./bot-config";
@@ -67,6 +68,7 @@ function botDeps(
       sendTchapMessage({ ...tchap, roomId }, content, { fetch, txnId }),
     fetchEvent: (roomId, eventId) =>
       fetchEvent(tchap, roomId, eventId, { fetch }),
+    displayName: (userId) => fetchDisplayName(tchap, userId, { fetch }),
     fetchThread: (roomId, rootId) =>
       fetchThread(tchap, roomId, rootId, MAX_HISTORY_TURNS, { fetch }),
     ...api,

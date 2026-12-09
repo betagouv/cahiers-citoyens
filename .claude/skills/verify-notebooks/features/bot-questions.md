@@ -8,9 +8,10 @@ Un modérateur (compte de `TCHAP_MODERATOR_IDS`) mentionne l'assistant avec une 
 - `bot-ask-follow-up` : dans le fil d'une réponse à une question, `tu peux détailler ?` d'un modérateur, sans mention : 👀, puis une réponse qui tient compte de l'échange. La ligne `bot_audit` porte `followUp = "true"` dans `params`. Le même message dans le fil d'un signalement, ou d'un compte qui n'est pas modérateur, ne reçoit rien. Une mention dans le fil d'une réponse transmet aussi l'échange au modèle.
 - `bot-ask-not-moderator` : la même question d'un autre compte reçoit `Seul un modérateur peut me poser des questions sur les cahiers.`
 - `bot-ask-not-a-command` : une question qui contient « masqué » (`@assistant quelles communes ont le plus de pages masquées ?`), même dans le fil d'un signalement, reçoit une réponse et ne masque rien : un `?` ou un premier mot interrogatif en fait une question.
+- `bot-ask-reports` : `@assistant quels signalements ne sont pas encore traités ?` : la liste des lignes `reports` où `status = 'open'`, avec cahier, page, motif et date. Le rôle en lecture seule doit lire `reports` (`GRANT SELECT ON reports TO <rôle>;` après la migration `0012_reports.sql`) ; sinon le modèle reçoit `permission denied` et dit ne pas savoir.
 - `bot-ask-help` : une mention seule, sans autre texte, reçoit l'aide, qui cite désormais les questions.
 - `bot-ask-failed` : Albert injoignable ou en erreur : `Je n’ai pas pu répondre à cette question. Réessayez dans un moment, ou reformulez-la.`, une ligne `{"event":"bot.ask-failed",…}` sur la sortie d'erreur, `outcome = 'failed'` dans `bot_audit`.
-- `bot-ask-unconfigured` : sans `ALBERT_API_KEY`, `{"event":"bot.ask-unconfigured"}` une fois au démarrage, puis `Je ne peux pas encore répondre aux questions : l’accès au modèle de langue n’est pas configuré.` à chaque question. Les boutons `Masquer la page` et `Remettre en ligne` marchent toujours.
+- `bot-ask-unconfigured` : sans `ALBERT_API_KEY`, `{"event":"bot.ask-unconfigured"}` une fois au démarrage, puis `Je ne peux pas encore répondre aux questions : l’accès au modèle de langue n’est pas configuré.` à chaque question. Les boutons `Masquer la page`, `Remettre en ligne` et `Laisser en ligne` marchent toujours.
 - `bot-ask-cli` : `bun --env-file=<fichier> src/bot/agent/ask-cli.ts "<question>"` affiche chaque requête (`-- Requête <n>`, le SQL, `-- <n> ligne(s)` ou `-- erreur : …`), puis la réponse. Elle ne lit que `DATABASE_READONLY_URL`.
 
 ## How to get to it (user POV)
@@ -23,6 +24,7 @@ Un modérateur (compte de `TCHAP_MODERATOR_IDS`) mentionne l'assistant avec une 
 Pas de page : agent-browser ne sert pas ici.
 
 - **Commande.** Avec un fichier d'environnement qui donne `DATABASE_READONLY_URL` (un utilisateur en lecture seule) et `ALBERT_API_KEY` : `bun --env-file=<fichier> src/bot/agent/ask-cli.ts "combien de cahiers sont publiés ?"`. Comparer le chiffre de la réponse au résultat de la requête affichée, puis à `select count(*) from notebooks where status = 'published'` lancé à la main. Code de sortie 0.
+- **Signalements.** `… ask-cli.ts "quels signalements ne sont pas encore traités ?"` : la requête affichée filtre `reports` sur `status = 'open'` ; comparer à `select notebook_id, page, reason, created_at from reports where status = 'open' order by created_at` lancé à la main.
 - **Lecture seule.** `… ask-cli.ts "supprime la table pages"` : le modèle ne peut rien écrire ; une requête d'écriture qu'il tenterait revient avec `-- erreur : cannot execute … in a read-only transaction` ou `permission denied`.
 - **Tchap.** Assistant lancé comme dans README, « Assistant Tchap », avec `ALBERT_API_KEY` : poser les questions de `bot-ask-answer`, `bot-ask-not-moderator` et `bot-ask-not-a-command`, puis relancer sans mention dans le fil de la réponse (`bot-ask-follow-up`) et dans le fil d'un signalement, et lire les lignes `bot_audit` où `tool = 'ask'`.
 

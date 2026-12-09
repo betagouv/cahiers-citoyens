@@ -1,0 +1,143 @@
+import { vi } from "vitest";
+import type { Fetch } from "../lib/tchap";
+import type { BotRuntime } from "./bot-job";
+
+// Un environnement d'exécution factice pour `runBotJob` : serveur Matrix et
+// routes du site.
+export const ENV = {
+  // Présente sur l'app du site, jamais lue par l'assistant.
+  DATABASE_URL: "postgres://ecrivain@test/app",
+  DATABASE_READONLY_URL: "postgres://lecteur@test/app",
+  BOT_API_URL: "https://site.test",
+  BOT_API_TOKEN: "jeton-api-fictif",
+  TCHAP_HOMESERVER_URL: "https://matrix.test",
+  TCHAP_ACCESS_TOKEN: "jeton-fictif",
+  TCHAP_BOT_ROOM_IDS: "!equipe:matrix.test",
+  TCHAP_MODERATOR_IDS: "@modo:matrix.test",
+};
+
+const MENTION = {
+  type: "m.room.message",
+  event_id: "$q",
+  sender: "@alice:matrix.test",
+  content: {
+    msgtype: "m.text",
+    body: "Bonjour",
+    "m.mentions": { user_ids: ["@bot:matrix.test"] },
+  },
+};
+
+export function click(eventId: string, targetId: string, key: string) {
+  return {
+    type: "m.reaction",
+    event_id: eventId,
+    sender: "@modo:matrix.test",
+    content: {
+      "m.relates_to": {
+        rel_type: "m.annotation",
+        event_id: targetId,
+        key,
+      },
+    },
+  };
+}
+
+export const REPORT_ID = "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f";
+
+// `$enbase` : un signalement du formulaire, enregistré en base.
+function reportEvent(eventId: string) {
+  const stored = eventId === "$enbase";
+  return {
+    event_id: eventId,
+    sender: "@bot:matrix.test",
+    content: {
+      msgtype: "m.text",
+      body: "…",
+      ...(stored ? { formatted_body: "<p>…</p>" } : {}),
+      "fr.gouv.cahiers-citoyens.report": {
+        notebook_id: "CC_A",
+        page: 3,
+        ...(stored ? { report_id: REPORT_ID } : {}),
+      },
+    },
+  };
+}
+
+interface ApiCall {
+  method: string | undefined;
+  path: string;
+  authorization: string | null;
+  body: unknown;
+}
+
+// Les routes `/api/bot/*` du site : un masquage réussit, une remise en ligne
+// ne trouve pas la page, les autres écritures répondent 204.
+function siteApi(url: string, init: RequestInit, calls: ApiCall[]): Response {
+  const { pathname } = new URL(url);
+  calls.push({
+    method: init.method,
+    path: pathname,
+    authorization: new Headers(init.headers).get("authorization"),
+    body: JSON.parse(String(init.body)),
+  });
+  if (pathname === "/api/bot/pages/hide") {
+    return Response.json({ result: "hidden" });
+  }
+  if (pathname === "/api/bot/pages/show") {
+    return Response.json({ result: "not-found" });
+  }
+  if (pathname === "/api/bot/reports/status") {
+    return Response.json({
+      result: "updated",
+      handledAt: "2026-12-09T10:00:00.000Z",
+    });
+  }
+  return new Response(null, { status: 204 });
+}
+
+// Un serveur Matrix factice : whoami, un lot avec une invitation et les
+// événements donnés, puis les réponses aux appels suivants. Le signal d'arrêt
+// arrive pendant la synchronisation.
+export function matrixRuntime(
+  events: unknown[] = [MENTION],
+): BotRuntime & { lines: unknown[]; urls: string[]; api: ApiCall[] } {
+  const lines: unknown[] = [];
+  const urls: string[] = [];
+  const api: ApiCall[] = [];
+  let stop: (() => void) | undefined;
+  const fetch = vi.fn<Fetch>(async (url, init) => {
+    if (url.startsWith(ENV.BOT_API_URL)) return siteApi(url, init, api);
+    urls.push(url.replace(/\?.*/, ""));
+    if (url.endsWith("/whoami")) {
+      return Response.json({ user_id: "@bot:matrix.test" });
+    }
+    if (url.includes("/sync")) {
+      stop?.();
+      return Response.json({
+        next_batch: "s2",
+        rooms: {
+          join: { "!equipe:matrix.test": { timeline: { events } } },
+          invite: { "!equipe:matrix.test": {} },
+        },
+      });
+    }
+    if (url.includes("/relations/")) return Response.json({ chunk: [] });
+    if (url.endsWith("/displayname")) {
+      return Response.json({ displayname: "Camille Martin" });
+    }
+    const fetched = /\/event\/%24(\w+)$/.exec(url)?.[1];
+    if (fetched !== undefined) return Response.json(reportEvent(`$${fetched}`));
+    return Response.json({ event_id: "$r" });
+  });
+  return {
+    lines,
+    urls,
+    api,
+    fetch,
+    log: (line) => lines.push(line),
+    onStop: (listener) => {
+      stop = listener;
+    },
+    sleep: vi.fn<BotRuntime["sleep"]>().mockResolvedValue(undefined),
+  };
+}

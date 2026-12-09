@@ -31,6 +31,8 @@ export const TABLE_NOTES: Record<string, string> = {
     "Vue matérialisée : nombre de pages publiées et non masquées par lieu (code de département ou code INSEE).",
   word_page_counts:
     "Vue matérialisée : nombre de pages publiées et non masquées contenant chaque mot, par département (scope) ou pour toute la France (scope = 'FR').",
+  reports:
+    "Signalements de pages reçus par le formulaire du site (notebook_id, page, reason, comment, created_at). status vaut 'open' (pas encore traité), 'hidden' (page masquée) ou 'kept' (laissée en ligne) ; handled_by (identifiant Matrix du modérateur) et handled_at disent qui a tranché et quand. Signalements non traités : status = 'open', du plus ancien au plus récent.",
   bot_audit:
     "Journal de l'assistant Tchap : une ligne par demande (at, matrix_user, tool, params, outcome).",
 };

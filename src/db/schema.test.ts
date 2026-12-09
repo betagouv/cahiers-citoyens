@@ -8,6 +8,7 @@ import {
   notebookVersions,
   notebooks,
   pages,
+  reports,
 } from "./schema";
 
 type Table =
@@ -16,7 +17,8 @@ type Table =
   | typeof municipalityCodeHistory
   | typeof notebookVersions
   | typeof notebooks
-  | typeof pages;
+  | typeof pages
+  | typeof reports;
 
 function foreignKeys(table: Table) {
   return getTableConfig(table).foreignKeys.map((foreignKey) => {
@@ -102,6 +104,19 @@ describe("notebook_versions", () => {
     ).toEqual([
       ["notebooks", "no action"],
       ["deliveries", "no action"],
+    ]);
+  });
+});
+
+describe("reports", () => {
+  it("rattache un signalement au cahier, pas à la page qui peut changer", () => {
+    expect(foreignKeys(reports)).toEqual([
+      {
+        columns: ["notebook_id"],
+        table: "notebooks",
+        foreignColumns: ["id"],
+        onDelete: "cascade",
+      },
     ]);
   });
 });

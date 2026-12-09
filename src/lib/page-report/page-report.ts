@@ -10,6 +10,21 @@ export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
   content: "Ce contenu ne devrait pas être publié",
 };
 
+// `open` tant qu'aucun modérateur n'a tranché, puis la décision prise :
+// page masquée (`hidden`) ou laissée en ligne (`kept`).
+export const REPORT_STATUSES = ["open", "hidden", "kept"] as const;
+
+export type ReportStatus = (typeof REPORT_STATUSES)[number];
+
+export type HandledReportStatus = Exclude<ReportStatus, "open">;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// L'identifiant d'un signalement : un UUID, que Postgres refuserait sinon.
+export function isReportId(value: unknown): value is string {
+  return typeof value === "string" && UUID.test(value);
+}
+
 export const MAX_COMMENT_LENGTH = 1000;
 
 // Au-delà, ce n'est pas un identifiant de cahier.
@@ -76,7 +91,7 @@ export interface ReportMessage {
 }
 
 // `&` d'abord, pour ne pas réécrire les entités produites ensuite.
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -85,7 +100,7 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-export const REPORT_HINT = `Pour retirer cette page du site, cliquez sur « ${PAGE_BUTTONS.hide} » sous ce message.`;
+export const REPORT_HINT = `Cliquez sous ce message sur « ${PAGE_BUTTONS.hide} » pour retirer cette page du site, ou sur « ${PAGE_BUTTONS.keep} » si elle ne pose pas de problème.`;
 
 export function formatReportMessage(
   report: PageReport,

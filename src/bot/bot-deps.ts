@@ -2,7 +2,8 @@ import type {
   HidePageResult,
   ShowPageResult,
 } from "../ingestion/page-visibility";
-import type { TchapMessageContent } from "../lib/tchap";
+import type { ReportStatusChange } from "../lib/page-report/report-store";
+import type { TchapOutgoingContent } from "../lib/tchap";
 import type { FetchedEvent } from "../lib/tchap-account";
 import type { AskOutcome, ConversationTurn } from "./agent/ask-database";
 import type { AuditRow } from "./bot-audit";
@@ -17,8 +18,14 @@ export type BotEvent =
   | { event: "bot.react-failed"; error: string }
   | { event: "bot.lookup-failed"; error: string }
   | { event: "bot.action-failed"; error: string }
+  | { event: "bot.report-status-failed"; error: string }
+  | { event: "bot.edit-failed"; error: string }
   | { event: "bot.ask-failed"; error: string }
   | { event: "bot.ask-unconfigured" };
+
+// `handledAt` : la date inscrite en base, que reprend le message modifié.
+export type ReportStatusResult =
+  { result: "updated"; handledAt: Date } | { result: "not-found" };
 
 // Sans accès au modèle, une question reçoit `unconfigured`.
 export type BotAskOutcome = AskOutcome | { status: "unconfigured" };
@@ -36,12 +43,15 @@ export interface BotDeps {
   ): Promise<void>;
   send(
     roomId: string,
-    content: TchapMessageContent,
+    content: TchapOutgoingContent,
     txnId: string,
   ): Promise<string>;
   fetchEvent(roomId: string, eventId: string): Promise<FetchedEvent>;
   hidePage(notebookId: string, page: number): Promise<HidePageResult>;
   showPage(notebookId: string, page: number): Promise<ShowPageResult>;
+  setReportStatus(change: ReportStatusChange): Promise<ReportStatusResult>;
+  // Nom affiché d'un compte Matrix.
+  displayName(userId: string): Promise<string>;
   // Les dernières réponses d'un fil, sans sa racine, de la plus ancienne à la
   // plus récente.
   fetchThread(roomId: string, rootId: string): Promise<FetchedEvent[]>;
