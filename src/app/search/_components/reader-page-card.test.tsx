@@ -29,9 +29,11 @@ describe("ReaderPageCard", () => {
     );
     expect(html).toContain('aria-labelledby="reader-page-CC_A-3"');
     expect(html).toContain(
-      "Les noms, adresses et numéros de téléphone sont masqués pour protéger les personnes.",
+      "Transcription de la page manuscrite. Certains passages sont masqués.",
     );
-    expect(html).toMatch(/href="\/faq"[^>]*>Pourquoi \?<\/a>/);
+    expect(html).toMatch(
+      /aria-controls="masked-CC_A-3"[^>]*>Pourquoi \?<\/button>/,
+    );
     expect(html).toContain('alt="Image numérisée de la page 3"');
     expect(html).toContain('src="/notebooks/CC_A/pages/3?v=2"');
     expect(html).toMatch(
@@ -42,7 +44,7 @@ describe("ReaderPageCard", () => {
     );
     expect(html).toContain("<strong>Page 3</strong>");
     expect(html).toMatch(
-      /href="\/report\?notebook=CC_A&amp;page=3"[^>]*>Signaler<span class="fr-sr-only"> la page 3 du Cahier 1<\/span><\/a>/,
+      /aria-controls="report-CC_A-3"[^>]*>Signaler<span class="fr-sr-only"> la page 3 du Cahier 1<\/span><\/button>/,
     );
   });
 
