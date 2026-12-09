@@ -1,6 +1,6 @@
 import type { BotDeps } from "./bot-deps";
 import { type DecideContext, decide } from "./decide";
-import { handleConfirm } from "./handle-confirm";
+import { handleButton } from "./handle-button";
 import { handleMention } from "./handle-mention";
 import type { SyncBatch } from "./matrix-sync";
 import { errorMessage } from "./respond";
@@ -38,11 +38,11 @@ async function handleBatch(
       case "ignore":
         break;
       case "reply":
-      case "preview":
+      case "command":
         await handleMention(action, context.botUserId, deps);
         break;
-      case "confirm":
-        await handleConfirm(action, context.botUserId, deps);
+      case "button":
+        await handleButton(action, context.botUserId, deps);
         break;
     }
   }

@@ -19,7 +19,10 @@ export type ReportState =
 
 export interface ReportTchap {
   // La page visée part avec le texte, pour que l'assistant la retrouve.
-  sendText: (text: string, target: ReportTarget) => Promise<void>;
+  // Renvoie l'identifiant du message posté.
+  sendText: (text: string, target: ReportTarget) => Promise<string>;
+  // Le bouton « Masquer la page », en réaction au signalement.
+  addHideButton: (eventId: string) => Promise<void>;
   sendImage: (image: ReportImage, filename: string) => Promise<void>;
 }
 
@@ -63,8 +66,9 @@ export async function submitReport(
     deps.log(JSON.stringify({ event: "report.unsent", report }));
     return { status: "failed" };
   }
+  let eventId: string;
   try {
-    await tchap.sendText(text, {
+    eventId = await tchap.sendText(text, {
       notebookId: report.notebookId,
       page: report.page,
     });
@@ -74,8 +78,28 @@ export async function submitReport(
     );
     return { status: "failed" };
   }
+  await addHideButton(eventId, tchap, deps);
   await sendReportImage(report, tchap, deps);
   return { status: "sent" };
+}
+
+// Sans bouton, un modérateur masque encore la page en mentionnant
+// l'assistant dans le fil : l'échec est journalisé, le signalement transmis.
+async function addHideButton(
+  eventId: string,
+  tchap: ReportTchap,
+  { log }: SubmitReportDeps,
+): Promise<void> {
+  try {
+    await tchap.addHideButton(eventId);
+  } catch (error) {
+    log(
+      JSON.stringify({
+        event: "report.button-failed",
+        error: errorMessage(error),
+      }),
+    );
+  }
 }
 
 // L'image aide le modérateur sans être indispensable : son échec est

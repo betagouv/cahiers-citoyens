@@ -31,7 +31,12 @@ function setup(
   overrides: Partial<SubmitReportDeps> = {},
   tchapOverrides: Partial<ReportTchap> = {},
 ) {
-  const send = vi.fn<ReportTchap["sendText"]>(() => Promise.resolve());
+  const send = vi.fn<ReportTchap["sendText"]>(() =>
+    Promise.resolve("$signalement"),
+  );
+  const addHideButton = vi.fn<ReportTchap["addHideButton"]>(() =>
+    Promise.resolve(),
+  );
   const sendImage = vi.fn<ReportTchap["sendImage"]>(() => Promise.resolve());
   const loadImage = vi.fn<SubmitReportDeps["loadImage"]>(() =>
     Promise.resolve(IMAGE),
@@ -42,17 +47,17 @@ function setup(
     throttle: createThrottle(10_000),
     now: () => 0,
     origin: "https://site.test",
-    tchap: { sendText: send, sendImage, ...tchapOverrides },
+    tchap: { sendText: send, addHideButton, sendImage, ...tchapOverrides },
     loadImage,
     log,
     ...overrides,
   };
-  return { deps, send, sendImage, loadImage, log };
+  return { deps, send, addHideButton, sendImage, loadImage, log };
 }
 
 describe("submitReport", () => {
-  it("envoie le message puis l'image de la page et répond sent", async () => {
-    const { deps, send, sendImage, loadImage, log } = setup();
+  it("envoie le message, son bouton, puis l'image de la page et répond sent", async () => {
+    const { deps, send, addHideButton, sendImage, loadImage, log } = setup();
 
     await expect(submitReport(REPORT, deps)).resolves.toEqual({
       status: "sent",
@@ -68,9 +73,25 @@ describe("submitReport", () => {
       ].join("\n"),
       { notebookId: "CC_A", page: 3 },
     );
+    expect(addHideButton).toHaveBeenCalledWith("$signalement");
     expect(loadImage).toHaveBeenCalledWith("CC_A", 3);
     expect(sendImage).toHaveBeenCalledWith(IMAGE, "CC_A-page-3.png");
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it("répond sent, journalise et envoie l'image quand le bouton échoue", async () => {
+    const { deps, sendImage, log } = setup(
+      {},
+      { addHideButton: () => Promise.reject(new Error("Tchap en 429")) },
+    );
+
+    await expect(submitReport(REPORT, deps)).resolves.toEqual({
+      status: "sent",
+    });
+    expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
+      { event: "report.button-failed", error: "Tchap en 429" },
+    ]);
+    expect(sendImage).toHaveBeenCalledWith(IMAGE, "CC_A-page-3.png");
   });
 
   it("répond invalid à un formulaire incomplet, sans rien envoyer", async () => {
@@ -129,7 +150,7 @@ describe("submitReport", () => {
   });
 
   it("journalise l'erreur et répond failed quand l'envoi échoue", async () => {
-    const { deps, loadImage, log } = setup(
+    const { deps, addHideButton, loadImage, log } = setup(
       {},
       { sendText: () => Promise.reject(new Error("Tchap en 500")) },
     );
@@ -140,6 +161,7 @@ describe("submitReport", () => {
     expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
       { event: "report.failed", error: "Tchap en 500" },
     ]);
+    expect(addHideButton).not.toHaveBeenCalled();
     expect(loadImage).not.toHaveBeenCalled();
   });
 

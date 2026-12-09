@@ -5,7 +5,6 @@ import type { SyncBatch } from "./matrix-sync";
 
 export const BOT = "@bot:matrix.test";
 export const ROOM = "!equipe:matrix.test";
-export const NOW = new Date("2026-12-09T10:00:00Z");
 
 export function batch(
   nextBatch: string,
@@ -44,6 +43,7 @@ export function fakeDeps(
     }),
     send: vi.fn(async (roomId, content, txnId) => {
       trace.push(["send", roomId, content, txnId]);
+      return `$sent-${txnId}`;
     }),
     fetchEvent: vi.fn(async (roomId: string, eventId: string) => {
       trace.push(["fetch", roomId, eventId]);
@@ -66,7 +66,6 @@ export function fakeDeps(
     recordAudit: vi.fn(async (row) => {
       trace.push(["audit", row]);
     }),
-    now: () => NOW,
     sleep: vi.fn(async (ms: number) => {
       trace.push(["sleep", ms]);
     }),

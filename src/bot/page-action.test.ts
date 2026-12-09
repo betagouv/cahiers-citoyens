@@ -1,132 +1,54 @@
 import { describe, expect, it } from "vitest";
-import type { FetchedEvent } from "../lib/tchap-account";
 import {
-  type PageAction,
-  type Preview,
-  isExpired,
-  parsePreview,
-  previewContent,
-  previewText,
+  ACTION_FAILED_REPLY,
+  type PageRequest,
+  applyPageAction,
   resultText,
+  threadReply,
+  undoButton,
 } from "./page-action";
+import { ROOM, fakeDeps } from "./test-bot-deps";
 
-const BOT = "@bot:matrix.test";
-const HIDE: PageAction = {
+const MODERATOR = "@modo:matrix.test";
+
+const REQUEST: PageRequest = {
+  roomId: ROOM,
   kind: "hide",
-  notebookId: "CC_A",
-  page: 3,
-  requestedBy: "@alice:matrix.test",
+  report: {
+    eventId: "$cible",
+    threadRootId: "$racine",
+    target: { notebookId: "CC_A", page: 3 },
+  },
+  inReplyTo: "$cible",
+  moderator: MODERATOR,
+  txnIds: { reply: "button-$r", button: "button-react-$r" },
 };
 
-function previewEvent(content: Record<string, unknown>): FetchedEvent {
+function reply(text: string) {
   return {
-    eventId: "$apercu",
-    sender: BOT,
-    sentAt: new Date("2026-12-09T10:00:00Z"),
-    content,
+    ...threadReply(text, "$racine", "$cible"),
+    "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
   };
 }
 
-describe("previewText", () => {
-  it("décrit le masquage et la confirmation attendue", () => {
-    expect(previewText(HIDE)).toBe(
-      "Masquer la page 3 du cahier CC_A ? Elle disparaîtra du site et de la recherche jusqu’à ce qu’on la démasque, ou qu’une version au texte corrigé arrive. Un modérateur confirme en réagissant ✅ à ce message (valable 24 h).",
-    );
-  });
-
-  it("décrit la remise en ligne", () => {
-    expect(previewText({ ...HIDE, kind: "show" })).toBe(
-      "Remettre en ligne la page 3 du cahier CC_A ? Elle reviendra sur le site et dans la recherche. Un modérateur confirme en réagissant ✅ à ce message (valable 24 h).",
-    );
-  });
-});
-
-describe("previewContent et parsePreview", () => {
-  it("relisent l'action portée par l'aperçu, dans son fil", () => {
-    const content = previewContent(HIDE, "$racine", "$question");
-
-    expect(content).toEqual({
-      msgtype: "m.text",
-      body: previewText(HIDE),
-      "m.relates_to": {
-        rel_type: "m.thread",
-        event_id: "$racine",
-        is_falling_back: true,
-        "m.in_reply_to": { event_id: "$question" },
+function audit(outcome: string, extra = {}) {
+  return [
+    "audit",
+    {
+      matrixUser: MODERATOR,
+      room: ROOM,
+      tool: "hide_page",
+      params: {
+        notebookId: "CC_A",
+        page: "3",
+        targetEventId: "$cible",
+        ...extra,
       },
-      "fr.gouv.cahiers-citoyens.action": {
-        kind: "hide",
-        notebook_id: "CC_A",
-        page: 3,
-        requested_by: "@alice:matrix.test",
-      },
-    });
-    expect(parsePreview(previewEvent({ ...content }), BOT)).toEqual({
-      eventId: "$apercu",
-      threadRootId: "$racine",
-      sentAt: new Date("2026-12-09T10:00:00Z"),
-      action: HIDE,
-    });
-  });
-
-  const ACTION = {
-    kind: "show",
-    notebook_id: "CC_A",
-    page: 3,
-    requested_by: "@alice:matrix.test",
-  };
-
-  it("prend l'aperçu pour racine quand il n'est dans aucun fil", () => {
-    expect(
-      parsePreview(
-        previewEvent({ "fr.gouv.cahiers-citoyens.action": ACTION }),
-        BOT,
-      )?.threadRootId,
-    ).toBe("$apercu");
-  });
-
-  it("refuse un message qui n'est pas de l'assistant", () => {
-    expect(
-      parsePreview(
-        {
-          ...previewEvent({ "fr.gouv.cahiers-citoyens.action": ACTION }),
-          sender: "@alice:matrix.test",
-        },
-        BOT,
-      ),
-    ).toBeUndefined();
-  });
-
-  it.each<[string, unknown]>([
-    ["absente", undefined],
-    ["textuelle", "hide"],
-    ["d'un autre type", { ...ACTION, kind: "delete" }],
-    ["sans cahier", { ...ACTION, notebook_id: 1 }],
-    ["sans page", { ...ACTION, page: "3" }],
-    ["sans demandeur", { ...ACTION, requested_by: undefined }],
-  ])("refuse une action %s", (_case, action) => {
-    expect(
-      parsePreview(
-        previewEvent({ "fr.gouv.cahiers-citoyens.action": action }),
-        BOT,
-      ),
-    ).toBeUndefined();
-  });
-});
-
-describe("isExpired", () => {
-  const preview: Preview = {
-    eventId: "$apercu",
-    threadRootId: "$racine",
-    sentAt: new Date("2026-12-08T10:00:00Z"),
-    action: HIDE,
-  };
-
-  it("garde l'aperçu valable 24 h, pas au-delà", () => {
-    expect(isExpired(preview, new Date("2026-12-09T10:00:00Z"))).toBe(false);
-    expect(isExpired(preview, new Date("2026-12-09T10:00:01Z"))).toBe(true);
-  });
-});
+      outcome,
+      confirmedBy: MODERATOR,
+    },
+  ];
+}
 
 describe("resultText", () => {
   it.each([
@@ -135,7 +57,122 @@ describe("resultText", () => {
     ["shown", "Page 3 du cahier CC_A remise en ligne."],
     ["already-visible", "La page 3 du cahier CC_A était déjà en ligne."],
     ["not-found", "Cette page n’est plus en ligne."],
+    ["failed", "La page n’a pas pu être modifiée. Réessayez dans un moment."],
   ] as const)("annonce le résultat %s", (result, text) => {
-    expect(resultText(HIDE, result)).toBe(text);
+    expect(resultText({ notebookId: "CC_A", page: 3 }, result)).toBe(text);
+  });
+});
+
+describe("undoButton", () => {
+  it.each([
+    ["hidden", "show"],
+    ["already-hidden", "show"],
+    ["shown", "hide"],
+    ["already-visible", "hide"],
+    ["not-found", undefined],
+    ["failed", undefined],
+  ] as const)("après %s, propose %s", (result, button) => {
+    expect(undoButton(result)).toBe(button);
+  });
+});
+
+describe("applyPageAction", () => {
+  it("masque la page, répond avec la page et pose le bouton qui l'annule", async () => {
+    const deps = fakeDeps("s1", []);
+
+    await applyPageAction(REQUEST, deps);
+
+    expect(deps.trace).toEqual([
+      ["hide", "CC_A", 3],
+      ["send", ROOM, reply("Page 3 du cahier CC_A masquée."), "button-$r"],
+      [
+        "react",
+        ROOM,
+        "$sent-button-$r",
+        "Remettre en ligne",
+        "button-react-$r",
+      ],
+      audit("hidden"),
+    ]);
+  });
+
+  it("remet la page en ligne et pose le bouton « Masquer la page »", async () => {
+    const deps = fakeDeps("s1", []);
+    deps.showPage = async () => "already-visible";
+
+    await applyPageAction({ ...REQUEST, kind: "show" }, deps);
+
+    expect(deps.trace).toEqual([
+      [
+        "send",
+        ROOM,
+        reply("La page 3 du cahier CC_A était déjà en ligne."),
+        "button-$r",
+      ],
+      ["react", ROOM, "$sent-button-$r", "Masquer la page", "button-react-$r"],
+      [
+        "audit",
+        expect.objectContaining({
+          tool: "show_page",
+          outcome: "already-visible",
+        }),
+      ],
+    ]);
+  });
+
+  it("ne pose aucun bouton pour une page qui n'est plus en ligne", async () => {
+    const deps = fakeDeps("s1", []);
+    deps.hidePage = async () => "not-found";
+
+    await applyPageAction(REQUEST, deps);
+
+    expect(deps.trace).toEqual([
+      ["send", ROOM, reply("Cette page n’est plus en ligne."), "button-$r"],
+      audit("not-found"),
+    ]);
+  });
+
+  it("le dit dans le fil, sans bouton, quand la base refuse", async () => {
+    const deps = fakeDeps("s1", []);
+    deps.hidePage = async () => {
+      throw new Error("base indisponible");
+    };
+
+    await applyPageAction(REQUEST, deps);
+
+    expect(deps.trace).toEqual([
+      ["log", { event: "bot.action-failed", error: "base indisponible" }],
+      ["send", ROOM, reply(ACTION_FAILED_REPLY), "button-$r"],
+      audit("failed"),
+    ]);
+  });
+
+  it("garde le résultat au journal quand la réponse ne part pas", async () => {
+    const deps = fakeDeps("s1", []);
+    deps.send = async () => {
+      throw new Error("Tchap en 403");
+    };
+
+    await applyPageAction(REQUEST, deps);
+
+    expect(deps.trace).toEqual([
+      ["hide", "CC_A", 3],
+      ["log", { event: "bot.reply-failed", error: "Tchap en 403" }],
+      audit("hidden", { replyError: "Tchap en 403" }),
+    ]);
+  });
+
+  it("garde le résultat au journal quand le bouton ne se pose pas", async () => {
+    const deps = fakeDeps("s1", []);
+    deps.react = async () => {
+      throw new Error("Tchap en 429");
+    };
+
+    await applyPageAction(REQUEST, deps);
+
+    expect(deps.trace.slice(2)).toEqual([
+      ["log", { event: "bot.react-failed", error: "Tchap en 429" }],
+      audit("hidden"),
+    ]);
   });
 });

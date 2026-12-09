@@ -1,4 +1,8 @@
-import type { PageActionKind } from "../lib/tchap";
+import {
+  PAGE_ACTION_KINDS,
+  PAGE_BUTTONS,
+  type PageActionKind,
+} from "../lib/tchap";
 import { parseCommand } from "./commands";
 import type { RoomEvent, RoomMessage, RoomReaction } from "./matrix-sync";
 
@@ -17,35 +21,38 @@ export type BotAction =
         | "own-event"
         | "room-not-allowed"
         | "not-mentioned"
-        | "not-a-confirmation"
+        | "not-a-button"
         | "not-a-moderator";
     }
   | ({ kind: "reply"; text: string } & MentionReply)
-  // Le fil est celui d'un signalement, à vérifier en relisant sa racine.
-  | ({ kind: "preview"; command: PageActionKind } & MentionReply)
+  // Commande d'un modérateur dans un fil : la racine, à relire, doit être un
+  // signalement.
+  | ({ kind: "command"; command: PageActionKind } & MentionReply)
+  // Clic d'un modérateur sur un bouton : le message visé, à relire, doit
+  // porter une page.
   | {
-      kind: "confirm";
+      kind: "button";
+      button: PageActionKind;
       roomId: string;
       reactionEventId: string;
-      previewEventId: string;
-      confirmedBy: string;
+      targetEventId: string;
+      moderator: string;
     };
 
 export interface DecideContext {
   botUserId: string;
   roomIds: ReadonlySet<string>;
-  // Comptes dont un ✅ confirme une action.
+  // Comptes qui peuvent masquer une page ou la remettre en ligne.
   moderatorIds: ReadonlySet<string>;
 }
 
-export const HELP_REPLY =
-  "Bonjour, je suis l’assistant des cahiers citoyens. Pour masquer une page signalée, ou la remettre en ligne, mentionnez-moi avec « masque » ou « démasque » dans le fil du signalement.";
+export const HELP_REPLY = `Bonjour, je suis l’assistant des cahiers citoyens. Pour masquer une page signalée, un modérateur clique sur la réaction « ${PAGE_BUTTONS.hide} » sous le signalement, puis sur « ${PAGE_BUTTONS.show} » pour annuler. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ».`;
 
 export const OUTSIDE_THREAD_REPLY =
   "Utilisez cette commande dans le fil d’un signalement.";
 
-// Selon le client, ✅ arrive avec ou sans sélecteur de variante (U+FE0F).
-const CONFIRM_KEYS = new Set(["✅", "✔", "☑"]);
+export const NOT_A_MODERATOR_REPLY =
+  "Seul un modérateur peut masquer une page ou la remettre en ligne.";
 
 // Selon le client, la mention arrive par `m.mentions`, par un lien
 // `matrix.to` dans le HTML, ou par l'identifiant tapé dans le texte.
@@ -61,7 +68,7 @@ function mentions(message: RoomMessage, botUserId: string): boolean {
 
 function decideMessage(
   message: RoomMessage,
-  { botUserId }: DecideContext,
+  { botUserId, moderatorIds }: DecideContext,
 ): BotAction {
   if (!mentions(message, botUserId)) {
     return { kind: "ignore", reason: "not-mentioned" };
@@ -78,25 +85,35 @@ function decideMessage(
   if (message.threadRootId === undefined) {
     return { kind: "reply", text: OUTSIDE_THREAD_REPLY, ...reply };
   }
-  return { kind: "preview", command, ...reply };
+  if (!moderatorIds.has(message.sender)) {
+    return { kind: "reply", text: NOT_A_MODERATOR_REPLY, ...reply };
+  }
+  return { kind: "command", command, ...reply };
+}
+
+// Selon le client, la clé arrive avec un sélecteur de variante (U+FE0F) ou
+// des espaces autour.
+function buttonOf(key: string): PageActionKind | undefined {
+  const label = key.replace(/\uFE0F/g, "").trim();
+  return PAGE_ACTION_KINDS.find((kind) => PAGE_BUTTONS[kind] === label);
 }
 
 function decideReaction(
   reaction: RoomReaction,
   { moderatorIds }: DecideContext,
 ): BotAction {
-  if (!CONFIRM_KEYS.has(reaction.key.replace(/️/g, ""))) {
-    return { kind: "ignore", reason: "not-a-confirmation" };
-  }
+  const button = buttonOf(reaction.key);
+  if (button === undefined) return { kind: "ignore", reason: "not-a-button" };
   if (!moderatorIds.has(reaction.sender)) {
     return { kind: "ignore", reason: "not-a-moderator" };
   }
   return {
-    kind: "confirm",
+    kind: "button",
+    button,
     roomId: reaction.roomId,
     reactionEventId: reaction.eventId,
-    previewEventId: reaction.targetEventId,
-    confirmedBy: reaction.sender,
+    targetEventId: reaction.targetEventId,
+    moderator: reaction.sender,
   };
 }
 

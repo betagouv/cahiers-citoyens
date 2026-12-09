@@ -72,7 +72,6 @@ describe("runBot", () => {
         },
         "reply-$q2",
       ],
-      ["typing", ROOM, BOT, false],
       [
         "audit",
         {
@@ -83,6 +82,7 @@ describe("runBot", () => {
           outcome: "replied",
         },
       ],
+      ["typing", ROOM, BOT, false],
       ["token", "s2"],
     ]);
   });
@@ -99,7 +99,6 @@ describe("runBot", () => {
       ["react", ROOM, "$q", "👀", "react-$q"],
       ["typing", ROOM, BOT, true],
       ["log", { event: "bot.reply-failed", error: "Tchap en 403" }],
-      ["typing", ROOM, BOT, false],
       [
         "audit",
         {
@@ -110,6 +109,7 @@ describe("runBot", () => {
           outcome: "failed",
         },
       ],
+      ["typing", ROOM, BOT, false],
       ["token", "s2"],
     ]);
   });
@@ -126,7 +126,6 @@ describe("runBot", () => {
       ["react", ROOM, "$q", "👀", "react-$q"],
       ["log", { event: "bot.typing-failed", error: "Tchap en 429" }],
       ["send", ROOM, expect.anything(), "reply-$q"],
-      ["log", { event: "bot.typing-failed", error: "Tchap en 429" }],
       [
         "audit",
         {
@@ -137,6 +136,7 @@ describe("runBot", () => {
           outcome: "replied",
         },
       ],
+      ["log", { event: "bot.typing-failed", error: "Tchap en 429" }],
       ["token", "s2"],
     ]);
   });
@@ -155,8 +155,8 @@ describe("runBot", () => {
       ["react", ROOM, "$q", "👀", "react-$q"],
       ["typing", ROOM, BOT, true],
       ["send", ROOM, expect.anything(), "reply-$q"],
-      ["log", { event: "bot.typing-failed", error: "Tchap en 429" }],
       ["audit", expect.objectContaining({ outcome: "replied" })],
+      ["log", { event: "bot.typing-failed", error: "Tchap en 429" }],
       ["token", "s2"],
     ]);
   });
@@ -173,29 +173,30 @@ describe("runBot", () => {
       ["log", { event: "bot.react-failed", error: "Tchap en 403" }],
       ["typing", ROOM, BOT, true],
       ["send", ROOM, expect.anything(), "reply-$q"],
-      ["typing", ROOM, BOT, false],
       ["audit", expect.objectContaining({ outcome: "replied" })],
+      ["typing", ROOM, BOT, false],
       ["token", "s2"],
     ]);
   });
 
-  it("confirme l'aperçu sur le ✅ d'un modérateur, et lui seul", async () => {
+  it("traite le clic d'un modérateur sur un bouton, et lui seul", async () => {
     function reaction(eventId: string, sender: string, key: string) {
       return {
         kind: "reaction" as const,
         roomId: ROOM,
         eventId,
         sender,
-        targetEventId: "$apercu",
+        targetEventId: "$signalement",
         key,
       };
     }
     const deps = fakeDeps("s1", [
       batch("s2", {
         events: [
-          reaction("$r1", BOT, "👀"),
-          reaction("$r2", "@alice:matrix.test", "✅"),
-          reaction("$r3", "@modo:matrix.test", "✅️"),
+          reaction("$r1", BOT, "Masquer la page"),
+          reaction("$r2", "@alice:matrix.test", "Masquer la page"),
+          reaction("$r3", "@modo:matrix.test", "✅"),
+          reaction("$r4", "@modo:matrix.test", "Masquer la page"),
         ],
       }),
     ]);
@@ -203,7 +204,7 @@ describe("runBot", () => {
     await runBot(SETTINGS, deps);
 
     expect(deps.trace.slice(2)).toEqual([
-      ["fetch", ROOM, "$apercu"],
+      ["fetch", ROOM, "$signalement"],
       ["log", { event: "bot.lookup-failed", error: "Tchap en 404" }],
       ["token", "s2"],
     ]);

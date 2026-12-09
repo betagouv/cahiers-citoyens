@@ -31,6 +31,9 @@ export async function showTyping(
   );
 }
 
+export type SendResult =
+  { status: "sent"; eventId: string } | { status: "failed"; error: string };
+
 // Renvoie l'erreur d'envoi, pour le journal, sans la lever : le lot continue.
 // Identifiant de transaction tiré de l'événement traité : si le lot est
 // rejoué après un redémarrage, Matrix reconnaît l'envoi et ne le duplique pas.
@@ -39,13 +42,12 @@ export async function sendReply(
   content: TchapMessageContent,
   txnId: string,
   deps: BotDeps,
-): Promise<string | undefined> {
+): Promise<SendResult> {
   try {
-    await deps.send(roomId, content, txnId);
-    return undefined;
+    return { status: "sent", eventId: await deps.send(roomId, content, txnId) };
   } catch (error) {
     const message = errorMessage(error);
     deps.log({ event: "bot.reply-failed", error: message });
-    return message;
+    return { status: "failed", error: message };
   }
 }
