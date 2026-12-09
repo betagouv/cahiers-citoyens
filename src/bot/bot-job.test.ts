@@ -9,7 +9,11 @@ const fake = await vi.hoisted(async () => {
 vi.mock("postgres", () => ({ default: fake.connect }));
 
 const ENV = {
-  DATABASE_URL: "postgres://test/app",
+  // Présente sur l'app du site, jamais lue par l'assistant.
+  DATABASE_URL: "postgres://ecrivain@test/app",
+  DATABASE_READONLY_URL: "postgres://lecteur@test/app",
+  BOT_API_URL: "https://site.test",
+  BOT_API_TOKEN: "jeton-api-fictif",
   TCHAP_HOMESERVER_URL: "https://matrix.test",
   TCHAP_ACCESS_TOKEN: "jeton-fictif",
   TCHAP_BOT_ROOM_IDS: "!equipe:matrix.test",
@@ -54,16 +58,44 @@ function reportEvent(eventId: string) {
   };
 }
 
+interface ApiCall {
+  method: string | undefined;
+  path: string;
+  authorization: string | null;
+  body: unknown;
+}
+
+// Les routes `/api/bot/*` du site : un masquage réussit, une remise en ligne
+// ne trouve pas la page, les autres écritures répondent 204.
+function siteApi(url: string, init: RequestInit, calls: ApiCall[]): Response {
+  const { pathname } = new URL(url);
+  calls.push({
+    method: init.method,
+    path: pathname,
+    authorization: new Headers(init.headers).get("authorization"),
+    body: JSON.parse(String(init.body)),
+  });
+  if (pathname === "/api/bot/pages/hide") {
+    return Response.json({ result: "hidden" });
+  }
+  if (pathname === "/api/bot/pages/show") {
+    return Response.json({ result: "not-found" });
+  }
+  return new Response(null, { status: 204 });
+}
+
 // Un serveur Matrix factice : whoami, un lot avec une invitation et les
 // événements donnés, puis les réponses aux appels suivants. Le signal d'arrêt
 // arrive pendant la synchronisation.
 function matrixRuntime(
   events: unknown[] = [MENTION],
-): BotRuntime & { lines: unknown[]; urls: string[] } {
+): BotRuntime & { lines: unknown[]; urls: string[]; api: ApiCall[] } {
   const lines: unknown[] = [];
   const urls: string[] = [];
+  const api: ApiCall[] = [];
   let stop: (() => void) | undefined;
-  const fetch = vi.fn<Fetch>(async (url) => {
+  const fetch = vi.fn<Fetch>(async (url, init) => {
+    if (url.startsWith(ENV.BOT_API_URL)) return siteApi(url, init, api);
     urls.push(url.replace(/\?.*/, ""));
     if (url.endsWith("/whoami")) {
       return Response.json({ user_id: "@bot:matrix.test" });
@@ -85,6 +117,7 @@ function matrixRuntime(
   return {
     lines,
     urls,
+    api,
     fetch,
     log: (line) => lines.push(line),
     onStop: (listener) => {
@@ -99,7 +132,7 @@ beforeEach(() => {
 });
 
 describe("runBotJob", () => {
-  it("répond à une mention, l'inscrit au journal, garde le jeton et ferme la base à l'arrêt", async () => {
+  it("répond à une mention, lit le jeton en lecture seule, écrit par l'API et ferme la base à l'arrêt", async () => {
     const runtime = matrixRuntime();
     fake.reply([["s1"]]);
 
@@ -117,22 +150,33 @@ describe("runBotJob", () => {
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/reply-%24q",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
     ]);
-    expect(fake.queries.map(({ sql }) => sql.split(" (")[0])).toEqual([
+    expect(fake.queries.map(({ sql }) => sql)).toEqual([
       'select "value" from "bot_state" where "bot_state"."key" = $1',
-      'insert into "bot_audit"',
-      'insert into "bot_state"',
     ]);
-    expect(fake.urls).toEqual(["postgres://test/app"]);
+    expect(fake.urls).toEqual(["postgres://lecteur@test/app"]);
+    expect(
+      runtime.api.map(({ method, path, authorization }) => [
+        method,
+        path,
+        authorization,
+      ]),
+    ).toEqual([
+      ["POST", "/api/bot/audit", "Bearer jeton-api-fictif"],
+      ["PUT", "/api/bot/sync-token", "Bearer jeton-api-fictif"],
+    ]);
+    expect(runtime.api.map(({ body }) => body)).toEqual([
+      expect.objectContaining({ tool: "mention" }),
+      { value: "s2" },
+    ]);
     expect(fake.ended).toBe(true);
   });
 
-  it("applique sur la base les boutons cliqués par un modérateur", async () => {
+  it("applique par l'API du site les boutons cliqués par un modérateur", async () => {
     const runtime = matrixRuntime([
       click("$c1", "$signalement", "Masquer la page"),
       click("$c2", "$reponse", "Remettre en ligne"),
     ]);
-    // La première page est en ligne, la seconde introuvable.
-    fake.reply([["s1"]], [[null]]);
+    fake.reply([["s1"]]);
 
     await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
 
@@ -142,39 +186,61 @@ describe("runBotJob", () => {
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/button-%24c2",
     ]);
     expect(
-      fake.queries
-        .map(({ sql }) => sql.split(" ").slice(0, 3).join(" "))
-        .filter((sql) => sql.startsWith('select "pages"')),
+      runtime.api.map(({ method, path, body }) => [method, path, body]),
     ).toEqual([
-      'select "pages"."hidden_at" from',
-      'select "pages"."hidden_at" from',
+      ["POST", "/api/bot/pages/hide", { notebookId: "CC_A", page: 3 }],
+      [
+        "POST",
+        "/api/bot/audit",
+        expect.objectContaining({ tool: "hide_page" }),
+      ],
+      ["POST", "/api/bot/pages/show", { notebookId: "CC_A", page: 3 }],
+      [
+        "POST",
+        "/api/bot/audit",
+        expect.objectContaining({ tool: "show_page" }),
+      ],
+      ["PUT", "/api/bot/sync-token", { value: "s2" }],
     ]);
-    expect(
-      fake.queries.filter(({ sql }) =>
-        sql.startsWith('insert into "bot_audit"'),
+    expect(fake.queries).toHaveLength(1);
+  });
+
+  it("sans configuration, nomme les variables absentes et sort en échec", async () => {
+    const runtime = matrixRuntime();
+
+    await expect(
+      runBotJob(
+        { ...ENV, TCHAP_BOT_ROOM_IDS: "", BOT_API_TOKEN: undefined },
+        runtime,
       ),
-    ).toHaveLength(2);
-  });
-
-  it("sans configuration Tchap, le journalise et sort en échec", async () => {
-    const runtime = matrixRuntime();
-
-    await expect(
-      runBotJob({ ...ENV, TCHAP_BOT_ROOM_IDS: "" }, runtime),
-    ).resolves.toBe(1);
-    expect(runtime.lines).toEqual([{ event: "bot.unconfigured" }]);
-  });
-
-  it("sans base, le journalise et sort en échec", async () => {
-    const runtime = matrixRuntime();
-
-    await expect(
-      runBotJob({ ...ENV, DATABASE_URL: undefined }, runtime),
     ).resolves.toBe(1);
     expect(runtime.lines).toEqual([
-      { event: "bot.failed", error: "DATABASE_URL est obligatoire" },
+      {
+        event: "bot.unconfigured",
+        missing: ["TCHAP_BOT_ROOM_IDS", "BOT_API_TOKEN"],
+      },
     ]);
+    expect(fake.urls).toEqual([]);
   });
+
+  it.each([
+    [
+      { DATABASE_READONLY_URL: "mysql://lecteur@test/app" },
+      "DATABASE_READONLY_URL doit être une URL postgres (reçu : mysql:)",
+    ],
+    [{ BOT_API_URL: "site.test" }, "BOT_API_URL doit être une URL http(s)"],
+  ])(
+    "refuse une adresse invalide sans la recopier (%j)",
+    async (override, error) => {
+      const runtime = matrixRuntime();
+
+      await expect(runBotJob({ ...ENV, ...override }, runtime)).resolves.toBe(
+        1,
+      );
+      expect(runtime.lines).toEqual([{ event: "bot.failed", error }]);
+      expect(fake.urls).toEqual([]);
+    },
+  );
 
   it("sort en échec si le compte est refusé au démarrage, sans le jeton", async () => {
     const runtime = matrixRuntime();
@@ -206,9 +272,11 @@ describe("nodeRuntime", () => {
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
 
-    nodeRuntime().log({ event: "bot.unconfigured" });
+    nodeRuntime().log({ event: "bot.unconfigured", missing: ["BOT_API_URL"] });
 
-    expect(error).toHaveBeenCalledWith('{"event":"bot.unconfigured"}');
+    expect(error).toHaveBeenCalledWith(
+      '{"event":"bot.unconfigured","missing":["BOT_API_URL"]}',
+    );
   });
 
   it.each(["SIGTERM", "SIGINT"] as const)(

@@ -191,6 +191,16 @@ Sans l'une d'elles, le formulaire répond que le signalement n'a pas pu être en
 
 Le processus `worker` du `Procfile` (`src/bot/tchap.ts`, compilé en `dist/jobs/tchap-bot.mjs`) suit les salons du compte de service par `/sync` en attente longue. Il répond à toute mention, dans les salons autorisés et dans un fil : il pose d'abord 👀 sur le message, puis Tchap l'affiche « en train d'écrire » pendant qu'il prépare sa réponse. Il garde le jeton de synchronisation dans `bot_state` : après un redémarrage, il reprend là où il s'était arrêté, et au tout premier démarrage il ne répond pas à l'historique. Chaque réponse, envoyée ou échouée, est inscrite dans `bot_audit`, sans le texte du message.
 
+L'assistant lit la base, il n'y écrit jamais. Il la lit avec un utilisateur Postgres en lecture seule (`DATABASE_READONLY_URL`), et toute écriture passe par l'API du site, protégée par un jeton partagé (`BOT_API_TOKEN`). L'assistant lira bientôt du texte qui vient du public, les commentaires des signalements : une injection dans ce texte ne doit pouvoir ni écrire en base, ni atteindre un autre secret. Il tourne donc dans une app Scalingo à part, qui n'a ni `DATABASE_URL`, ni clé S3, ni aucun autre secret du site (voir « App de l'assistant »).
+
+Les routes de l'API, toutes sous `/api/bot/` (`src/app/api/bot/`, contrat dans `src/lib/bot-api/contract.ts`) :
+
+- `POST /api/bot/pages/hide` et `POST /api/bot/pages/show`, corps `{"notebookId": "<id>", "page": <n>}` : masquent la page ou la remettent en ligne, comme `ingest hide-page` et `ingest show-page`, et répondent `200 {"result": "<résultat>"}` (`hidden`, `already-hidden`, `shown`, `already-visible` ou `not-found`).
+- `POST /api/bot/audit`, corps `{"matrixUser", "room", "tool", "params", "outcome", "confirmedBy"?}` : inscrit une ligne dans `bot_audit` et répond `204`.
+- `PUT /api/bot/sync-token`, corps `{"value": "<jeton>"}` : garde le jeton de synchronisation et répond `204`.
+
+Chaque appel porte `Authorization: Bearer <BOT_API_TOKEN>`, comparé à temps constant. Sans `BOT_API_TOKEN` sur le site : `503`. Jeton absent ou faux : `401`. Corps invalide : `400`. Ces refus partent sans corps. Côté assistant, le client (`src/bot/bot-api.ts`) coupe un appel après 10 s, et un statut hors 2xx devient une erreur qui ne porte que ce statut (`API du site en 503`).
+
 Il masque une page signalée, ou la remet en ligne, d'un clic sur un « bouton ». Matrix n'a pas de boutons : une réaction en texte libre en tient lieu, et Tchap (web et mobile) ajoute la même réaction d'un clic. Un message n'en porte jamais qu'une, car les clients trient les réactions par nombre.
 
 1. Le formulaire `/report` poste le signalement, puis y réagit avec « Masquer la page ». Le message porte la page dans sa clé `fr.gouv.cahiers-citoyens.report`. Si la réaction échoue, une ligne `report.button-failed` part sur la sortie d'erreur et le signalement reste transmis.
@@ -203,17 +213,37 @@ Pour un signalement plus ancien, sans bouton, un modérateur mentionne l'assista
 
 Le salon des signalements (`TCHAP_ROOM_ID`) doit donc figurer dans `TCHAP_BOT_ROOM_IDS`. Une mention sans commande reçoit l'aide. Une commande hors d'un fil, d'un compte qui n'est pas modérateur, ou dans un fil qui ne commence pas par un signalement, reçoit une réponse qui le dit.
 
-Variables : `DATABASE_URL`, `TCHAP_HOMESERVER_URL` et `TCHAP_ACCESS_TOKEN` (comme pour les signalements), `TCHAP_BOT_ROOM_IDS` (identifiants des salons où il répond, séparés par des virgules) et `TCHAP_MODERATOR_IDS` (comptes qui peuvent masquer une page ou la remettre en ligne, séparés par des virgules ; vide, personne ne le peut). Le compte doit être invité ou membre de chaque salon listé : il accepte seul les invitations vers ces salons, et ignore les autres. Seuls les salons non chiffrés sont pris en charge. Tchap chiffre d'office un salon créé avec le preset `private_chat` : un salon sur invitation non chiffré se crée avec le preset `public_chat` et, dans `initial_state`, un événement `m.room.join_rules` à `invite`.
+Variables : `TCHAP_HOMESERVER_URL` et `TCHAP_ACCESS_TOKEN` (comme pour les signalements), `DATABASE_READONLY_URL` (l'utilisateur en lecture seule), `BOT_API_URL` (l'adresse du site, sans chemin), `BOT_API_TOKEN` (le même jeton que sur le site, par exemple `openssl rand -hex 32`), `TCHAP_BOT_ROOM_IDS` (identifiants des salons où il répond, séparés par des virgules) et `TCHAP_MODERATOR_IDS` (comptes qui peuvent masquer une page ou la remettre en ligne, séparés par des virgules ; vide, personne ne le peut). Le compte doit être invité ou membre de chaque salon listé : il accepte seul les invitations vers ces salons, et ignore les autres. Seuls les salons non chiffrés sont pris en charge. Tchap chiffre d'office un salon créé avec le preset `private_chat` : un salon sur invitation non chiffré se crée avec le preset `public_chat` et, dans `initial_state`, un événement `m.room.join_rules` à `invite`.
 
-Sans compte ou sans salon, il écrit `{"event":"bot.unconfigured"}` sur la sortie d'erreur et sort en échec. Ses autres lignes JSON : `bot.started` au démarrage, `bot.cycle-failed` quand un cycle échoue (il attend alors de 5 à 60 s avant de reprendre), `bot.reply-failed`, `bot.react-failed` (une réaction, 👀 ou bouton, n'a pas pu être posée), `bot.join-failed`, `bot.lookup-failed` (un message à relire est introuvable), `bot.action-failed` (la base refuse un masquage), et `bot.failed` s'il ne peut pas démarrer. Il s'arrête sur `SIGTERM` ou `SIGINT` à la fin du cycle en cours.
+Il ne lit pas `DATABASE_URL`. S'il lui manque une variable obligatoire, il écrit `{"event":"bot.unconfigured","missing":[…]}` sur la sortie d'erreur, avec le nom des variables absentes et jamais leur valeur, puis sort en échec. Une adresse invalide dans `DATABASE_READONLY_URL` ou `BOT_API_URL` donne `bot.failed`, sans recopier l'adresse. Ses autres lignes JSON : `bot.started` au démarrage, `bot.cycle-failed` quand un cycle échoue (il attend alors de 5 à 60 s avant de reprendre), `bot.reply-failed`, `bot.react-failed` (une réaction, 👀 ou bouton, n'a pas pu être posée), `bot.join-failed`, `bot.lookup-failed` (un message à relire est introuvable), `bot.action-failed` (l'API du site refuse un masquage), et `bot.failed` s'il ne peut pas démarrer. Il s'arrête sur `SIGTERM` ou `SIGINT` à la fin du cycle en cours.
 
 En local, après `bun run build` :
 
 ```bash
-DATABASE_URL=… TCHAP_HOMESERVER_URL=… TCHAP_ACCESS_TOKEN=… TCHAP_BOT_ROOM_IDS=… node dist/jobs/tchap-bot.mjs
+BOT_API_TOKEN=jeton-local DATABASE_URL=postgres://localhost:5432/cahiers npm start
+DATABASE_READONLY_URL=postgres://lecteur@localhost:5432/cahiers BOT_API_URL=http://localhost:3000 BOT_API_TOKEN=jeton-local \
+  TCHAP_HOMESERVER_URL=… TCHAP_ACCESS_TOKEN=… TCHAP_BOT_ROOM_IDS=… node dist/jobs/tchap-bot.mjs
 ```
 
 Puis mentionner le compte dans un salon listé : la réponse arrive dans un fil.
+
+#### App de l'assistant
+
+L'assistant se déploie depuis ce même dépôt, dans une seconde app Scalingo, avec le même `git push`. Mise en place :
+
+1. Créer l'utilisateur en lecture seule sur la base du site, avec au moins le droit de lire `bot_state` :
+
+   ```sql
+   CREATE ROLE bot_reader LOGIN PASSWORD '<mot de passe>';
+   GRANT USAGE ON SCHEMA public TO bot_reader;
+   GRANT SELECT ON bot_state TO bot_reader;
+   ```
+
+2. Sur l'app du site : ajouter `BOT_API_TOKEN`. Retirer `TCHAP_BOT_ROOM_IDS` et `TCHAP_MODERATOR_IDS`, que le site ne lit pas, et mettre le `worker` à 0.
+3. Sur l'app de l'assistant, sans addon PostgreSQL : `TCHAP_HOMESERVER_URL`, `TCHAP_ACCESS_TOKEN`, `TCHAP_BOT_ROOM_IDS`, `TCHAP_MODERATOR_IDS`, `DATABASE_READONLY_URL` (l'URL de la base du site avec l'utilisateur ci-dessus), `BOT_API_URL` (l'adresse publique du site) et `BOT_API_TOKEN`. Rien d'autre : ni `DATABASE_URL`, ni `S3_*`, ni `ALBERT_API_KEY`, ni `DELIVERY_NOTIFY_TOKEN`.
+4. Formation de l'app de l'assistant : `web: 0`, `worker: 1`.
+
+Le build y tourne comme sur le site (`next build` n'ouvre pas la base). Sans `DATABASE_URL`, le `postdeploy` et le cron `ingest` passent par `scripts/with-database.sh`, qui écrit une ligne `DATABASE_URL absente : « … » n'est pas lancé.` et sort en succès : ni migration, ni chargement, ni passage d'ingestion sur cette app.
 
 Quand un dépôt remet en ligne une page masquée, son texte ayant changé, le job `ingest` le dit dans le salon `TCHAP_ROOM_ID` avec le même compte : « Cahier <id>, page <n> : une nouvelle version au texte modifié est arrivée, la page masquée est de nouveau en ligne. Vérifiez-la. » Le message porte la page dans la clé `fr.gouv.cahiers-citoyens.report` et le bouton « Masquer la page », pour la remasquer d'un clic. Sans `TCHAP_*`, seule la ligne `ingest.page-unhidden` en garde la trace ; un envoi échoué écrit `ingest.notify-failed` sans faire échouer le job.
 
@@ -223,15 +253,15 @@ Déploiement : `git push scalingo main`, avec le remote `scalingo` ajouté depui
 
 - `.buildpacks` fixe le buildpack Node.js officiel de Scalingo.
 - `output: "standalone"` dans `next.config.ts`. Le script `build` lance `next build`, puis copie `public/` et `.next/static/` dans `.next/standalone/`.
-- `Procfile` : `postdeploy: npm run db:migrate && npm run db:seed -- --if-empty` applique les migrations Drizzle à chaque déploiement, une fois le build fait et avant la bascule du trafic, puis charge le référentiel géographique si la base n'en a pas (voir « Remplir la base »). Si les migrations échouent, le déploiement est refusé et l'ancienne version reste en ligne. `drizzle-kit` est donc dans `dependencies`, car Scalingo retire les `devDependencies` après le build. L'addon PostgreSQL fournit `DATABASE_URL` : il doit exister avant le premier déploiement qui contient ce hook.
+- `Procfile` : `postdeploy: sh scripts/with-database.sh npm run db:deploy`, où `db:deploy` vaut `npm run db:migrate && npm run db:seed -- --if-empty`, applique les migrations Drizzle à chaque déploiement, une fois le build fait et avant la bascule du trafic, puis charge le référentiel géographique si la base n'en a pas (voir « Remplir la base »). Si les migrations échouent, le déploiement est refusé et l'ancienne version reste en ligne. `drizzle-kit` est donc dans `dependencies`, car Scalingo retire les `devDependencies` après le build. L'addon PostgreSQL fournit `DATABASE_URL` : il doit exister avant le premier déploiement qui contient ce hook. Sans `DATABASE_URL`, sur l'app de l'assistant, le hook ne fait rien et sort en succès.
 - `Procfile` : `web: npm start`, qui lance `node .next/standalone/server.js` sur `0.0.0.0:$PORT`.
-- `Procfile` : `worker: node dist/jobs/tchap-bot.mjs`, l'assistant Tchap (voir « Assistant Tchap »). Sans ses variables, il sort en échec : ne lui donner un conteneur qu'une fois configuré.
+- `Procfile` : `worker: node dist/jobs/tchap-bot.mjs`, l'assistant Tchap (voir « Assistant Tchap »). Il tourne dans son app à part (« App de l'assistant ») : sur l'app du site, le `worker` reste à 0.
 
 ### Tâches planifiées
 
 Il n'y a pas de Bun sur Scalingo. Les jobs sont donc écrits en TypeScript sous `src/`, puis compilés au build en un seul fichier JavaScript lancé par Node. La fin du script `build` lance `scripts/build-jobs.mjs`, qui appelle esbuild : `src/ingestion/job.ts` et toutes ses dépendances (`src/db`, `drizzle-orm`, `postgres`) sont regroupés dans `dist/jobs/ingest.mjs`. De même, `scripts/load-geography.ts` devient `dist/jobs/load-geography.mjs`, et `src/bot/tchap.ts` devient `dist/jobs/tchap-bot.mjs`. Le fichier se suffit à lui-même : il tourne sans `node_modules`, donc après le retrait des `devDependencies`. `scripts/build-jobs.test.ts` le vérifie en lançant le job compilé depuis un dossier temporaire. `dist/` est ignoré par git.
 
-`cron.json` déclare les tâches au planificateur de Scalingo, qui les lance chacune dans un conteneur à part, avec la même image que l'app. Les heures sont en UTC et l'intervalle minimal est de 10 minutes. Le job `ingest` tourne toutes les heures, en filet de sécurité : il traite les dépôts de Condorcet (détail dans [la phase 7](docs/ingestion-pipeline/phase-7-ingest-job.md)). D'ordinaire, c'est l'appel de Condorcet après son dépôt qui le lance (ci-dessous).
+`cron.json` déclare les tâches au planificateur de Scalingo, qui les lance chacune dans un conteneur à part, avec la même image que l'app. Les heures sont en UTC et l'intervalle minimal est de 10 minutes. Le job `ingest` tourne toutes les heures, en filet de sécurité, derrière `scripts/with-database.sh` : l'app de l'assistant, qui reçoit le même `cron.json` sans `DATABASE_URL`, ne le lance pas : il traite les dépôts de Condorcet (détail dans [la phase 7](docs/ingestion-pipeline/phase-7-ingest-job.md)). D'ordinaire, c'est l'appel de Condorcet après son dépôt qui le lance (ci-dessous).
 
 - `ingest` ou `ingest run` (le cron) : prend un verrou consultatif Postgres (si une autre exécution le tient, il s'arrête), déplace chaque ZIP de `incoming/` vers `deliveries/`, le vérifie puis le publie ou le refuse, relance les dépôts `failed` (3 tentatives au plus) et ceux qu'un job interrompu a laissés en cours, puis vectorise les nouveaux chunks avec Albert. Il écrit enfin le rapport `reports/<nom>.json` de chaque dépôt terminé et lance les alertes (détail dans [la phase 9](docs/ingestion-pipeline/phase-9-monitoring.md)).
 - `ingest withdraw <id_cahier> --reason <not_publishable|sensitive_content|source_correction|other>` : retire un cahier du site et de la recherche, puis supprime ses images.

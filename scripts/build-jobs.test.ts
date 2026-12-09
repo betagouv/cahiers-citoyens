@@ -75,6 +75,16 @@ describe("build-jobs", () => {
   it("lance l'assistant Tchap sous Node sans node_modules, en échec sans configuration", async () => {
     const result = await runNode("tchap-bot.mjs", isolated);
     expect(result.code).toBe(1);
-    expect(JSON.parse(result.stderr)).toEqual({ event: "bot.unconfigured" });
+    expect(JSON.parse(result.stderr)).toEqual({
+      event: "bot.unconfigured",
+      missing: [
+        "TCHAP_HOMESERVER_URL",
+        "TCHAP_ACCESS_TOKEN",
+        "TCHAP_BOT_ROOM_IDS",
+        "DATABASE_READONLY_URL",
+        "BOT_API_URL",
+        "BOT_API_TOKEN",
+      ],
+    });
   });
 });
