@@ -1,0 +1,212 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Fetch } from "../lib/tchap";
+import { parseSyncResponse, syncOnce } from "./matrix-sync";
+
+const ACCOUNT = {
+  homeserverUrl: "https://matrix.test/",
+  accessToken: "jeton-fictif",
+};
+
+function textEvent(content: Record<string, unknown>) {
+  return {
+    type: "m.room.message",
+    event_id: "$1",
+    sender: "@alice:matrix.test",
+    content: { msgtype: "m.text", body: "Bonjour", ...content },
+  };
+}
+
+function withEvents(events: unknown[]) {
+  return {
+    next_batch: "s2",
+    rooms: { join: { "!equipe:matrix.test": { timeline: { events } } } },
+  };
+}
+
+describe("parseSyncResponse", () => {
+  it("lit les messages texte des salons rejoints et les invitations", () => {
+    expect(
+      parseSyncResponse({
+        next_batch: "s2",
+        rooms: {
+          join: {
+            "!equipe:matrix.test": {
+              timeline: {
+                events: [
+                  textEvent({
+                    format: "org.matrix.custom.html",
+                    formatted_body: "<b>Bonjour</b>",
+                    "m.mentions": { user_ids: ["@bot:matrix.test"] },
+                  }),
+                ],
+              },
+            },
+            "!vide:matrix.test": {},
+          },
+          invite: { "!nouveau:matrix.test": {} },
+        },
+      }),
+    ).toEqual({
+      nextBatch: "s2",
+      messages: [
+        {
+          roomId: "!equipe:matrix.test",
+          eventId: "$1",
+          sender: "@alice:matrix.test",
+          body: "Bonjour",
+          formattedBody: "<b>Bonjour</b>",
+          mentionedUserIds: ["@bot:matrix.test"],
+          threadRootId: undefined,
+        },
+      ],
+      invitedRoomIds: ["!nouveau:matrix.test"],
+    });
+  });
+
+  it("accepte une réponse sans salon", () => {
+    expect(parseSyncResponse({ next_batch: "s1" })).toEqual({
+      nextBatch: "s1",
+      messages: [],
+      invitedRoomIds: [],
+    });
+    expect(
+      parseSyncResponse({ next_batch: "s1", rooms: { join: [] } }).messages,
+    ).toEqual([]);
+  });
+
+  it("ignore les mentions mal formées sans écarter le message", () => {
+    const mentions = [
+      undefined,
+      { user_ids: "@bot:matrix.test" },
+      { user_ids: ["@bot:matrix.test", 1] },
+    ];
+
+    expect(
+      parseSyncResponse(
+        withEvents(mentions.map((value) => textEvent({ "m.mentions": value }))),
+      ).messages.map(({ mentionedUserIds }) => mentionedUserIds),
+    ).toEqual([[], [], []]);
+  });
+
+  it("lit la racine du fil d'un message posté dans un fil", () => {
+    const relations = [
+      {
+        rel_type: "m.thread",
+        event_id: "$racine",
+        is_falling_back: true,
+        "m.in_reply_to": { event_id: "$0" },
+      },
+      { rel_type: "m.thread", event_id: 7 },
+      { "m.in_reply_to": { event_id: "$0" } },
+      "fil",
+    ];
+
+    expect(
+      parseSyncResponse(
+        withEvents(
+          relations.map((relation) => textEvent({ "m.relates_to": relation })),
+        ),
+      ).messages.map(({ threadRootId }) => threadRootId),
+    ).toEqual(["$racine", undefined, undefined, undefined]);
+  });
+
+  it("écarte les événements mal formés ou hors sujet sans lever", () => {
+    const skipped = [
+      null,
+      "texte",
+      { ...textEvent({}), type: "m.reaction" },
+      { ...textEvent({}), event_id: 1 },
+      { ...textEvent({}), sender: undefined },
+      { ...textEvent({}), content: "Bonjour" },
+      textEvent({ msgtype: "m.notice" }),
+      textEvent({ body: 42 }),
+      textEvent({
+        body: "* Bonjour",
+        "m.relates_to": { rel_type: "m.replace", event_id: "$0" },
+      }),
+    ];
+    const reply = textEvent({
+      "m.relates_to": { "m.in_reply_to": { event_id: "$0" } },
+    });
+
+    const { messages } = parseSyncResponse(withEvents([...skipped, reply]));
+
+    expect(messages.map(({ eventId }) => eventId)).toEqual(["$1"]);
+  });
+
+  it("écarte un salon dont la chronologie est mal formée", () => {
+    expect(
+      parseSyncResponse({
+        next_batch: "s2",
+        rooms: {
+          join: {
+            "!a:matrix.test": { timeline: { events: "rien" } },
+            "!b:matrix.test": null,
+          },
+        },
+      }).messages,
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["sans next_batch", { rooms: {} }],
+    ["avec un next_batch non textuel", { next_batch: 2 }],
+    ["avec un corps null", null],
+  ])("lève sur une réponse %s", (_case, json) => {
+    expect(() => parseSyncResponse(json)).toThrow(
+      "Tchap : réponse de synchronisation invalide",
+    );
+  });
+});
+
+describe("syncOnce", () => {
+  it("reprend après le jeton, en attente longue", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(Response.json({ next_batch: "s3" })),
+    );
+
+    await expect(
+      syncOnce(ACCOUNT, "s2", { fetch, timeoutMs: 30_000 }),
+    ).resolves.toEqual({ nextBatch: "s3", messages: [], invitedRoomIds: [] });
+
+    const [[url, init]] = fetch.mock.calls;
+    expect(url).toBe(
+      "https://matrix.test/_matrix/client/v3/sync?timeout=30000&since=s2",
+    );
+    expect(init).toMatchObject({
+      method: "GET",
+      headers: { authorization: "Bearer jeton-fictif" },
+    });
+    expect(timeout).toHaveBeenCalledWith(45_000);
+    timeout.mockRestore();
+  });
+
+  it("sans jeton, répond tout de suite et sans historique", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(Response.json({ next_batch: "s1" })),
+    );
+
+    await syncOnce(ACCOUNT, undefined, { fetch, timeoutMs: 30_000 });
+
+    const [[url]] = fetch.mock.calls;
+    const query = new URL(url).searchParams;
+    expect(Object.fromEntries(query)).toEqual({
+      timeout: "0",
+      filter: '{"room":{"timeline":{"limit":0}}}',
+    });
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    timeout.mockRestore();
+  });
+
+  it("lève sur une réponse en erreur, sans le jeton", async () => {
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(new Response(null, { status: 502 })),
+    );
+
+    await expect(
+      syncOnce(ACCOUNT, "s2", { fetch, timeoutMs: 30_000 }),
+    ).rejects.toThrow(/^Tchap en 502$/);
+  });
+});

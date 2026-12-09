@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type Fetch,
   type TchapMessageContent,
+  parseTchapAccount,
   parseTchapConfig,
   sendTchapMessage,
   uploadTchapMedia,
@@ -36,6 +37,26 @@ describe("parseTchapConfig", () => {
       expect(parseTchapConfig({ ...env, [name]: " " })).toBeUndefined();
     },
   );
+});
+
+describe("parseTchapAccount", () => {
+  it("lit le serveur et le jeton, sans exiger de salon", () => {
+    expect(
+      parseTchapAccount({
+        TCHAP_HOMESERVER_URL: " https://matrix.test ",
+        TCHAP_ACCESS_TOKEN: "jeton-fictif",
+      }),
+    ).toEqual({
+      homeserverUrl: "https://matrix.test",
+      accessToken: "jeton-fictif",
+    });
+  });
+
+  it("renvoie undefined sans jeton", () => {
+    expect(
+      parseTchapAccount({ TCHAP_HOMESERVER_URL: "https://matrix.test" }),
+    ).toBeUndefined();
+  });
 });
 
 describe("sendTchapMessage", () => {
@@ -99,6 +120,39 @@ describe("sendTchapMessage", () => {
       body: "CC_A-page-3.jpg",
       url: "mxc://matrix.test/abc",
       info: { mimetype: "image/jpeg", size: 3, w: 800, h: 1200 },
+    });
+  });
+});
+
+describe("sendTchapMessage dans un fil", () => {
+  it("répond dans le fil en citant le message", async () => {
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response("{}")));
+
+    await sendTchapMessage(
+      CONFIG,
+      {
+        msgtype: "m.text",
+        body: "Bonjour",
+        "m.relates_to": {
+          rel_type: "m.thread",
+          event_id: "$racine",
+          is_falling_back: true,
+          "m.in_reply_to": { event_id: "$question" },
+        },
+      },
+      { fetch, txnId: "3" },
+    );
+
+    const [[, init]] = fetch.mock.calls;
+    expect(JSON.parse(String(init.body))).toEqual({
+      msgtype: "m.text",
+      body: "Bonjour",
+      "m.relates_to": {
+        rel_type: "m.thread",
+        event_id: "$racine",
+        is_falling_back: true,
+        "m.in_reply_to": { event_id: "$question" },
+      },
     });
   });
 });

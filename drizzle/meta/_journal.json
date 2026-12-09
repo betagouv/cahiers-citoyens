@@ -71,6 +71,13 @@
       "when": 1795694839038,
       "tag": "0009_former-municipality-names",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796812135382,
+      "tag": "0010_bot-tables",
+      "breakpoints": true
     }
   ]
 }
