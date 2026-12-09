@@ -1,132 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Fetch } from "../lib/tchap";
-import { type BotRuntime, nodeRuntime, runBotJob } from "./bot-job";
+import { nodeRuntime, runBotJob } from "./bot-job";
+import { ENV, REPORT_ID, click, matrixRuntime } from "./test-matrix-runtime";
 
 const fake = await vi.hoisted(async () => {
   const { createFakePostgres } = await import("../test/fake-postgres");
   return createFakePostgres();
 });
 vi.mock("postgres", () => ({ default: fake.connect }));
-
-const ENV = {
-  // Présente sur l'app du site, jamais lue par l'assistant.
-  DATABASE_URL: "postgres://ecrivain@test/app",
-  DATABASE_READONLY_URL: "postgres://lecteur@test/app",
-  BOT_API_URL: "https://site.test",
-  BOT_API_TOKEN: "jeton-api-fictif",
-  TCHAP_HOMESERVER_URL: "https://matrix.test",
-  TCHAP_ACCESS_TOKEN: "jeton-fictif",
-  TCHAP_BOT_ROOM_IDS: "!equipe:matrix.test",
-  TCHAP_MODERATOR_IDS: "@modo:matrix.test",
-};
-
-const MENTION = {
-  type: "m.room.message",
-  event_id: "$q",
-  sender: "@alice:matrix.test",
-  content: {
-    msgtype: "m.text",
-    body: "Bonjour",
-    "m.mentions": { user_ids: ["@bot:matrix.test"] },
-  },
-};
-
-function click(eventId: string, targetId: string, key: string) {
-  return {
-    type: "m.reaction",
-    event_id: eventId,
-    sender: "@modo:matrix.test",
-    content: {
-      "m.relates_to": {
-        rel_type: "m.annotation",
-        event_id: targetId,
-        key,
-      },
-    },
-  };
-}
-
-function reportEvent(eventId: string) {
-  return {
-    event_id: eventId,
-    sender: "@bot:matrix.test",
-    content: {
-      msgtype: "m.text",
-      body: "…",
-      "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
-    },
-  };
-}
-
-interface ApiCall {
-  method: string | undefined;
-  path: string;
-  authorization: string | null;
-  body: unknown;
-}
-
-// Les routes `/api/bot/*` du site : un masquage réussit, une remise en ligne
-// ne trouve pas la page, les autres écritures répondent 204.
-function siteApi(url: string, init: RequestInit, calls: ApiCall[]): Response {
-  const { pathname } = new URL(url);
-  calls.push({
-    method: init.method,
-    path: pathname,
-    authorization: new Headers(init.headers).get("authorization"),
-    body: JSON.parse(String(init.body)),
-  });
-  if (pathname === "/api/bot/pages/hide") {
-    return Response.json({ result: "hidden" });
-  }
-  if (pathname === "/api/bot/pages/show") {
-    return Response.json({ result: "not-found" });
-  }
-  return new Response(null, { status: 204 });
-}
-
-// Un serveur Matrix factice : whoami, un lot avec une invitation et les
-// événements donnés, puis les réponses aux appels suivants. Le signal d'arrêt
-// arrive pendant la synchronisation.
-function matrixRuntime(
-  events: unknown[] = [MENTION],
-): BotRuntime & { lines: unknown[]; urls: string[]; api: ApiCall[] } {
-  const lines: unknown[] = [];
-  const urls: string[] = [];
-  const api: ApiCall[] = [];
-  let stop: (() => void) | undefined;
-  const fetch = vi.fn<Fetch>(async (url, init) => {
-    if (url.startsWith(ENV.BOT_API_URL)) return siteApi(url, init, api);
-    urls.push(url.replace(/\?.*/, ""));
-    if (url.endsWith("/whoami")) {
-      return Response.json({ user_id: "@bot:matrix.test" });
-    }
-    if (url.includes("/sync")) {
-      stop?.();
-      return Response.json({
-        next_batch: "s2",
-        rooms: {
-          join: { "!equipe:matrix.test": { timeline: { events } } },
-          invite: { "!equipe:matrix.test": {} },
-        },
-      });
-    }
-    if (url.includes("/relations/")) return Response.json({ chunk: [] });
-    const fetched = /\/event\/%24(\w+)$/.exec(url)?.[1];
-    if (fetched !== undefined) return Response.json(reportEvent(`$${fetched}`));
-    return Response.json({ event_id: "$r" });
-  });
-  return {
-    lines,
-    urls,
-    api,
-    fetch,
-    log: (line) => lines.push(line),
-    onStop: (listener) => {
-      stop = listener;
-    },
-    sleep: async () => undefined,
-  };
-}
 
 beforeEach(() => {
   fake.reset();
@@ -228,6 +108,42 @@ describe("runBotJob", () => {
       ["PUT", "/api/bot/sync-token", { value: "s2" }],
     ]);
     expect(fake.queries).toHaveLength(1);
+  });
+
+  it("inscrit par l'API la page laissée en ligne, puis l'affiche sur le signalement", async () => {
+    const runtime = matrixRuntime([
+      click("$c1", "$enbase", "Laisser en ligne"),
+    ]);
+    fake.reply([["s1"]]);
+
+    await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
+
+    expect(
+      runtime.api.map(({ method, path, body }) => [method, path, body]),
+    ).toEqual([
+      [
+        "POST",
+        "/api/bot/audit",
+        expect.objectContaining({ tool: "keep_page" }),
+      ],
+      [
+        "POST",
+        "/api/bot/reports/status",
+        { reportId: REPORT_ID, status: "kept", handledBy: "@modo:matrix.test" },
+      ],
+      [
+        "POST",
+        "/api/bot/audit",
+        expect.objectContaining({ tool: "report_status", outcome: "updated" }),
+      ],
+      ["PUT", "/api/bot/sync-token", { value: "s2" }],
+    ]);
+    expect(runtime.urls).toContain(
+      "https://matrix.test/_matrix/client/v3/profile/%40modo%3Amatrix.test/displayname",
+    );
+    expect(runtime.urls.filter((url) => url.includes("/send/"))).toContain(
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/button-edit-%24c1",
+    );
   });
 
   it("sans configuration, nomme les variables absentes et sort en échec", async () => {

@@ -50,16 +50,24 @@ export const REPORT_KEY = "fr.gouv.cahiers-citoyens.report";
 // Réponse de l'assistant à une question : son fil accepte les relances.
 export const ANSWER_KEY = "fr.gouv.cahiers-citoyens.answer";
 
-export const PAGE_ACTION_KINDS = ["hide", "show"] as const;
+// Contenu de `REPORT_KEY`. `report_id` : la ligne de `reports` d'un signalement
+// du formulaire, absente des avis d'ingestion et des signalements plus anciens.
+export interface ReportKeyContent {
+  notebook_id: string;
+  page: number;
+  report_id?: string;
+}
+
+export const PAGE_ACTION_KINDS = ["hide", "show", "keep"] as const;
 
 export type PageActionKind = (typeof PAGE_ACTION_KINDS)[number];
 
 // Matrix n'a pas de boutons : une réaction en texte libre en tient lieu, et
-// un clic sur une réaction existante l'ajoute au nom du modérateur. Un
-// message n'en porte qu'une, les clients triant les réactions par nombre.
+// un clic sur une réaction existante l'ajoute au nom du modérateur.
 export const PAGE_BUTTONS: Record<PageActionKind, string> = {
   hide: "Masquer la page",
   show: "Remettre en ligne",
+  keep: "Laisser en ligne",
 };
 
 export interface TchapTextContent {
@@ -77,7 +85,7 @@ export interface TchapTextContent {
     "m.in_reply_to": { event_id: string };
   };
   // Page visée, sur un signalement ou un message qui porte un bouton.
-  [REPORT_KEY]?: { notebook_id: string; page: number };
+  [REPORT_KEY]?: ReportKeyContent;
   [ANSWER_KEY]?: true;
 }
 
@@ -91,10 +99,23 @@ export interface TchapImageContent {
   // `mxc://…` renvoyé par `uploadTchapMedia`.
   url: string;
   info: { mimetype: string; size: number; w: number; h: number };
-  [REPORT_KEY]?: { notebook_id: string; page: number };
+  [REPORT_KEY]?: ReportKeyContent;
 }
 
 export type TchapMessageContent = TchapTextContent | TchapImageContent;
+
+// Modification d'un message : les clients affichent `m.new_content` à la
+// place du message visé, les autres ce texte de secours, préfixé de `* `.
+export interface TchapEditContent {
+  msgtype: "m.text";
+  body: string;
+  format?: "org.matrix.custom.html";
+  formatted_body?: string;
+  "m.new_content": TchapMessageContent;
+  "m.relates_to": { rel_type: "m.replace"; event_id: string };
+}
+
+export type TchapOutgoingContent = TchapMessageContent | TchapEditContent;
 
 export interface TchapMedia {
   bytes: Uint8Array<ArrayBuffer>;
@@ -121,7 +142,7 @@ function parseEventId(json: unknown): string {
 // Renvoie l'identifiant du message posté, pour y réagir ensuite.
 export async function sendTchapMessage(
   config: TchapConfig,
-  content: TchapMessageContent,
+  content: TchapOutgoingContent,
   { fetch, txnId, timeoutMs = 10_000 }: SendOptions,
 ): Promise<string> {
   const room = encodeURIComponent(config.roomId);

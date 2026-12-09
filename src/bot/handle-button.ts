@@ -24,7 +24,8 @@ async function readTarget(
   }
 }
 
-// Un modérateur a cliqué sur « Masquer la page » ou « Remettre en ligne ».
+// Un modérateur a cliqué sur « Masquer la page », « Remettre en ligne » ou
+// « Laisser en ligne ».
 export async function handleButton(
   action: ButtonAction,
   botUserId: string,
@@ -44,6 +45,7 @@ export async function handleButton(
       txnIds: {
         reply: `button-${reactionEventId}`,
         button: `button-react-${reactionEventId}`,
+        edit: `button-edit-${reactionEventId}`,
       },
     },
     deps,

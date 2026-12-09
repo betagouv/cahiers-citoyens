@@ -4,7 +4,7 @@ import {
 } from "../ingestion/page-visibility";
 import { BOT_API_PATHS } from "../lib/bot-api/contract";
 import type { RequestOptions } from "../lib/tchap";
-import type { BotDeps } from "./bot-deps";
+import type { BotDeps, ReportStatusResult } from "./bot-deps";
 
 // Client des routes `/api/bot/*` du site, qui font les écritures de
 // l'assistant. Le jeton ne doit jamais apparaître dans un log ni une erreur :
@@ -17,7 +17,7 @@ export interface BotApiConfig {
 
 export type BotApi = Pick<
   BotDeps,
-  "hidePage" | "showPage" | "recordAudit" | "writeSyncToken"
+  "hidePage" | "showPage" | "setReportStatus" | "recordAudit" | "writeSyncToken"
 >;
 
 const INVALID_BASE_URL = "BOT_API_URL doit être une URL http(s)";
@@ -42,6 +42,19 @@ function parseResult<T extends string>(
   const found = results.find((candidate) => candidate === result);
   if (found === undefined) throw new Error("API du site : réponse inattendue");
   return found;
+}
+
+function parseStatusResult(json: unknown): ReportStatusResult {
+  const result = parseResult(json, ["updated", "not-found"] as const);
+  if (result === "not-found") return { result };
+  const handledAt: unknown =
+    typeof json === "object" && json !== null && "handledAt" in json
+      ? json.handledAt
+      : undefined;
+  if (typeof handledAt !== "string" || Number.isNaN(Date.parse(handledAt))) {
+    throw new Error("API du site : réponse inattendue");
+  }
+  return { result, handledAt: new Date(handledAt) };
 }
 
 export function createBotApi(
@@ -82,6 +95,10 @@ export function createBotApi(
         page,
       });
       return parseResult(await response.json(), SHOW_PAGE_RESULTS);
+    },
+    async setReportStatus(change) {
+      const response = await call("POST", BOT_API_PATHS.reportStatus, change);
+      return parseStatusResult(await response.json());
     },
     async recordAudit(row) {
       await call("POST", BOT_API_PATHS.audit, row);

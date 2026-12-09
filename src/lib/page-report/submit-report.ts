@@ -26,18 +26,31 @@ export interface UploadedImage {
   url: string;
 }
 
+// La page visée, et la ligne de `reports` quand elle a pu être enregistrée.
+export interface ReportKey extends ReportTarget {
+  reportId?: string;
+}
+
+export interface ReportStore {
+  // Renvoie l'identifiant du signalement enregistré, ouvert.
+  insert: (report: PageReport) => Promise<string>;
+  setEventId: (reportId: string, eventId: string) => Promise<void>;
+}
+
 export interface ReportTchap {
   uploadImage: (image: ReportImage, filename: string) => Promise<string>;
   // Un seul message : l'image de la page, le signalement en légende. Sans
-  // image, le signalement seul. La page visée part avec, pour que
-  // l'assistant la retrouve. Renvoie l'identifiant du message posté.
+  // image, le signalement seul. La page visée et le signalement partent
+  // avec, pour que l'assistant les retrouve. Renvoie l'identifiant du
+  // message posté.
   send: (
     message: ReportMessage,
-    target: ReportTarget,
+    key: ReportKey,
     image: UploadedImage | undefined,
   ) => Promise<string>;
-  // Le bouton « Masquer la page », en réaction au signalement.
-  addHideButton: (eventId: string) => Promise<void>;
+  // Les boutons « Masquer la page » et « Laisser en ligne », en réactions au
+  // signalement.
+  addButtons: (eventId: string) => Promise<void>;
 }
 
 const IMAGE_EXTENSIONS: Record<ImageContentType, string> = {
@@ -51,6 +64,7 @@ export interface SubmitReportDeps {
   now: () => number;
   // `https://hôte` de la requête, pour donner au modérateur un lien complet.
   origin: string;
+  store: ReportStore;
   // Absent : `TCHAP_*` non configurées, le signalement n'est que journalisé.
   tchap: ReportTchap | undefined;
   loadImage: (
@@ -80,12 +94,14 @@ export async function submitReport(
     deps.log(JSON.stringify({ event: "report.unsent", report }));
     return { status: "failed" };
   }
+  const reportId = await storeReport(report, deps);
   const image = await uploadReportImage(report, tchap, deps);
+  const key = { notebookId: report.notebookId, page: report.page };
   let eventId: string;
   try {
     eventId = await tchap.send(
       message,
-      { notebookId: report.notebookId, page: report.page },
+      reportId === undefined ? key : { ...key, reportId },
       image,
     );
   } catch (error) {
@@ -94,26 +110,52 @@ export async function submitReport(
     );
     return { status: "failed" };
   }
-  await addHideButton(eventId, tchap, deps);
+  if (reportId !== undefined) {
+    await bestEffort(
+      () => deps.store.setEventId(reportId, eventId),
+      "report.store-failed",
+      deps,
+    );
+  }
+  await bestEffort(
+    () => tchap.addButtons(eventId),
+    "report.button-failed",
+    deps,
+  );
   return { status: "sent" };
 }
 
-// Sans bouton, un modérateur masque encore la page en mentionnant
-// l'assistant dans le fil : l'échec est journalisé, le signalement transmis.
-async function addHideButton(
-  eventId: string,
-  tchap: ReportTchap,
-  { log }: SubmitReportDeps,
-): Promise<void> {
+// Sans la base, le signalement part quand même dans Tchap, sans identifiant :
+// les modérateurs le traitent comme avant, sans statut.
+async function storeReport(
+  report: PageReport,
+  { store, log }: SubmitReportDeps,
+): Promise<string | undefined> {
   try {
-    await tchap.addHideButton(eventId);
+    return await store.insert(report);
   } catch (error) {
     log(
       JSON.stringify({
-        event: "report.button-failed",
+        event: "report.store-failed",
         error: errorMessage(error),
       }),
     );
+    return undefined;
+  }
+}
+
+// Sans bouton, un modérateur masque encore la page en mentionnant
+// l'assistant dans le fil ; sans identifiant de message, le statut reste
+// juste en base. L'échec est journalisé, le signalement transmis.
+async function bestEffort(
+  task: () => Promise<void>,
+  event: "report.store-failed" | "report.button-failed",
+  { log }: SubmitReportDeps,
+): Promise<void> {
+  try {
+    await task();
+  } catch (error) {
+    log(JSON.stringify({ event, error: errorMessage(error) }));
   }
 }
 

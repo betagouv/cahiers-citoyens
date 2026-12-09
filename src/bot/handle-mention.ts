@@ -96,6 +96,7 @@ async function runCommand(
           txnIds: {
             reply: `reply-${action.inReplyTo}`,
             button: `reply-react-${action.inReplyTo}`,
+            edit: `reply-edit-${action.inReplyTo}`,
           },
         },
         deps,

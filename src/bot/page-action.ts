@@ -11,9 +11,11 @@ import {
 } from "../lib/tchap";
 import type { BotDeps } from "./bot-deps";
 import type { ReportMessage } from "./report-root";
+import { markReport } from "./report-status";
 import { bestEffort, errorMessage, sendReply } from "./respond";
 
-export type ActionResult = HidePageResult | ShowPageResult | "failed";
+// `kept` : « Laisser en ligne », la page ne change pas.
+export type ActionResult = HidePageResult | ShowPageResult | "kept" | "failed";
 
 // Une action demandée par un modérateur, d'un clic ou d'une mention, sur la
 // page que porte un message de l'assistant.
@@ -24,9 +26,9 @@ export interface PageRequest {
   // Le message auquel la réponse répond : le bouton cliqué ou la mention.
   inReplyTo: string;
   moderator: string;
-  // Tirés de l'événement déclencheur : un lot rejoué ne double ni la réponse
-  // ni son bouton.
-  txnIds: { reply: string; button: string };
+  // Tirés de l'événement déclencheur : un lot rejoué ne double ni la réponse,
+  // ni son bouton, ni la modification du signalement.
+  txnIds: { reply: string; button: string; edit: string };
 }
 
 export const ACTION_FAILED_REPLY =
@@ -35,6 +37,7 @@ export const ACTION_FAILED_REPLY =
 const TOOLS: Record<PageActionKind, string> = {
   hide: "hide_page",
   show: "show_page",
+  keep: "keep_page",
 };
 
 export function threadReply(
@@ -67,6 +70,8 @@ export function resultText(
       return `Page ${page} du cahier ${notebookId} remise en ligne. Pour la masquer de nouveau, cliquez sur « ${PAGE_BUTTONS.hide} » sous ce message.`;
     case "already-visible":
       return `La page ${page} du cahier ${notebookId} était déjà en ligne. Pour la masquer, cliquez sur « ${PAGE_BUTTONS.hide} » sous ce message.`;
+    case "kept":
+      return "Signalement traité : page laissée en ligne.";
     case "not-found":
       return "Cette page n’est plus en ligne.";
     case "failed":
@@ -83,6 +88,7 @@ export function undoButton(result: ActionResult): PageActionKind | undefined {
       return "show";
     case "shown":
     case "already-visible":
+    case "kept":
       return "hide";
     case "not-found":
     case "failed":
@@ -95,9 +101,14 @@ async function run(
   deps: BotDeps,
 ): Promise<ActionResult> {
   try {
-    return kind === "hide"
-      ? await deps.hidePage(target.notebookId, target.page)
-      : await deps.showPage(target.notebookId, target.page);
+    switch (kind) {
+      case "hide":
+        return await deps.hidePage(target.notebookId, target.page);
+      case "show":
+        return await deps.showPage(target.notebookId, target.page);
+      case "keep":
+        return "kept";
+    }
   } catch (error) {
     deps.log({ event: "bot.action-failed", error: errorMessage(error) });
     return "failed";
@@ -123,7 +134,13 @@ export async function applyPageAction(
         report.threadRootId,
         request.inReplyTo,
       ),
-      [REPORT_KEY]: { notebook_id: notebookId, page },
+      [REPORT_KEY]: {
+        notebook_id: notebookId,
+        page,
+        ...(report.reportId === undefined
+          ? {}
+          : { report_id: report.reportId }),
+      },
     },
     txnIds.reply,
     deps,
@@ -150,4 +167,5 @@ export async function applyPageAction(
     outcome: result,
     confirmedBy: moderator,
   });
+  await markReport(request, result, deps);
 }

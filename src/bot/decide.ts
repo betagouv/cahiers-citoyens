@@ -52,7 +52,7 @@ export interface DecideContext {
   moderatorIds: ReadonlySet<string>;
 }
 
-export const HELP_REPLY = `Bonjour, je suis l’assistant des cahiers citoyens. Pour masquer une page signalée, un modérateur clique sur la réaction « ${PAGE_BUTTONS.hide} » sous le signalement, puis sur « ${PAGE_BUTTONS.show} » pour annuler. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ». Un modérateur peut aussi me poser une question sur les cahiers, par exemple « combien de cahiers sont publiés ? ».`;
+export const HELP_REPLY = `Bonjour, je suis l’assistant des cahiers citoyens. Sous un signalement, un modérateur clique sur la réaction « ${PAGE_BUTTONS.hide} » pour masquer la page, puis sur « ${PAGE_BUTTONS.show} » pour annuler, ou sur « ${PAGE_BUTTONS.keep} » si elle ne pose pas de problème. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ». Un modérateur peut aussi me poser une question sur les cahiers, par exemple « combien de cahiers sont publiés ? ».`;
 
 export const OUTSIDE_THREAD_REPLY =
   "Utilisez cette commande dans le fil d’un signalement.";

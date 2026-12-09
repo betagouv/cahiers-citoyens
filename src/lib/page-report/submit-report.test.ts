@@ -3,6 +3,7 @@ import { createThrottle } from "@/lib/delivery-notify/throttle";
 import type { ReportImage } from "./report-image";
 import { formatReportMessage } from "./page-report";
 import {
+  type ReportStore,
   type ReportTchap,
   type SubmitReportDeps,
   submitReport,
@@ -29,6 +30,8 @@ const IMAGE: ReportImage = {
 };
 
 const TARGET = { notebookId: "CC_A", page: 3 };
+const REPORT_ID = "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f";
+const KEY = { ...TARGET, reportId: REPORT_ID };
 
 const UPLOADED = {
   image: IMAGE,
@@ -43,9 +46,11 @@ function setup(
   const send = vi.fn<ReportTchap["send"]>(() =>
     Promise.resolve("$signalement"),
   );
-  const addHideButton = vi.fn<ReportTchap["addHideButton"]>(() =>
-    Promise.resolve(),
-  );
+  const addButtons = vi.fn<ReportTchap["addButtons"]>(() => Promise.resolve());
+  const store: ReportStore = {
+    insert: vi.fn(() => Promise.resolve(REPORT_ID)),
+    setEventId: vi.fn(() => Promise.resolve()),
+  };
   const uploadImage = vi.fn<ReportTchap["uploadImage"]>(() =>
     Promise.resolve("mxc://matrix.test/page"),
   );
@@ -58,17 +63,19 @@ function setup(
     throttle: createThrottle(10_000),
     now: () => 0,
     origin: "https://site.test",
-    tchap: { send, addHideButton, uploadImage, ...tchapOverrides },
+    store,
+    tchap: { send, addButtons, uploadImage, ...tchapOverrides },
     loadImage,
     log,
     ...overrides,
   };
-  return { deps, send, addHideButton, uploadImage, loadImage, log };
+  return { deps, send, addButtons, uploadImage, loadImage, log, store };
 }
 
 describe("submitReport", () => {
-  it("envoie l'image de la page avec le signalement en légende, puis son bouton", async () => {
-    const { deps, send, addHideButton, uploadImage, loadImage, log } = setup();
+  it("enregistre le signalement, envoie l'image de la page avec le signalement en légende, puis ses boutons", async () => {
+    const { deps, send, addButtons, uploadImage, loadImage, log, store } =
+      setup();
 
     await expect(submitReport(REPORT, deps)).resolves.toEqual({
       status: "sent",
@@ -81,17 +88,59 @@ describe("submitReport", () => {
         { ...TARGET, reason: "image", comment: "Floue." },
         "https://site.test/notebooks/CC_A#page-3",
       ),
-      TARGET,
+      KEY,
       UPLOADED,
     );
-    expect(addHideButton).toHaveBeenCalledWith("$signalement");
+    expect(store.insert).toHaveBeenCalledWith({
+      ...TARGET,
+      reason: "image",
+      comment: "Floue.",
+    });
+    expect(store.setEventId).toHaveBeenCalledWith(REPORT_ID, "$signalement");
+    expect(addButtons).toHaveBeenCalledWith("$signalement");
     expect(log).not.toHaveBeenCalled();
   });
 
-  it("répond sent et journalise quand le bouton échoue", async () => {
+  it("envoie le signalement sans identifiant quand la base refuse de l'enregistrer", async () => {
+    const { deps, send, addButtons, log, store } = setup({
+      store: {
+        insert: () => Promise.reject(new Error("base indisponible")),
+        setEventId: vi.fn(() => Promise.resolve()),
+      },
+    });
+
+    await expect(submitReport(REPORT, deps)).resolves.toEqual({
+      status: "sent",
+    });
+    expect(send).toHaveBeenCalledWith(expect.anything(), TARGET, UPLOADED);
+    expect(store.setEventId).not.toHaveBeenCalled();
+    expect(addButtons).toHaveBeenCalledWith("$signalement");
+    expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
+      { event: "report.store-failed", error: "base indisponible" },
+    ]);
+  });
+
+  it("pose les boutons et journalise quand l'identifiant du message n'est pas gardé", async () => {
+    const { deps, addButtons, log } = setup({
+      store: {
+        insert: () => Promise.resolve(REPORT_ID),
+        setEventId: () => Promise.reject(new Error("base indisponible")),
+      },
+    });
+
+    await expect(submitReport(REPORT, deps)).resolves.toEqual({
+      status: "sent",
+    });
+    expect(addButtons).toHaveBeenCalledWith("$signalement");
+    expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
+      { event: "report.store-failed", error: "base indisponible" },
+    ]);
+  });
+
+  it("répond sent et journalise quand les boutons échouent", async () => {
     const { deps, log } = setup(
       {},
-      { addHideButton: () => Promise.reject(new Error("Tchap en 429")) },
+      { addButtons: () => Promise.reject(new Error("Tchap en 429")) },
     );
 
     await expect(submitReport(REPORT, deps)).resolves.toEqual({
@@ -158,7 +207,7 @@ describe("submitReport", () => {
   });
 
   it("journalise l'erreur et répond failed quand l'envoi échoue", async () => {
-    const { deps, addHideButton, log } = setup(
+    const { deps, addButtons, log } = setup(
       {},
       { send: () => Promise.reject(new Error("Tchap en 500")) },
     );
@@ -169,7 +218,7 @@ describe("submitReport", () => {
     expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
       { event: "report.failed", error: "Tchap en 500" },
     ]);
-    expect(addHideButton).not.toHaveBeenCalled();
+    expect(addButtons).not.toHaveBeenCalled();
   });
 
   it("nomme l'image en .jpg pour un JPEG", async () => {
@@ -194,7 +243,7 @@ describe("submitReport", () => {
       status: "sent",
     });
     expect(uploadImage).not.toHaveBeenCalled();
-    expect(send).toHaveBeenCalledWith(expect.anything(), TARGET, undefined);
+    expect(send).toHaveBeenCalledWith(expect.anything(), KEY, undefined);
     expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
       { event: "report.image-failed", reason: "missing" },
     ]);
@@ -208,7 +257,7 @@ describe("submitReport", () => {
     await expect(submitReport(REPORT, deps)).resolves.toEqual({
       status: "sent",
     });
-    expect(send).toHaveBeenCalledWith(expect.anything(), TARGET, undefined);
+    expect(send).toHaveBeenCalledWith(expect.anything(), KEY, undefined);
     expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
       { event: "report.image-failed", error: "bucket indisponible" },
     ]);
@@ -223,7 +272,7 @@ describe("submitReport", () => {
     await expect(submitReport(REPORT, deps)).resolves.toEqual({
       status: "sent",
     });
-    expect(send).toHaveBeenCalledWith(expect.anything(), TARGET, undefined);
+    expect(send).toHaveBeenCalledWith(expect.anything(), KEY, undefined);
     expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
       { event: "report.image-failed", error: "Tchap en 413" },
     ]);

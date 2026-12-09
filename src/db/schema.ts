@@ -13,6 +13,7 @@ import {
   text,
   timestamp,
   unique,
+  uuid,
   vector,
 } from "drizzle-orm/pg-core";
 import { DELIVERY_STATUSES } from "../ingestion/delivery-status";
@@ -28,8 +29,13 @@ import {
   WITHDRAWAL_REASONS,
 } from "../ingestion/notebook-status";
 import { EMBEDDING_DIMENSIONS } from "../lib/albert";
+import {
+  REPORT_REASONS,
+  REPORT_STATUSES,
+} from "../lib/page-report/page-report";
 import { sqlInList } from "./sql-in-list";
 
+export * from "./bot-schema";
 export * from "./geography-schema";
 export * from "./search-schema";
 
@@ -301,25 +307,37 @@ export const alertNotices = pgTable("alert_notices", {
   sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
 });
 
-// Clé et valeur de l'assistant Tchap : le jeton `next_batch` de `/sync`, pour
-// reprendre après un redémarrage sans relire l'historique.
-export const botState = pgTable("bot_state", {
-  key: text("key").primaryKey(),
-  value: text("value").notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
-
-// Chaque demande traitée par l'assistant Tchap, sans le texte du message,
-// sauf la question posée sur la base (outil `ask`, tronquée).
-export const botAudit = pgTable("bot_audit", {
-  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
-  matrixUser: text("matrix_user").notNull(),
-  room: text("room").notNull(),
-  tool: text("tool").notNull(),
-  params: jsonb("params").$type<Record<string, string>>().notNull(),
-  outcome: text("outcome").notNull(),
-  confirmedBy: text("confirmed_by"),
-});
+// Signalements reçus par le formulaire public. La page peut avoir changé ou
+// disparu depuis : seule la clé vers le cahier est contrainte.
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    notebookId: text("notebook_id")
+      .notNull()
+      .references(() => notebooks.id, { onDelete: "cascade" }),
+    page: integer("page").notNull(),
+    reason: text("reason", { enum: REPORT_REASONS }).notNull(),
+    comment: text("comment").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    // Le message posté dans le salon Tchap ; vide si l'envoi a échoué.
+    matrixEventId: text("matrix_event_id"),
+    status: text("status", { enum: REPORT_STATUSES }).notNull().default("open"),
+    // Identifiant Matrix du modérateur qui a tranché en dernier.
+    handledBy: text("handled_by"),
+    handledAt: timestamp("handled_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "reports_reason_check",
+      sql`${table.reason} in ${sqlInList(REPORT_REASONS)}`,
+    ),
+    check(
+      "reports_status_check",
+      sql`${table.status} in ${sqlInList(REPORT_STATUSES)}`,
+    ),
+    index("reports_status_created_at_idx").on(table.status, table.createdAt),
+  ],
+);

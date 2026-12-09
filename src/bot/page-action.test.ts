@@ -21,7 +21,11 @@ const REQUEST: PageRequest = {
   },
   inReplyTo: "$cible",
   moderator: MODERATOR,
-  txnIds: { reply: "button-$r", button: "button-react-$r" },
+  txnIds: {
+    reply: "button-$r",
+    button: "button-react-$r",
+    edit: "button-edit-$r",
+  },
 };
 
 function reply(text: string) {
@@ -68,6 +72,7 @@ describe("resultText", () => {
       "already-visible",
       "La page 3 du cahier CC_A était déjà en ligne. Pour la masquer, cliquez sur « Masquer la page » sous ce message.",
     ],
+    ["kept", "Signalement traité : page laissée en ligne."],
     ["not-found", "Cette page n’est plus en ligne."],
     ["failed", "La page n’a pas pu être modifiée. Réessayez dans un moment."],
   ] as const)("annonce le résultat %s", (result, text) => {
@@ -81,6 +86,7 @@ describe("undoButton", () => {
     ["already-hidden", "show"],
     ["shown", "hide"],
     ["already-visible", "hide"],
+    ["kept", "hide"],
     ["not-found", undefined],
     ["failed", undefined],
   ] as const)("après %s, propose %s", (result, button) => {
@@ -137,6 +143,26 @@ describe("applyPageAction", () => {
           tool: "show_page",
           outcome: "already-visible",
         }),
+      ],
+    ]);
+  });
+
+  it("laisse la page en ligne sans y toucher, puis pose « Masquer la page »", async () => {
+    const deps = fakeDeps("s1", []);
+
+    await applyPageAction({ ...REQUEST, kind: "keep" }, deps);
+
+    expect(deps.trace).toEqual([
+      [
+        "send",
+        ROOM,
+        reply("Signalement traité : page laissée en ligne."),
+        "button-$r",
+      ],
+      ["react", ROOM, "$sent-button-$r", "Masquer la page", "button-react-$r"],
+      [
+        "audit",
+        expect.objectContaining({ tool: "keep_page", outcome: "kept" }),
       ],
     ]);
   });

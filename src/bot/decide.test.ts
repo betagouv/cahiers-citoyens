@@ -48,7 +48,7 @@ const REPLY = {
   inReplyTo: "$question",
   threadRootId: "$question",
   sender: "@alice:matrix.test",
-  text: "Bonjour, je suis l’assistant des cahiers citoyens. Pour masquer une page signalée, un modérateur clique sur la réaction « Masquer la page » sous le signalement, puis sur « Remettre en ligne » pour annuler. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ». Un modérateur peut aussi me poser une question sur les cahiers, par exemple « combien de cahiers sont publiés ? ».",
+  text: "Bonjour, je suis l’assistant des cahiers citoyens. Sous un signalement, un modérateur clique sur la réaction « Masquer la page » pour masquer la page, puis sur « Remettre en ligne » pour annuler, ou sur « Laisser en ligne » si elle ne pose pas de problème. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ». Un modérateur peut aussi me poser une question sur les cahiers, par exemple « combien de cahiers sont publiés ? ».",
 };
 
 describe("decide, pour un message", () => {

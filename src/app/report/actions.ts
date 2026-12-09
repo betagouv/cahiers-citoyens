@@ -1,10 +1,12 @@
 "use server";
 
 import { headers } from "next/headers";
+import { getDatabase } from "@/db/client";
 import { createThrottle } from "@/lib/delivery-notify/throttle";
 import { getNotebook, notebookExists } from "@/lib/notebooks";
 import { getPageImage } from "@/lib/page-image";
 import { loadReportImage } from "@/lib/page-report/report-image";
+import { insertReport, setReportEventId } from "@/lib/page-report/report-store";
 import {
   type ReportState,
   type ReportTchap,
@@ -26,19 +28,23 @@ const REPORT_INTERVAL_MS = 10_000;
 
 const throttle = createThrottle(REPORT_INTERVAL_MS);
 
-// Un objet par signalement : le bouton reprend l'identifiant de transaction
-// du message qu'il accompagne.
+// Un objet par signalement : les boutons reprennent l'identifiant de
+// transaction du message qu'ils accompagnent.
 function reportTchap(config: TchapConfig): ReportTchap {
   const reportTxnId = crypto.randomUUID();
   return {
     uploadImage: ({ bytes, contentType }, filename) =>
       uploadTchapMedia(config, { bytes, contentType, filename }, { fetch }),
-    send: ({ text, html }, { notebookId, page }, uploaded) => {
+    send: ({ text, html }, { notebookId, page, reportId }, uploaded) => {
       const report = {
         body: text,
         format: "org.matrix.custom.html",
         formatted_body: html,
-        [REPORT_KEY]: { notebook_id: notebookId, page },
+        [REPORT_KEY]: {
+          notebook_id: notebookId,
+          page,
+          ...(reportId === undefined ? {} : { report_id: reportId }),
+        },
       } as const;
       const options = { fetch, txnId: reportTxnId };
       if (uploaded === undefined) {
@@ -66,11 +72,16 @@ function reportTchap(config: TchapConfig): ReportTchap {
         options,
       );
     },
-    addHideButton: (eventId) =>
-      reactTo(config, config.roomId, eventId, PAGE_BUTTONS.hide, {
+    async addButtons(eventId) {
+      await reactTo(config, config.roomId, eventId, PAGE_BUTTONS.hide, {
         fetch,
         txnId: `${reportTxnId}-button`,
-      }),
+      });
+      await reactTo(config, config.roomId, eventId, PAGE_BUTTONS.keep, {
+        fetch,
+        txnId: `${reportTxnId}-keep`,
+      });
+    },
   };
 }
 
@@ -84,6 +95,11 @@ export async function reportPage(
     throttle,
     now: () => Date.now(),
     origin: (await headers()).get("origin") ?? "",
+    store: {
+      insert: (report) => insertReport(getDatabase(), report),
+      setEventId: (reportId, eventId) =>
+        setReportEventId(getDatabase(), reportId, eventId),
+    },
     tchap: config && reportTchap(config),
     loadImage: (notebookId, page) =>
       loadReportImage(notebookId, page, {

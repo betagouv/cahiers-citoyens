@@ -48,6 +48,59 @@ describe("createBotApi", () => {
     expect(sentRequest(fetch).url).toBe("https://site.test/api/bot/pages/show");
   });
 
+  it("inscrit la décision sur un signalement par POST", async () => {
+    const fetch = fakeFetch(() =>
+      Response.json({
+        result: "updated",
+        handledAt: "2026-12-09T10:00:00.000Z",
+      }),
+    );
+    const change = {
+      reportId: "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f",
+      status: "hidden",
+      handledBy: "@modo:matrix.test",
+    } as const;
+
+    await expect(
+      createBotApi(CONFIG, { fetch }).setReportStatus(change),
+    ).resolves.toEqual({
+      result: "updated",
+      handledAt: new Date("2026-12-09T10:00:00Z"),
+    });
+    expect(sentRequest(fetch)).toMatchObject({
+      url: "https://site.test/api/bot/reports/status",
+      method: "POST",
+      body: change,
+    });
+  });
+
+  it("lit un signalement absent de la base", async () => {
+    const fetch = fakeFetch(() => Response.json({ result: "not-found" }));
+
+    await expect(
+      createBotApi(CONFIG, { fetch }).setReportStatus({
+        reportId: "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f",
+        status: "kept",
+        handledBy: "@modo:matrix.test",
+      }),
+    ).resolves.toEqual({ result: "not-found" });
+  });
+
+  it.each([{ result: "updated" }, { result: "updated", handledAt: "hier" }])(
+    "lève sur une décision sans date lisible : %j",
+    async (json) => {
+      const fetch = fakeFetch(() => Response.json(json));
+
+      await expect(
+        createBotApi(CONFIG, { fetch }).setReportStatus({
+          reportId: "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f",
+          status: "kept",
+          handledBy: "@modo:matrix.test",
+        }),
+      ).rejects.toThrow("API du site : réponse inattendue");
+    },
+  );
+
   it("inscrit une ligne d'audit par POST", async () => {
     const fetch = fakeFetch(() => new Response(null, { status: 204 }));
     const row = {

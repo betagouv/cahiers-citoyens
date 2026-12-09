@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type PageReport,
   formatReportMessage,
+  isReportId,
   parsePageReport,
   parseReportTarget,
 } from "./page-report";
@@ -95,12 +96,12 @@ describe("formatReportMessage", () => {
         "Cahier CC_A, page 3",
         url,
         "",
-        "Pour retirer cette page du site, cliquez sur « Masquer la page » sous ce message.",
+        "Cliquez sous ce message sur « Masquer la page » pour retirer cette page du site, ou sur « Laisser en ligne » si elle ne pose pas de problème.",
       ].join("\n"),
       html:
         "<p><strong>🚩 Signalement : La transcription ne correspond pas à la page manuscrite</strong></p>" +
         '<p>Cahier <code>CC_A</code>, page 3 · <a href="https://site.test/notebooks/CC_A#page-3">voir la page</a></p>' +
-        "<p><em>Pour retirer cette page du site, cliquez sur « Masquer la page » sous ce message.</em></p>",
+        "<p><em>Cliquez sous ce message sur « Masquer la page » pour retirer cette page du site, ou sur « Laisser en ligne » si elle ne pose pas de problème.</em></p>",
     });
   });
 
@@ -121,11 +122,23 @@ describe("formatReportMessage", () => {
         "",
         'Commentaire : Nom <b>visible</b> & "lisible"\nici.',
         "",
-        "Pour retirer cette page du site, cliquez sur « Masquer la page » sous ce message.",
+        "Cliquez sous ce message sur « Masquer la page » pour retirer cette page du site, ou sur « Laisser en ligne » si elle ne pose pas de problème.",
       ].join("\n"),
     );
     expect(message.html).toContain(
       "<blockquote>Nom &lt;b&gt;visible&lt;/b&gt; &amp; &quot;lisible&quot;<br>ici.</blockquote><p><em>",
     );
+  });
+});
+
+describe("isReportId", () => {
+  it.each([
+    ["0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f", true],
+    ["0B6C1F0E-3C1A-4D2B-9E8F-1A2B3C4D5E6F", true],
+    ["0b6c1f0e3c1a4d2b9e8f1a2b3c4d5e6f", false],
+    ["CC_A", false],
+    [42, false],
+  ])("%j : %s", (value, expected) => {
+    expect(isReportId(value)).toBe(expected);
   });
 });

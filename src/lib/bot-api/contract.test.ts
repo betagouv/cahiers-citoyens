@@ -5,6 +5,7 @@ import {
   BOT_API_PATHS,
   parseAuditRow,
   parsePageTarget,
+  parseReportStatusChange,
   parseSyncToken,
 } from "./contract";
 
@@ -89,4 +90,26 @@ describe("parseSyncToken", () => {
       expect(parseSyncToken(body)).toBeUndefined();
     },
   );
+});
+
+describe("parseReportStatusChange", () => {
+  const CHANGE = {
+    reportId: "0B6C1F0E-3C1A-4D2B-9E8F-1A2B3C4D5E6F",
+    status: "kept",
+    handledBy: "@modo:matrix.test",
+  };
+
+  it("lit la décision d'un modérateur", () => {
+    expect(parseReportStatusChange(CHANGE)).toEqual(CHANGE);
+  });
+
+  it.each([
+    null,
+    { ...CHANGE, reportId: "CC_A" },
+    { ...CHANGE, reportId: 1 },
+    { ...CHANGE, status: "open" },
+    { ...CHANGE, handledBy: "" },
+  ])("refuse %j", (body) => {
+    expect(parseReportStatusChange(body)).toBeUndefined();
+  });
 });
