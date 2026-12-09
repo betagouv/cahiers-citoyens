@@ -211,6 +211,36 @@ describe("decide, pour un message", () => {
       ),
     ).toEqual({ kind: "ignore", reason: "not-mentioned" });
   });
+
+  it("lit le message d'un modérateur dans un fil, sans mention, comme une relance", () => {
+    expect(
+      decide(
+        message({
+          sender: MODERATOR,
+          body: " tu peux détailler ? ",
+          threadRootId: "$racine",
+        }),
+        CONTEXT,
+      ),
+    ).toEqual({
+      kind: "follow-up",
+      question: "tu peux détailler ?",
+      roomId: "!equipe:matrix.test",
+      inReplyTo: "$question",
+      threadRootId: "$racine",
+      sender: MODERATOR,
+    });
+  });
+
+  it.each<[string, Partial<RoomMessage>]>([
+    ["d'un membre", { threadRootId: "$racine" }],
+    ["hors fil", { sender: MODERATOR }],
+    ["vide", { sender: MODERATOR, body: " ", threadRootId: "$racine" }],
+  ])("ignore un message sans mention %s", (_case, overrides) => {
+    expect(
+      decide(message({ body: "tu peux détailler ?", ...overrides }), CONTEXT),
+    ).toEqual({ kind: "ignore", reason: "not-mentioned" });
+  });
 });
 
 describe("decide, pour une réaction", () => {

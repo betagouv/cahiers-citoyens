@@ -7,8 +7,13 @@ import {
   handleAsk,
 } from "./handle-ask";
 import { handleMention } from "./handle-mention";
+import { ANSWER_KEY } from "../lib/tchap";
 import { threadReply } from "./page-action";
 import { BOT, ROOM, fakeDeps } from "./test-bot-deps";
+
+function answerReply(text: string, root = "$q", inReplyTo = "$q") {
+  return { ...threadReply(text, root, inReplyTo), [ANSWER_KEY]: true };
+}
 
 const MODERATOR = "@modo:matrix.test";
 
@@ -48,7 +53,7 @@ describe("handleAsk", () => {
       ["react", ROOM, "$q", "👀", "react-$q"],
       ["typing", ROOM, BOT, true],
       ["ask", "Combien de cahiers sont publiés ?"],
-      ["send", ROOM, threadReply("12 cahiers.", "$q", "$q"), "reply-$q"],
+      ["send", ROOM, answerReply("12 cahiers."), "reply-$q"],
       audit({ queries: "select 12" }, "answered"),
       ["typing", ROOM, BOT, false],
     ]);
@@ -62,12 +67,12 @@ describe("handleAsk", () => {
       queries: [],
     });
 
-    await handleAsk(ASK, deps);
+    await handleAsk(ASK, BOT, deps);
 
     expect(deps.trace[0]).toEqual([
       "send",
       ROOM,
-      threadReply(`${"a".repeat(MAX_ANSWER_LENGTH - 1)}…`, "$q", "$q"),
+      answerReply(`${"a".repeat(MAX_ANSWER_LENGTH - 1)}…`),
       "reply-$q",
     ]);
   });
@@ -80,11 +85,11 @@ describe("handleAsk", () => {
       queries: ["select 1", "select 2"],
     }));
 
-    await handleAsk(ASK, deps);
+    await handleAsk(ASK, BOT, deps);
 
     expect(deps.trace).toEqual([
       ["log", { event: "bot.ask-failed", error: "Albert en 503" }],
-      ["send", ROOM, threadReply(ASK_FAILED_REPLY, "$q", "$q"), "reply-$q"],
+      ["send", ROOM, answerReply(ASK_FAILED_REPLY), "reply-$q"],
       audit(
         { queries: "select 1\n\nselect 2", error: "Albert en 503" },
         "failed",
@@ -96,15 +101,10 @@ describe("handleAsk", () => {
     const deps = fakeDeps("s1", []);
     deps.ask = async () => ({ status: "unconfigured" });
 
-    await handleAsk(ASK, deps);
+    await handleAsk(ASK, BOT, deps);
 
     expect(deps.trace).toEqual([
-      [
-        "send",
-        ROOM,
-        threadReply(ASK_UNCONFIGURED_REPLY, "$q", "$q"),
-        "reply-$q",
-      ],
+      ["send", ROOM, answerReply(ASK_UNCONFIGURED_REPLY), "reply-$q"],
       audit({ queries: "" }, "unconfigured"),
     ]);
   });
@@ -115,7 +115,7 @@ describe("handleAsk", () => {
       throw new Error("Tchap en 500");
     };
 
-    await handleAsk(ASK, deps);
+    await handleAsk(ASK, BOT, deps);
 
     expect(deps.trace.slice(1)).toEqual([
       ["log", { event: "bot.reply-failed", error: "Tchap en 500" }],

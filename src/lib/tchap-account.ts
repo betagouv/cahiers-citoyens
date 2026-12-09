@@ -156,3 +156,34 @@ export async function fetchEvent(
   if (!response.ok) throw new Error(`Tchap en ${response.status}`);
   return parseEvent(await response.json());
 }
+
+function parseChunk(json: unknown): FetchedEvent[] {
+  if (isRecord(json) && Array.isArray(json.chunk)) {
+    const chunk: unknown[] = json.chunk;
+    return chunk.map(parseEvent);
+  }
+  throw new Error("Tchap : fil invalide");
+}
+
+// Les dernières réponses d'un fil, sans sa racine, de la plus ancienne à la
+// plus récente.
+export async function fetchThread(
+  account: TchapAccount,
+  roomId: string,
+  rootId: string,
+  limit: number,
+  { fetch, timeoutMs = 10_000 }: RequestOptions,
+): Promise<FetchedEvent[]> {
+  const room = encodeURIComponent(roomId);
+  const root = encodeURIComponent(rootId);
+  const response = await fetch(
+    `${homeserverBase(account)}/_matrix/client/v1/rooms/${room}/relations/${root}/m.thread?limit=${limit}&dir=b`,
+    {
+      method: "GET",
+      headers: { authorization: `Bearer ${account.accessToken}` },
+      signal: AbortSignal.timeout(timeoutMs),
+    },
+  );
+  if (!response.ok) throw new Error(`Tchap en ${response.status}`);
+  return parseChunk(await response.json()).reverse();
+}

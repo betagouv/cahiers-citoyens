@@ -47,6 +47,8 @@ export function parseTchapConfig(
 // Clés propres à l'application dans le contenu d'un message : Matrix les
 // transmet telles quelles, les clients les ignorent, l'assistant les relit.
 export const REPORT_KEY = "fr.gouv.cahiers-citoyens.report";
+// Réponse de l'assistant à une question : son fil accepte les relances.
+export const ANSWER_KEY = "fr.gouv.cahiers-citoyens.answer";
 
 export const PAGE_ACTION_KINDS = ["hide", "show"] as const;
 
@@ -76,6 +78,7 @@ export interface TchapTextContent {
   };
   // Page visée, sur un signalement ou un message qui porte un bouton.
   [REPORT_KEY]?: { notebook_id: string; page: number };
+  [ANSWER_KEY]?: true;
 }
 
 export interface TchapImageContent {

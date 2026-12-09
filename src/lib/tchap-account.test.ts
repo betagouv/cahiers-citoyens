@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Fetch } from "./tchap";
 import {
   fetchEvent,
+  fetchThread,
   joinRoom,
   reactTo,
   setTyping,
@@ -231,5 +232,74 @@ describe("fetchEvent", () => {
     await expect(
       fetchEvent(CONFIG, "!autre:matrix.test", "$x", { fetch }),
     ).rejects.toThrow("Tchap : événement invalide");
+  });
+});
+
+describe("fetchThread", () => {
+  it("relit les dernières réponses d'un fil dans l'ordre chronologique", async () => {
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(
+        Response.json({
+          chunk: [
+            {
+              event_id: "$deux",
+              sender: "@modo:matrix.test",
+              content: { msgtype: "m.text", body: "tu peux détailler ?" },
+            },
+            {
+              event_id: "$un",
+              sender: "@bot:matrix.test",
+              content: { msgtype: "m.text", body: "Il y a 2 cahiers." },
+            },
+          ],
+          next_batch: "page-2",
+        }),
+      ),
+    );
+
+    await expect(
+      fetchThread(CONFIG, "!autre:matrix.test", "$racine", 12, { fetch }),
+    ).resolves.toEqual([
+      {
+        eventId: "$un",
+        sender: "@bot:matrix.test",
+        content: { msgtype: "m.text", body: "Il y a 2 cahiers." },
+      },
+      {
+        eventId: "$deux",
+        sender: "@modo:matrix.test",
+        content: { msgtype: "m.text", body: "tu peux détailler ?" },
+      },
+    ]);
+
+    const [[url, init]] = fetch.mock.calls;
+    expect(url).toBe(
+      "https://matrix.test/_matrix/client/v1/rooms/!autre%3Amatrix.test/relations/%24racine/m.thread?limit=12&dir=b",
+    );
+    expect(init).toMatchObject({
+      method: "GET",
+      headers: { authorization: "Bearer jeton-fictif" },
+    });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("lève sur une réponse en erreur, sans le jeton", async () => {
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(new Response(null, { status: 403 })),
+    );
+
+    await expect(
+      fetchThread(CONFIG, "!autre:matrix.test", "$x", 12, { fetch }),
+    ).rejects.toThrow(/^Tchap en 403$/);
+  });
+
+  it("lève sur un fil illisible", async () => {
+    for (const json of [{}, { chunk: [{ event_id: "$x" }] }]) {
+      const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json(json)));
+
+      await expect(
+        fetchThread(CONFIG, "!autre:matrix.test", "$x", 12, { fetch }),
+      ).rejects.toThrow(/^Tchap : (fil|événement) invalide$/);
+    }
   });
 });

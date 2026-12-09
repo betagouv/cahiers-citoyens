@@ -44,6 +44,28 @@ describe("askDatabase", () => {
     expect(JSON.stringify(second.prompt)).toContain('"total":"12"');
   });
 
+  it("passe l'historique du fil avant la question", async () => {
+    const model = scriptedModel([{ text: "Le premier et le second." }]);
+
+    await askDatabase("Lesquels ?", { model, runQuery: async () => ROWS }, [
+      { role: "user", text: "Combien de cahiers en ligne ?" },
+      { role: "assistant", text: "Il y a 2 cahiers en ligne." },
+    ]);
+
+    const [{ prompt }] = model.doGenerateCalls;
+    expect(prompt.slice(1)).toEqual([
+      {
+        role: "user",
+        content: [{ type: "text", text: "Combien de cahiers en ligne ?" }],
+      },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "Il y a 2 cahiers en ligne." }],
+      },
+      { role: "user", content: [{ type: "text", text: "Lesquels ?" }] },
+    ]);
+  });
+
   it("force une réponse sans outil au dernier appel", async () => {
     const model = scriptedModel([
       ...Array.from({ length: MAX_STEPS - 1 }, (_, index) => ({

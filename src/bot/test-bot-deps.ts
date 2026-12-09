@@ -13,10 +13,34 @@ const ANSWER: BotAskOutcome = {
 };
 
 function fakeAsk(trace: unknown[]): BotDeps["ask"] {
-  return vi.fn(async (question: string) => {
-    trace.push(["ask", question]);
+  return vi.fn<BotDeps["ask"]>(async (question, history) => {
+    trace.push(
+      history.length === 0 ? ["ask", question] : ["ask", question, history],
+    );
     return ANSWER;
   });
+}
+
+// Relectures servies par `events` et `threads` ; une absence vaut un 404.
+function fakeReads(
+  trace: unknown[],
+  events: Record<string, FetchedEvent>,
+  threads: Record<string, FetchedEvent[]>,
+): Pick<BotDeps, "fetchEvent" | "fetchThread"> {
+  return {
+    fetchEvent: vi.fn(async (roomId: string, eventId: string) => {
+      trace.push(["fetch", roomId, eventId]);
+      const event = events[eventId];
+      if (event === undefined) throw new Error("Tchap en 404");
+      return event;
+    }),
+    fetchThread: vi.fn(async (roomId: string, rootId: string) => {
+      trace.push(["thread", roomId, rootId]);
+      const replies = threads[rootId];
+      if (replies === undefined) throw new Error("Tchap en 404");
+      return replies;
+    }),
+  };
 }
 
 export function batch(
@@ -28,11 +52,13 @@ export function batch(
 
 // Un faux environnement qui trace chaque appel, rejoue les lots de `/sync`
 // dans l'ordre, puis s'arrête quand il n'en reste plus. `events` tient lieu
-// des événements que le serveur renvoie à la relecture.
+// des événements que le serveur renvoie à la relecture, `threads` des
+// réponses de chaque fil, par racine.
 export function fakeDeps(
   token: string | undefined,
   syncs: (SyncBatch | Error)[],
   events: Record<string, FetchedEvent> = {},
+  threads: Record<string, FetchedEvent[]> = {},
 ): BotDeps & { trace: unknown[] } {
   const trace: unknown[] = [];
   return {
@@ -58,12 +84,7 @@ export function fakeDeps(
       trace.push(["send", roomId, content, txnId]);
       return `$sent-${txnId}`;
     }),
-    fetchEvent: vi.fn(async (roomId: string, eventId: string) => {
-      trace.push(["fetch", roomId, eventId]);
-      const event = events[eventId];
-      if (event === undefined) throw new Error("Tchap en 404");
-      return event;
-    }),
+    ...fakeReads(trace, events, threads),
     hidePage: vi.fn<BotDeps["hidePage"]>(async (notebookId, page) => {
       trace.push(["hide", notebookId, page]);
       return "hidden";
