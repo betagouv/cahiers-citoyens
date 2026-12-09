@@ -2,17 +2,59 @@
 
 import { headers } from "next/headers";
 import { createThrottle } from "@/lib/delivery-notify/throttle";
-import { notebookExists } from "@/lib/notebooks";
+import { getNotebook, notebookExists } from "@/lib/notebooks";
+import { getPageImage } from "@/lib/page-image";
+import { loadReportImage } from "@/lib/page-report/report-image";
 import {
   type ReportState,
+  type ReportTchap,
   submitReport,
 } from "@/lib/page-report/submit-report";
-import { parseTchapConfig, sendTchapMessage } from "@/lib/tchap";
+import { openObject } from "@/lib/s3-storage";
+import {
+  type TchapConfig,
+  parseTchapConfig,
+  sendTchapMessage,
+  uploadTchapMedia,
+} from "@/lib/tchap";
 
 // Un signalement au plus toutes les 10 s, pour tout le processus.
 const REPORT_INTERVAL_MS = 10_000;
 
 const throttle = createThrottle(REPORT_INTERVAL_MS);
+
+function reportTchap(config: TchapConfig): ReportTchap {
+  return {
+    sendText: (text) =>
+      sendTchapMessage(
+        config,
+        { msgtype: "m.text", body: text },
+        { fetch, txnId: crypto.randomUUID() },
+      ),
+    async sendImage({ bytes, contentType, width, height }, filename) {
+      const url = await uploadTchapMedia(
+        config,
+        { bytes, contentType, filename },
+        { fetch },
+      );
+      await sendTchapMessage(
+        config,
+        {
+          msgtype: "m.image",
+          body: filename,
+          url,
+          info: {
+            mimetype: contentType,
+            size: bytes.byteLength,
+            w: width,
+            h: height,
+          },
+        },
+        { fetch, txnId: crypto.randomUUID() },
+      );
+    },
+  };
+}
 
 export async function reportPage(
   _previous: ReportState,
@@ -24,13 +66,13 @@ export async function reportPage(
     throttle,
     now: () => Date.now(),
     origin: (await headers()).get("origin") ?? "",
-    send:
-      config &&
-      ((text) =>
-        sendTchapMessage(config, text, {
-          fetch,
-          txnId: crypto.randomUUID(),
-        })),
+    tchap: config && reportTchap(config),
+    loadImage: (notebookId, page) =>
+      loadReportImage(notebookId, page, {
+        getNotebook,
+        getPageImage,
+        openObject,
+      }),
     log: (line) => console.error(line),
   });
 }
