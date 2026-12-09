@@ -20,7 +20,11 @@ export function createBotAsk(
   return (question, history) =>
     askDatabase(
       question,
-      { model, runQuery: (sql) => runReadOnlyQuery(pool, sql) },
+      {
+        model,
+        runQuery: (sql) => runReadOnlyQuery(pool, sql),
+        siteUrl: config.siteUrl,
+      },
       history,
     );
 }

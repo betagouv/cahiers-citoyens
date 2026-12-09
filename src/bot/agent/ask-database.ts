@@ -25,13 +25,15 @@ export interface AskDatabaseDeps {
   model: LanguageModel;
   runQuery(sql: string): Promise<QueryResult>;
   onQuery?(sql: string, result: QueryResult): void;
+  // Adresse du site, pour lier les pages citées.
+  siteUrl?: string;
 }
 
 // Ne lève jamais : un échec du modèle ou de la base devient `failed`, avec
 // les requêtes déjà lancées, pour le journal.
 export async function askDatabase(
   question: string,
-  { model, runQuery, onQuery }: AskDatabaseDeps,
+  { model, runQuery, onQuery, siteUrl }: AskDatabaseDeps,
   history: readonly ConversationTurn[] = [],
 ): Promise<AskOutcome> {
   const queries: string[] = [];
@@ -51,7 +53,7 @@ export async function askDatabase(
   try {
     const { text } = await generateText({
       model,
-      instructions: askInstructions(),
+      instructions: askInstructions(siteUrl),
       messages: [
         ...history.map(({ role, text }) => ({ role, content: text })),
         { role: "user", content: question },

@@ -14,10 +14,11 @@ describe("parseAskConfig", () => {
         ALBERT_API_KEY: "cle-fictive",
         ALBERT_CHAT_MODEL: "modele-du-site",
       }),
-    ).toEqual({
+    ).toStrictEqual({
       baseUrl: ALBERT_BASE_URL,
       apiKey: "cle-fictive",
       model: "gpt-oss-120b",
+      siteUrl: undefined,
     });
   });
 
@@ -28,11 +29,13 @@ describe("parseAskConfig", () => {
         ALBERT_BASE_URL: "https://albert.test/v1",
         ALBERT_CHAT_MODEL: "modele-du-site",
         BOT_CHAT_MODEL: "modele-de-l-assistant",
+        BOT_API_URL: "https://cahiers.test/ ",
       }),
     ).toEqual({
       baseUrl: "https://albert.test/v1",
       apiKey: "cle-fictive",
       model: "modele-de-l-assistant",
+      siteUrl: "https://cahiers.test",
     });
   });
 });
@@ -59,6 +62,7 @@ describe("createAskModel", () => {
         baseUrl: "https://albert.test/v1/",
         apiKey: "cle-fictive",
         model: "modele-fictif",
+        siteUrl: undefined,
       },
       fetch,
     );

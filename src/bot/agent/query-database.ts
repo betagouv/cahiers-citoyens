@@ -35,10 +35,17 @@ export type QueryResult =
 export const MULTIPLE_STATEMENTS_ERROR =
   "Une seule instruction SQL par appel, sans « ; » au milieu.";
 
+// Les instants arrivent en `Date` : le modèle les reçoit déjà à l'heure de
+// Paris, « 2026-12-09 17:31 », pour qu'il n'ait aucun fuseau à convertir.
+const PARIS_TIME = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Paris",
+  dateStyle: "short",
+  timeStyle: "short",
+});
+
 function cellText(value: unknown): unknown {
-  if (value instanceof Date || typeof value !== "object" || value === null) {
-    return value;
-  }
+  if (value instanceof Date) return PARIS_TIME.format(value);
+  if (typeof value !== "object" || value === null) return value;
   return JSON.stringify(value);
 }
 
@@ -89,6 +96,8 @@ export async function runReadOnlyQuery(
     await session.unsafe(
       `set local statement_timeout = '${STATEMENT_TIMEOUT}'`,
     );
+    // Pour `to_char` et les dates rendues en texte.
+    await session.unsafe("set local timezone = 'Europe/Paris'");
     return shapeRows(await session.unsafe(statement));
   } catch (error) {
     return { status: "error", error: errorMessage(error) };

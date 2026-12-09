@@ -8,6 +8,8 @@ export interface AskConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  // Adresse publique du site, sans `/` final, pour lier les pages citées.
+  siteUrl: string | undefined;
 }
 
 function read(
@@ -23,6 +25,7 @@ export const DEFAULT_BOT_MODEL = "gpt-oss-120b";
 
 // `undefined` sans ALBERT_API_KEY : l'assistant répond alors qu'il n'est pas
 // configuré pour les questions. BOT_CHAT_MODEL remplace le modèle par défaut.
+// BOT_API_URL, l'adresse du site, sert aux liens ; sans elle, pas de lien.
 export function parseAskConfig(
   env: Record<string, string | undefined>,
 ): AskConfig | undefined {
@@ -32,6 +35,7 @@ export function parseAskConfig(
     baseUrl: read(env, "ALBERT_BASE_URL") ?? ALBERT_BASE_URL,
     apiKey,
     model: read(env, "BOT_CHAT_MODEL") ?? DEFAULT_BOT_MODEL,
+    siteUrl: read(env, "BOT_API_URL")?.replace(/\/+$/, ""),
   };
 }
 
