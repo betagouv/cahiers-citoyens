@@ -175,6 +175,18 @@ Chaque étape qui appelle Albert peut échouer sans faire tomber la page. Sans e
 
 Variables : `ALBERT_API_KEY` (sans elle, la recherche se limite au plein texte), `ALBERT_BASE_URL` (facultative), `ALBERT_CHAT_MODEL` (facultative, `mistral-small-3-2-24b-instruct-2506` par défaut).
 
+## Signalements
+
+Le bouton « Signaler » d'une page lue dans la recherche mène à `/report?notebook=<id>&page=<n>`. Le formulaire (motif, commentaire facultatif de 1000 caractères au plus) appelle une Server Action (`src/app/report/actions.ts`) qui poste le signalement en texte brut dans un salon Tchap, avec le jeton d'un compte de service (`src/lib/tchap.ts`, API client Matrix). Un signalement au plus toutes les 10 s par conteneur ; au-delà, le formulaire demande de réessayer.
+
+Variables :
+
+- `TCHAP_HOMESERVER_URL` : l'adresse du serveur Matrix du compte de service.
+- `TCHAP_ACCESS_TOKEN` : le jeton d'accès de ce compte, membre du salon. Il ne sort jamais du serveur ni des logs.
+- `TCHAP_ROOM_ID` : l'identifiant du salon (`!…:…`).
+
+Sans l'une d'elles, le formulaire répond que le signalement n'a pas pu être envoyé, et une ligne `{"event":"report.unsent",…}` part sur la sortie d'erreur.
+
 ## Déploiement sur Scalingo
 
 Déploiement : `git push scalingo main`, avec le remote `scalingo` ajouté depuis le tableau de bord Scalingo.

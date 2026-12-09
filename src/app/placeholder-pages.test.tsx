@@ -4,7 +4,6 @@ import Accessibility, { metadata as accessibility } from "./accessibility/page";
 import Faq, { metadata as faq } from "./faq/page";
 import LegalNotice, { metadata as legalNotice } from "./legal-notice/page";
 import PersonalData, { metadata as personalData } from "./personal-data/page";
-import Report, { metadata as report } from "./report/page";
 import Publication, { metadata as publication } from "./publication/page";
 import SiteMap, { metadata as siteMap } from "./site-map/page";
 import Understanding, { metadata as understanding } from "./understanding/page";
@@ -17,7 +16,6 @@ describe("pages provisoires", () => {
     [Accessibility, accessibility, "Accessibilité"],
     [LegalNotice, legalNotice, "Mentions légales"],
     [PersonalData, personalData, "Données personnelles"],
-    [Report, report, "Signaler une page"],
   ])("signalent leur texte fictif sous leur titre", (Page, metadata, title) => {
     const html = renderToStaticMarkup(<Page />);
 

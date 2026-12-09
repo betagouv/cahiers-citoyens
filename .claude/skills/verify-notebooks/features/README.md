@@ -6,7 +6,7 @@ Ce dossier est la source maintenue pour vérifier le comportement visible de Cah
 
 Pendant l'hiver 2018-2019, en réponse au mouvement des Gilets jaunes, des mairies ont ouvert des **cahiers de doléances** (ou cahiers citoyens) où les habitants ont écrit des **contributions**. Chaque cahier est livré par Condorcet page par page : une image et sa transcription ligne à ligne ; chaque contribution devient un **passage** (chunk) indexé pour la recherche, en plein texte et par vecteur.
 
-Aujourd'hui : accueil (recherche par lieu et mot-clé, carte des départements publiés), liste des cahiers, page d'un cahier (images et transcriptions), recherche, et des pages provisoires au texte fictif (`/understanding`, `/publication`, `/faq`, `/report`, `/accessibility`, `/legal-notice`, `/personal-data`) plus le plan du site (`/site-map`). Pas de compte. Les cahiers chargés sont fictifs.
+Aujourd'hui : accueil (recherche par lieu et mot-clé, carte des départements publiés), liste des cahiers, page d'un cahier (images et transcriptions), recherche, signalement d'une page (`/report`, envoyé dans un salon Tchap), et des pages provisoires au texte fictif (`/understanding`, `/publication`, `/faq`, `/accessibility`, `/legal-notice`, `/personal-data`) plus le plan du site (`/site-map`). Pas de compte. Les cahiers chargés sont fictifs.
 
 ## Préconditions de base
 
@@ -37,6 +37,7 @@ Un titre H1, un paragraphe de comportement visible, puis exactement quatre H2 : 
 - [Cahiers : liste et page d'un cahier](./notebooks.md) — tableau paginé, pages en image à côté de leur transcription, route des images, retrait, 404.
 - [Recherche](./search.md) — pages d'un lieu et d'un mot-clé (liste paginée, extraits surlignés) ; question en langage courant, réponse sourcée, replis quand Albert est indisponible.
 - [Ingestion des dépôts](./ingestion.md) — URL signée de dépôt, signal de dépôt, santé du job, ingestion et retrait en local.
+- [Signalement d'une page](./report.md) — formulaire `/report?notebook=<id>&page=<n>`, envoi dans un salon Tchap, limite de fréquence.
 - [Accueil](./home.md) — recherche par lieu et mot-clé avec suggestions et nombre de pages, carte MapLibre des départements publiés, étiquettes par zone, tuiles de lecture.
 
 ## État de vérification
@@ -57,4 +58,4 @@ Un titre H1, un paragraphe de comportement visible, puis exactement quatre H2 : 
 
 **Vérifié de bout en bout le 2026-11-06, en dev et en `--prod` :** `layout-header`, `layout-footer`.
 
-**Dérivé du code sans exécution :** le comportement de `layout-skip-links` au clavier (liens présents dans le `snapshot`, navigation par Tab non exercée) ; toute la fiche `ingestion.md` (`ingest-upload-url`, `ingest-notify`, `ingest-health`, `ingest-run`, `ingest-withdraw` hors ce que citent `notebooks.md` et `search.md`) ; `search-pages-form-reset` (couvert par un test unitaire, parcours navigateur non exercé).
+**Dérivé du code sans exécution :** toute la fiche `report.md` ; le comportement de `layout-skip-links` au clavier (liens présents dans le `snapshot`, navigation par Tab non exercée) ; toute la fiche `ingestion.md` (`ingest-upload-url`, `ingest-notify`, `ingest-health`, `ingest-run`, `ingest-withdraw` hors ce que citent `notebooks.md` et `search.md`) ; `search-pages-form-reset` (couvert par un test unitaire, parcours navigateur non exercé).
