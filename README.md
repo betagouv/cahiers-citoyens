@@ -189,11 +189,19 @@ Sans l'une d'elles, le formulaire répond que le signalement n'a pas pu être en
 
 ### Assistant Tchap
 
-Le processus `worker` du `Procfile` (`src/bot/tchap.ts`, compilé en `dist/jobs/tchap-bot.mjs`) suit les salons du compte de service par `/sync` en attente longue. Pour l'instant, il répond à toute mention, dans les salons autorisés, par un message fixe qui dit qu'il ne sait encore rien faire ; il pose d'abord 👀 sur le message, puis Tchap l'affiche « en train d'écrire » pendant qu'il prépare sa réponse. Il garde le jeton de synchronisation dans `bot_state` : après un redémarrage, il reprend là où il s'était arrêté, et au tout premier démarrage il ne répond pas à l'historique. Chaque réponse, envoyée ou échouée, est inscrite dans `bot_audit`, sans le texte du message.
+Le processus `worker` du `Procfile` (`src/bot/tchap.ts`, compilé en `dist/jobs/tchap-bot.mjs`) suit les salons du compte de service par `/sync` en attente longue. Il répond à toute mention, dans les salons autorisés et dans un fil : il pose d'abord 👀 sur le message, puis Tchap l'affiche « en train d'écrire » pendant qu'il prépare sa réponse. Il garde le jeton de synchronisation dans `bot_state` : après un redémarrage, il reprend là où il s'était arrêté, et au tout premier démarrage il ne répond pas à l'historique. Chaque réponse, envoyée ou échouée, est inscrite dans `bot_audit`, sans le texte du message.
 
-Variables : `DATABASE_URL`, `TCHAP_HOMESERVER_URL` et `TCHAP_ACCESS_TOKEN` (comme pour les signalements), `TCHAP_BOT_ROOM_IDS` (identifiants des salons où il répond, séparés par des virgules) et `TCHAP_MODERATOR_IDS` (comptes qui pourront confirmer une action, séparés par des virgules, inutilisés pour l'instant). Le compte doit être invité ou membre de chaque salon listé : il accepte seul les invitations vers ces salons, et ignore les autres. Seuls les salons non chiffrés sont pris en charge. Tchap chiffre d'office un salon créé avec le preset `private_chat` : un salon sur invitation non chiffré se crée avec le preset `public_chat` et, dans `initial_state`, un événement `m.room.join_rules` à `invite`.
+Il sait masquer une page signalée, ou la remettre en ligne, depuis le fil du signalement :
 
-Sans compte ou sans salon, il écrit `{"event":"bot.unconfigured"}` sur la sortie d'erreur et sort en échec. Ses autres lignes JSON : `bot.started` au démarrage, `bot.cycle-failed` quand un cycle échoue (il attend alors de 5 à 60 s avant de reprendre), `bot.reply-failed`, `bot.join-failed`, et `bot.failed` s'il ne peut pas démarrer. Il s'arrête sur `SIGTERM` ou `SIGINT` à la fin du cycle en cours.
+1. Dans le fil d'un signalement posté par le formulaire `/report`, mentionner l'assistant avec « masque » (ou « cache », « dépublie ») ou « démasque » (ou « remets en ligne », « réaffiche »). Accents et majuscules ne comptent pas. Il relit le message en tête du fil : seul un signalement posté par son propre compte compte. La page vient de la clé `fr.gouv.cahiers-citoyens.report` du message, ou, pour un signalement plus ancien, de sa ligne `Cahier <id>, page <n>`.
+2. Il répond dans le fil par un aperçu (« Masquer la page 3 du cahier … ? ») qui porte l'action dans sa clé `fr.gouv.cahiers-citoyens.action`. Rien n'est encore changé.
+3. Un modérateur (compte listé dans `TCHAP_MODERATOR_IDS`) réagit ✅ à l'aperçu, dans les 24 h. L'assistant masque ou remet en ligne la page, comme `ingest hide-page` et `ingest show-page`, puis donne le résultat dans le fil. Le ✅ d'un autre compte, ou posé sur un autre message, est ignoré sans réponse ; un aperçu de plus de 24 h répond « Cette demande a expiré, refaites-la. ». La ligne de `bot_audit` porte `hide_page` ou `show_page`, le demandeur dans `matrix_user` et le modérateur dans `confirmed_by`.
+
+Le salon des signalements (`TCHAP_ROOM_ID`) doit donc figurer dans `TCHAP_BOT_ROOM_IDS`. Une mention sans commande reçoit l'aide ; une commande hors d'un fil, ou dans un fil qui ne commence pas par un signalement, reçoit une réponse qui le dit.
+
+Variables : `DATABASE_URL`, `TCHAP_HOMESERVER_URL` et `TCHAP_ACCESS_TOKEN` (comme pour les signalements), `TCHAP_BOT_ROOM_IDS` (identifiants des salons où il répond, séparés par des virgules) et `TCHAP_MODERATOR_IDS` (comptes dont le ✅ confirme une action, séparés par des virgules ; vide, aucune action ne se confirme). Le compte doit être invité ou membre de chaque salon listé : il accepte seul les invitations vers ces salons, et ignore les autres. Seuls les salons non chiffrés sont pris en charge. Tchap chiffre d'office un salon créé avec le preset `private_chat` : un salon sur invitation non chiffré se crée avec le preset `public_chat` et, dans `initial_state`, un événement `m.room.join_rules` à `invite`.
+
+Sans compte ou sans salon, il écrit `{"event":"bot.unconfigured"}` sur la sortie d'erreur et sort en échec. Ses autres lignes JSON : `bot.started` au démarrage, `bot.cycle-failed` quand un cycle échoue (il attend alors de 5 à 60 s avant de reprendre), `bot.reply-failed`, `bot.join-failed`, `bot.lookup-failed` (un message à relire est introuvable), `bot.action-failed` (la base refuse un masquage), et `bot.failed` s'il ne peut pas démarrer. Il s'arrête sur `SIGTERM` ou `SIGINT` à la fin du cycle en cours.
 
 En local, après `bun run build` :
 
@@ -202,6 +210,8 @@ DATABASE_URL=… TCHAP_HOMESERVER_URL=… TCHAP_ACCESS_TOKEN=… TCHAP_BOT_ROOM_
 ```
 
 Puis mentionner le compte dans un salon listé : la réponse arrive dans un fil.
+
+Quand un dépôt remet en ligne une page masquée, son texte ayant changé, le job `ingest` le dit dans le salon `TCHAP_ROOM_ID` avec le même compte : « Cahier <id>, page <n> : une nouvelle version au texte modifié est arrivée, la page masquée est de nouveau en ligne. Vérifiez-la. » Sans `TCHAP_*`, seule la ligne `ingest.page-unhidden` en garde la trace ; un envoi échoué écrit `ingest.notify-failed` sans faire échouer le job.
 
 ## Déploiement sur Scalingo
 

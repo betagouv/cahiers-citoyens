@@ -12,6 +12,7 @@ import {
 } from "@/lib/page-report/submit-report";
 import { openObject } from "@/lib/s3-storage";
 import {
+  REPORT_KEY,
   type TchapConfig,
   parseTchapConfig,
   sendTchapMessage,
@@ -25,10 +26,14 @@ const throttle = createThrottle(REPORT_INTERVAL_MS);
 
 function reportTchap(config: TchapConfig): ReportTchap {
   return {
-    sendText: (text) =>
+    sendText: (text, { notebookId, page }) =>
       sendTchapMessage(
         config,
-        { msgtype: "m.text", body: text },
+        {
+          msgtype: "m.text",
+          body: text,
+          [REPORT_KEY]: { notebook_id: notebookId, page },
+        },
         { fetch, txnId: crypto.randomUUID() },
       ),
     async sendImage({ bytes, contentType, width, height }, filename) {

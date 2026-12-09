@@ -1,46 +1,14 @@
-import type { TchapMessageContent } from "../lib/tchap";
-import type { AuditRow } from "./bot-audit";
-import { type BotAction, type DecideContext, decide } from "./decide";
-import type { RoomMessage, SyncBatch } from "./matrix-sync";
+import type { BotDeps } from "./bot-deps";
+import { type DecideContext, decide } from "./decide";
+import { handleConfirm } from "./handle-confirm";
+import { handleMention } from "./handle-mention";
+import type { SyncBatch } from "./matrix-sync";
+import { errorMessage } from "./respond";
 
-export type BotEvent =
-  | { event: "bot.started"; user: string }
-  | { event: "bot.cycle-failed"; error: string }
-  | { event: "bot.join-failed"; error: string }
-  | { event: "bot.reply-failed"; error: string }
-  | { event: "bot.typing-failed"; error: string }
-  | { event: "bot.react-failed"; error: string };
-
-export interface BotDeps {
-  whoAmI(): Promise<string>;
-  sync(since: string | undefined): Promise<SyncBatch>;
-  join(roomId: string): Promise<void>;
-  typing(roomId: string, userId: string, on: boolean): Promise<void>;
-  react(
-    roomId: string,
-    eventId: string,
-    key: string,
-    txnId: string,
-  ): Promise<void>;
-  send(
-    roomId: string,
-    content: TchapMessageContent,
-    txnId: string,
-  ): Promise<void>;
-  readSyncToken(): Promise<string | undefined>;
-  writeSyncToken(token: string): Promise<void>;
-  recordAudit(row: AuditRow): Promise<void>;
-  sleep(ms: number): Promise<void>;
-  log(line: BotEvent): void;
-  shouldStop(): boolean;
-}
+export type BotSettings = Omit<DecideContext, "botUserId">;
 
 const MIN_BACKOFF_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 // Un échec est journalisé sans faire échouer le cycle, qui ne doit pas rester
 // bloqué sur une invitation : le salon se rejoint alors par une nouvelle invitation.
@@ -58,93 +26,28 @@ async function joinInvited(
   }
 }
 
-// Confort d'affichage seulement : un échec n'empêche ni l'envoi ni le journal.
-async function bestEffort(
-  task: () => Promise<void>,
-  failure: "bot.typing-failed" | "bot.react-failed",
-  deps: BotDeps,
-): Promise<void> {
-  try {
-    await task();
-  } catch (error) {
-    deps.log({ event: failure, error: errorMessage(error) });
-  }
-}
-
-async function reply(
-  message: RoomMessage,
-  action: Extract<BotAction, { kind: "reply" }>,
-  botUserId: string,
-  deps: BotDeps,
-): Promise<void> {
-  const params: Record<string, string> = { eventId: message.eventId };
-  let outcome = "replied";
-  const { roomId, eventId } = message;
-  // Même identifiant à chaque passage : un lot rejoué ne double pas la réaction.
-  await bestEffort(
-    () => deps.react(roomId, eventId, "👀", `react-${eventId}`),
-    "bot.react-failed",
-    deps,
-  );
-  await bestEffort(
-    () => deps.typing(roomId, botUserId, true),
-    "bot.typing-failed",
-    deps,
-  );
-  try {
-    // Identifiant de transaction tiré du message : si le lot est rejoué après
-    // un redémarrage, Matrix reconnaît l'envoi et ne le duplique pas.
-    await deps.send(
-      message.roomId,
-      {
-        msgtype: "m.text",
-        body: action.text,
-        "m.relates_to": {
-          rel_type: "m.thread",
-          event_id: action.threadRootId,
-          is_falling_back: true,
-          "m.in_reply_to": { event_id: action.inReplyTo },
-        },
-      },
-      `reply-${message.eventId}`,
-    );
-  } catch (error) {
-    outcome = "failed";
-    params.error = errorMessage(error);
-    deps.log({ event: "bot.reply-failed", error: params.error });
-  }
-  await bestEffort(
-    () => deps.typing(roomId, botUserId, false),
-    "bot.typing-failed",
-    deps,
-  );
-  await deps.recordAudit({
-    matrixUser: message.sender,
-    room: message.roomId,
-    tool: "mention",
-    params,
-    outcome,
-  });
-}
-
 async function handleBatch(
   batch: SyncBatch,
   context: DecideContext,
   deps: BotDeps,
 ): Promise<string> {
   await joinInvited(batch, context.roomIds, deps);
-  for (const message of batch.messages) {
-    const action = decide(message, context);
+  for (const event of batch.events) {
+    const action = decide(event, context);
     switch (action.kind) {
       case "ignore":
         break;
       case "reply":
-        await reply(message, action, context.botUserId, deps);
+      case "preview":
+        await handleMention(action, context.botUserId, deps);
+        break;
+      case "confirm":
+        await handleConfirm(action, context.botUserId, deps);
         break;
     }
   }
   // Le jeton n'avance qu'une fois le lot traité : un arrêt en cours de lot le
-  // fait rejouer, sans perdre de message.
+  // fait rejouer, sans perdre d'événement.
   await deps.writeSyncToken(batch.nextBatch);
   return batch.nextBatch;
 }
@@ -155,16 +58,16 @@ async function firstSync(
   deps: BotDeps,
 ): Promise<string> {
   const batch = await deps.sync(undefined);
-  return handleBatch({ ...batch, messages: [] }, context, deps);
+  return handleBatch({ ...batch, events: [] }, context, deps);
 }
 
 export async function runBot(
-  roomIds: ReadonlySet<string>,
+  settings: BotSettings,
   deps: BotDeps,
 ): Promise<void> {
   const botUserId = await deps.whoAmI();
   deps.log({ event: "bot.started", user: botUserId });
-  const context = { botUserId, roomIds };
+  const context = { ...settings, botUserId };
   let token = (await deps.readSyncToken()) ?? (await firstSync(context, deps));
   let backoffMs = MIN_BACKOFF_MS;
   while (!deps.shouldStop()) {

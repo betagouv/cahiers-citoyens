@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Database } from "../db/client";
-import { applyDelivery } from "./apply-delivery";
+import { type UnhiddenPage, applyDelivery } from "./apply-delivery";
 import {
   type DeliveryRow,
   MAX_ATTEMPTS,
@@ -36,6 +36,13 @@ export interface DeliveryMove {
 export interface ProcessResult {
   move: DeliveryMove;
   errors: RunError[];
+  // Pages masquées que le dépôt a remises en ligne, à signaler aux modérateurs.
+  unhiddenPages: UnhiddenPage[];
+}
+
+interface Outcome {
+  status: DeliveryStatus;
+  unhiddenPages: UnhiddenPage[];
 }
 
 // Télécharge le ZIP dans un dossier temporaire, supprimé ensuite quoi qu'il
@@ -58,20 +65,23 @@ async function withDownload<T>(
 async function verifyAndApply(
   deps: ProcessDependencies,
   row: DeliveryRow,
-): Promise<DeliveryStatus> {
+): Promise<Outcome> {
   const status = await beginAttempt(deps.db, row);
   return withDownload(deps.store, row.name, async (zipPath) => {
     const result = await verifyDelivery(zipPath);
     if (!result.ok) {
       await markRejected(deps.db, row, result.errors);
-      return "rejected";
+      return { status: "rejected", unhiddenPages: [] };
     }
     if (status === "verifying") await markApplying(deps.db, row);
-    await applyDelivery(
+    const applied = await applyDelivery(
       { db: deps.db, storage: deps.images, log: deps.log },
       { id: row.id, zipPath, verified: result.delivery },
     );
-    return "applied";
+    return {
+      status: "applied",
+      unhiddenPages: applied.kind === "applied" ? applied.unhiddenPages : [],
+    };
   });
 }
 
@@ -109,17 +119,19 @@ export async function processDelivery(
   const errors: RunError[] = [];
   try {
     if (row.attempts >= MAX_ATTEMPTS) throw exhausted(row);
-    return { move: move(await verifyAndApply(deps, row)), errors };
+    const { status, unhiddenPages } = await verifyAndApply(deps, row);
+    return { move: move(status), errors, unhiddenPages };
   } catch (error) {
     errors.push(runError(row.name, error));
     try {
       return {
         move: move(await markFailed(deps.db, row.id, errorMessage(error))),
         errors,
+        unhiddenPages: [],
       };
     } catch (markError) {
       errors.push(runError(row.name, markError));
-      return { move: move(row.status), errors };
+      return { move: move(row.status), errors, unhiddenPages: [] };
     }
   }
 }

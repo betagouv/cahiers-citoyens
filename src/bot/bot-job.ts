@@ -1,13 +1,21 @@
 import { setTimeout } from "node:timers/promises";
 import { type Database, createDatabase } from "../db/client";
 import { parseDatabaseUrl } from "../ingestion/database-url";
+import { hidePage, showPage } from "../ingestion/page-visibility";
 import { type Fetch, sendTchapMessage } from "../lib/tchap";
-import { joinRoom, reactTo, setTyping, whoAmI } from "../lib/tchap-account";
+import {
+  fetchEvent,
+  joinRoom,
+  reactTo,
+  setTyping,
+  whoAmI,
+} from "../lib/tchap-account";
 import { recordAudit } from "./bot-audit";
 import { type BotConfig, parseBotConfig } from "./bot-config";
 import { readSyncToken, writeSyncToken } from "./bot-state";
+import type { BotDeps, BotEvent } from "./bot-deps";
 import { syncOnce } from "./matrix-sync";
-import { type BotDeps, type BotEvent, runBot } from "./run-bot";
+import { runBot } from "./run-bot";
 
 export type BotLogLine =
   | BotEvent
@@ -52,9 +60,14 @@ function botDeps(
       setTyping(tchap, roomId, userId, on, { fetch }),
     send: (roomId, content, txnId) =>
       sendTchapMessage({ ...tchap, roomId }, content, { fetch, txnId }),
+    fetchEvent: (roomId, eventId) =>
+      fetchEvent(tchap, roomId, eventId, { fetch }),
+    hidePage: (notebookId, page) => hidePage(db, notebookId, page, new Date()),
+    showPage: (notebookId, page) => showPage(db, notebookId, page),
     readSyncToken: () => readSyncToken(db),
     writeSyncToken: (token) => writeSyncToken(db, token),
     recordAudit: (row) => recordAudit(db, row),
+    now: () => new Date(),
     sleep,
     log,
     shouldStop,
@@ -73,7 +86,7 @@ async function runWithDatabase(
   });
   try {
     await runBot(
-      config.roomIds,
+      { roomIds: config.roomIds, moderatorIds: config.moderatorIds },
       botDeps(config, db, runtime, () => stopping),
     );
     return 0;

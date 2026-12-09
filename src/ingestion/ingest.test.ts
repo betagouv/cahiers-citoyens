@@ -52,6 +52,7 @@ beforeEach(() => {
     images: { put: vi.fn(), remove: vi.fn() },
     embedPending: undefined,
     alert: vi.fn(),
+    notifyUnhidden: vi.fn(),
     close: vi.fn(async () => {}),
   };
   vi.mocked(openIngestServices).mockReturnValue(services);

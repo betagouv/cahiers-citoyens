@@ -1,6 +1,7 @@
 import { type Fetch, type TchapAccount, homeserverBase } from "../lib/tchap";
 
 export interface RoomMessage {
+  kind: "message";
   roomId: string;
   eventId: string;
   sender: string;
@@ -11,9 +12,22 @@ export interface RoomMessage {
   threadRootId: string | undefined;
 }
 
+// Réaction (emoji) posée sur un message.
+export interface RoomReaction {
+  kind: "reaction";
+  roomId: string;
+  eventId: string;
+  sender: string;
+  targetEventId: string;
+  key: string;
+}
+
+export type RoomEvent = RoomMessage | RoomReaction;
+
 export interface SyncBatch {
   nextBatch: string;
-  messages: RoomMessage[];
+  // Dans l'ordre de la chronologie de chaque salon.
+  events: RoomEvent[];
   invitedRoomIds: string[];
 }
 
@@ -67,6 +81,7 @@ function parseMessage(roomId: string, event: unknown): RoomMessage[] {
   if (isEdit(relation)) return [];
   return [
     {
+      kind: "message",
       roomId,
       eventId: event.event_id,
       sender: event.sender,
@@ -78,6 +93,41 @@ function parseMessage(roomId: string, event: unknown): RoomMessage[] {
       threadRootId: threadRootId(relation),
     },
   ];
+}
+
+function parseReaction(roomId: string, event: unknown): RoomReaction[] {
+  if (
+    !isRecord(event) ||
+    event.type !== "m.reaction" ||
+    !isString(event.event_id) ||
+    !isString(event.sender) ||
+    !isRecord(event.content)
+  ) {
+    return [];
+  }
+  const relation = event.content["m.relates_to"];
+  if (
+    !isRecord(relation) ||
+    relation.rel_type !== "m.annotation" ||
+    !isString(relation.event_id) ||
+    !isString(relation.key)
+  ) {
+    return [];
+  }
+  return [
+    {
+      kind: "reaction",
+      roomId,
+      eventId: event.event_id,
+      sender: event.sender,
+      targetEventId: relation.event_id,
+      key: relation.key,
+    },
+  ];
+}
+
+function parseEvent(roomId: string, event: unknown): RoomEvent[] {
+  return [...parseMessage(roomId, event), ...parseReaction(roomId, event)];
 }
 
 function timelineEvents(room: unknown): unknown[] {
@@ -94,8 +144,8 @@ export function parseSyncResponse(json: unknown): SyncBatch {
   const joined = isRecord(rooms.join) ? rooms.join : {};
   return {
     nextBatch: json.next_batch,
-    messages: Object.entries(joined).flatMap(([roomId, room]) =>
-      timelineEvents(room).flatMap((event) => parseMessage(roomId, event)),
+    events: Object.entries(joined).flatMap(([roomId, room]) =>
+      timelineEvents(room).flatMap((event) => parseEvent(roomId, event)),
     ),
     invitedRoomIds: isRecord(rooms.invite) ? Object.keys(rooms.invite) : [],
   };

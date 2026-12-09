@@ -44,26 +44,46 @@ export function parseTchapConfig(
   return { ...account, roomId };
 }
 
-export type TchapMessageContent =
-  | {
-      msgtype: "m.text";
-      body: string;
-      // Réponse dans un fil. `is_falling_back` : un client sans fils
-      // l'affiche comme une réponse au message cité.
-      "m.relates_to"?: {
-        rel_type: "m.thread";
-        event_id: string;
-        is_falling_back: true;
-        "m.in_reply_to": { event_id: string };
-      };
-    }
-  | {
-      msgtype: "m.image";
-      body: string;
-      // `mxc://…` renvoyé par `uploadTchapMedia`.
-      url: string;
-      info: { mimetype: string; size: number; w: number; h: number };
-    };
+// Clés propres à l'application dans le contenu d'un message : Matrix les
+// transmet telles quelles, les clients les ignorent, l'assistant les relit.
+export const REPORT_KEY = "fr.gouv.cahiers-citoyens.report";
+export const ACTION_KEY = "fr.gouv.cahiers-citoyens.action";
+
+export const PAGE_ACTION_KINDS = ["hide", "show"] as const;
+
+export type PageActionKind = (typeof PAGE_ACTION_KINDS)[number];
+
+export interface TchapTextContent {
+  msgtype: "m.text";
+  body: string;
+  // Réponse dans un fil. `is_falling_back` : un client sans fils
+  // l'affiche comme une réponse au message cité.
+  "m.relates_to"?: {
+    rel_type: "m.thread";
+    event_id: string;
+    is_falling_back: true;
+    "m.in_reply_to": { event_id: string };
+  };
+  // Page signalée, sur le message d'un signalement.
+  [REPORT_KEY]?: { notebook_id: string; page: number };
+  // Action proposée, en attente de confirmation.
+  [ACTION_KEY]?: {
+    kind: PageActionKind;
+    notebook_id: string;
+    page: number;
+    requested_by: string;
+  };
+}
+
+export interface TchapImageContent {
+  msgtype: "m.image";
+  body: string;
+  // `mxc://…` renvoyé par `uploadTchapMedia`.
+  url: string;
+  info: { mimetype: string; size: number; w: number; h: number };
+}
+
+export type TchapMessageContent = TchapTextContent | TchapImageContent;
 
 export interface TchapMedia {
   bytes: Uint8Array<ArrayBuffer>;

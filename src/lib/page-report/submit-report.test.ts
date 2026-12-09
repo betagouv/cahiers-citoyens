@@ -66,6 +66,7 @@ describe("submitReport", () => {
         "",
         "Commentaire : Floue.",
       ].join("\n"),
+      { notebookId: "CC_A", page: 3 },
     );
     expect(loadImage).toHaveBeenCalledWith("CC_A", 3);
     expect(sendImage).toHaveBeenCalledWith(IMAGE, "CC_A-page-3.png");

@@ -62,10 +62,16 @@ afterEach(async () => {
 describe("processDelivery", () => {
   it("vérifie puis applique le ZIP téléchargé, et supprime le fichier temporaire", async () => {
     const deps = await depsWith(await exampleDeliveryZip());
+    vi.mocked(applyDelivery).mockResolvedValue({
+      kind: "applied",
+      plan: { delivery: { name: NAME, notebooks: [] }, changes: [] },
+      unhiddenPages: [{ notebookId: "CC_A", page: 3 }],
+    });
 
     await expect(processDelivery(deps, row)).resolves.toEqual({
       move: { name: NAME, from: "received", to: "applied" },
       errors: [],
+      unhiddenPages: [{ notebookId: "CC_A", page: 3 }],
     });
     expect(markApplying).toHaveBeenCalledWith(db, row);
     const [[applyDeps, delivery]] = vi.mocked(applyDelivery).mock.calls;
@@ -78,6 +84,7 @@ describe("processDelivery", () => {
 
   it("reprend sans transition un dépôt laissé en applying", async () => {
     vi.mocked(beginAttempt).mockResolvedValue("applying");
+    vi.mocked(applyDelivery).mockResolvedValue({ kind: "already-applied" });
     const deps = await depsWith(await exampleDeliveryZip());
 
     const result = await processDelivery(deps, { ...row, status: "applying" });
@@ -87,6 +94,7 @@ describe("processDelivery", () => {
       from: "applying",
       to: "applied",
     });
+    expect(result.unhiddenPages).toEqual([]);
     expect(markApplying).not.toHaveBeenCalled();
   });
 
@@ -98,6 +106,7 @@ describe("processDelivery", () => {
     expect(result).toEqual({
       move: { name: NAME, from: "received", to: "rejected" },
       errors: [],
+      unhiddenPages: [],
     });
     const [[, , errors]] = vi.mocked(markRejected).mock.calls;
     expect(errors.map(({ code }) => code)).toEqual(["unreadable-archive"]);
@@ -114,6 +123,7 @@ describe("processDelivery", () => {
     await expect(processDelivery(deps, row)).resolves.toEqual({
       move: { name: NAME, from: "received", to: "failed" },
       errors: [{ scope: NAME, message: "stockage injoignable" }],
+      unhiddenPages: [],
     });
     expect(moveDelivery).toHaveBeenCalledWith(db, 7, "applying", "failed", {
       failure: "stockage injoignable",
@@ -159,6 +169,7 @@ describe("processDelivery", () => {
           message: `${NAME} abandonné après ${MAX_ATTEMPTS} tentatives interrompues`,
         },
       ],
+      unhiddenPages: [],
     });
     expect(beginAttempt).not.toHaveBeenCalled();
   });
@@ -175,6 +186,7 @@ describe("processDelivery", () => {
         { scope: NAME, message: "base injoignable" },
         { scope: NAME, message: "toujours" },
       ],
+      unhiddenPages: [],
     });
   });
 });
