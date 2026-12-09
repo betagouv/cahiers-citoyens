@@ -31,12 +31,14 @@ const throttle = createThrottle(REPORT_INTERVAL_MS);
 function reportTchap(config: TchapConfig): ReportTchap {
   const reportTxnId = crypto.randomUUID();
   return {
-    sendText: (text, { notebookId, page }) =>
+    sendText: ({ text, html }, { notebookId, page }) =>
       sendTchapMessage(
         config,
         {
           msgtype: "m.text",
           body: text,
+          format: "org.matrix.custom.html",
+          formatted_body: html,
           [REPORT_KEY]: { notebook_id: notebookId, page },
         },
         { fetch, txnId: reportTxnId },

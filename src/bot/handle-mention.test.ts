@@ -73,7 +73,11 @@ describe("handleMention", () => {
         "send",
         ROOM,
         {
-          ...threadReply("Page 3 du cahier CC_A masquée.", "$racine", "$q"),
+          ...threadReply(
+            "Page 3 du cahier CC_A masquée. Pour l’annuler, cliquez sur « Remettre en ligne » sous ce message.",
+            "$racine",
+            "$q",
+          ),
           "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
         },
         "reply-$q",

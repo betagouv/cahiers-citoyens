@@ -88,30 +88,44 @@ describe("formatReportMessage", () => {
   };
   const url = "https://site.test/notebooks/CC_A#page-3";
 
-  it("écrit le motif, la page et son lien", () => {
-    expect(formatReportMessage(report, url)).toBe(
-      [
+  it("écrit le motif, la page, son lien et la consigne du bouton", () => {
+    expect(formatReportMessage(report, url)).toEqual({
+      text: [
         "Signalement : La transcription ne correspond pas à la page manuscrite",
         "Cahier CC_A, page 3",
         url,
+        "",
+        "Pour retirer cette page du site, cliquez sur « Masquer la page » sous ce message.",
       ].join("\n"),
-    );
+      html:
+        "<p><strong>🚩 Signalement : La transcription ne correspond pas à la page manuscrite</strong></p>" +
+        '<p>Cahier <code>CC_A</code>, page 3 · <a href="https://site.test/notebooks/CC_A#page-3">voir la page</a></p>' +
+        "<p><em>Pour retirer cette page du site, cliquez sur « Masquer la page » sous ce message.</em></p>",
+    });
   });
 
-  it("ajoute le commentaire après une ligne vide", () => {
-    expect(
-      formatReportMessage(
-        { ...report, reason: "content", comment: "Nom visible." },
-        url,
-      ),
-    ).toBe(
+  it("cite le commentaire, échappé, avant la consigne", () => {
+    const message = formatReportMessage(
+      {
+        ...report,
+        reason: "content",
+        comment: 'Nom <b>visible</b> & "lisible"\nici.',
+      },
+      url,
+    );
+    expect(message.text).toBe(
       [
         "Signalement : Ce contenu ne devrait pas être publié",
         "Cahier CC_A, page 3",
         url,
         "",
-        "Commentaire : Nom visible.",
+        'Commentaire : Nom <b>visible</b> & "lisible"\nici.',
+        "",
+        "Pour retirer cette page du site, cliquez sur « Masquer la page » sous ce message.",
       ].join("\n"),
+    );
+    expect(message.html).toContain(
+      "<blockquote>Nom &lt;b&gt;visible&lt;/b&gt; &amp; &quot;lisible&quot;<br>ici.</blockquote><p><em>",
     );
   });
 });

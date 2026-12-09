@@ -63,6 +63,9 @@ export const PAGE_BUTTONS: Record<PageActionKind, string> = {
 export interface TchapTextContent {
   msgtype: "m.text";
   body: string;
+  // Mise en page du message ; `body` reste le texte des clients sans HTML.
+  format?: "org.matrix.custom.html";
+  formatted_body?: string;
   // Réponse dans un fil. `is_falling_back` : un client sans fils
   // l'affiche comme une réponse au message cité.
   "m.relates_to"?: {

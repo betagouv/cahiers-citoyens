@@ -52,10 +52,22 @@ function audit(outcome: string, extra = {}) {
 
 describe("resultText", () => {
   it.each([
-    ["hidden", "Page 3 du cahier CC_A masquée."],
-    ["already-hidden", "La page 3 du cahier CC_A était déjà masquée."],
-    ["shown", "Page 3 du cahier CC_A remise en ligne."],
-    ["already-visible", "La page 3 du cahier CC_A était déjà en ligne."],
+    [
+      "hidden",
+      "Page 3 du cahier CC_A masquée. Pour l’annuler, cliquez sur « Remettre en ligne » sous ce message.",
+    ],
+    [
+      "already-hidden",
+      "La page 3 du cahier CC_A était déjà masquée. Pour la remettre en ligne, cliquez sur « Remettre en ligne » sous ce message.",
+    ],
+    [
+      "shown",
+      "Page 3 du cahier CC_A remise en ligne. Pour la masquer de nouveau, cliquez sur « Masquer la page » sous ce message.",
+    ],
+    [
+      "already-visible",
+      "La page 3 du cahier CC_A était déjà en ligne. Pour la masquer, cliquez sur « Masquer la page » sous ce message.",
+    ],
     ["not-found", "Cette page n’est plus en ligne."],
     ["failed", "La page n’a pas pu être modifiée. Réessayez dans un moment."],
   ] as const)("annonce le résultat %s", (result, text) => {
@@ -84,7 +96,14 @@ describe("applyPageAction", () => {
 
     expect(deps.trace).toEqual([
       ["hide", "CC_A", 3],
-      ["send", ROOM, reply("Page 3 du cahier CC_A masquée."), "button-$r"],
+      [
+        "send",
+        ROOM,
+        reply(
+          "Page 3 du cahier CC_A masquée. Pour l’annuler, cliquez sur « Remettre en ligne » sous ce message.",
+        ),
+        "button-$r",
+      ],
       [
         "react",
         ROOM,
@@ -106,7 +125,9 @@ describe("applyPageAction", () => {
       [
         "send",
         ROOM,
-        reply("La page 3 du cahier CC_A était déjà en ligne."),
+        reply(
+          "La page 3 du cahier CC_A était déjà en ligne. Pour la masquer, cliquez sur « Masquer la page » sous ce message.",
+        ),
         "button-$r",
       ],
       ["react", ROOM, "$sent-button-$r", "Masquer la page", "button-react-$r"],
