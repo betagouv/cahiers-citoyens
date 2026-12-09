@@ -31,7 +31,11 @@ const RESULT: FetchedEvent = {
   eventId: "$resultat",
   sender: BOT,
   content: {
-    ...threadReply("Page 3 du cahier CC_A masquée.", "$signalement", "$x"),
+    ...threadReply(
+      "Page 3 du cahier CC_A masquée. Pour l’annuler, cliquez sur « Remettre en ligne » sous ce message.",
+      "$signalement",
+      "$x",
+    ),
     ...PAGE,
   },
 };
@@ -51,7 +55,7 @@ describe("handleButton", () => {
         ROOM,
         {
           ...threadReply(
-            "Page 3 du cahier CC_A masquée.",
+            "Page 3 du cahier CC_A masquée. Pour l’annuler, cliquez sur « Remettre en ligne » sous ce message.",
             "$signalement",
             "$signalement",
           ),
@@ -99,7 +103,7 @@ describe("handleButton", () => {
       ROOM,
       {
         ...threadReply(
-          "Page 3 du cahier CC_A remise en ligne.",
+          "Page 3 du cahier CC_A remise en ligne. Pour la masquer de nouveau, cliquez sur « Masquer la page » sous ce message.",
           "$signalement",
           "$resultat",
         ),

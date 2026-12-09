@@ -4,6 +4,7 @@ import { notebookHref } from "@/lib/notebook-links";
 import type { ImageContentType } from "@/ingestion/notebook";
 import {
   type PageReport,
+  type ReportMessage,
   type ReportTarget,
   formatReportMessage,
   parsePageReport,
@@ -20,7 +21,7 @@ export type ReportState =
 export interface ReportTchap {
   // La page visée part avec le texte, pour que l'assistant la retrouve.
   // Renvoie l'identifiant du message posté.
-  sendText: (text: string, target: ReportTarget) => Promise<string>;
+  sendText: (message: ReportMessage, target: ReportTarget) => Promise<string>;
   // Le bouton « Masquer la page », en réaction au signalement.
   addHideButton: (eventId: string) => Promise<void>;
   sendImage: (image: ReportImage, filename: string) => Promise<void>;
@@ -60,7 +61,7 @@ export async function submitReport(
   }
   if (!deps.throttle.tryStart(deps.now())) return { status: "busy" };
   const pageUrl = `${deps.origin}${notebookHref(report.notebookId, report.page)}`;
-  const text = formatReportMessage(report, pageUrl);
+  const message = formatReportMessage(report, pageUrl);
   const { tchap } = deps;
   if (tchap === undefined) {
     deps.log(JSON.stringify({ event: "report.unsent", report }));
@@ -68,7 +69,7 @@ export async function submitReport(
   }
   let eventId: string;
   try {
-    eventId = await tchap.sendText(text, {
+    eventId = await tchap.sendText(message, {
       notebookId: report.notebookId,
       page: report.page,
     });

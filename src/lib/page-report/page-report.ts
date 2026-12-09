@@ -1,3 +1,5 @@
+import { PAGE_BUTTONS } from "../tchap";
+
 export const REPORT_REASONS = ["transcription", "image", "content"] as const;
 
 export type ReportReason = (typeof REPORT_REASONS)[number];
@@ -65,12 +67,47 @@ export function parsePageReport(formData: FormData): PageReport | undefined {
 }
 
 // Message en texte brut posté dans le salon de modération.
-export function formatReportMessage(report: PageReport, pageUrl: string) {
+// Le signalement tel que Tchap l'affiche, et son texte brut pour les
+// clients sans HTML. Le texte brut garde les lignes « Signalement : » et
+// « Cahier …, page … » qui suffisent à l'assistant pour retrouver la page.
+export interface ReportMessage {
+  text: string;
+  html: string;
+}
+
+// `&` d'abord, pour ne pas réécrire les entités produites ensuite.
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+export const REPORT_HINT = `Pour retirer cette page du site, cliquez sur « ${PAGE_BUTTONS.hide} » sous ce message.`;
+
+export function formatReportMessage(
+  report: PageReport,
+  pageUrl: string,
+): ReportMessage {
+  const reason = REPORT_REASON_LABELS[report.reason];
   const lines = [
-    `Signalement : ${REPORT_REASON_LABELS[report.reason]}`,
+    `Signalement : ${reason}`,
     `Cahier ${report.notebookId}, page ${report.page}`,
     pageUrl,
   ];
   if (report.comment !== "") lines.push("", `Commentaire : ${report.comment}`);
-  return lines.join("\n");
+  lines.push("", REPORT_HINT);
+  const comment =
+    report.comment === ""
+      ? ""
+      : `<blockquote>${escapeHtml(report.comment).replace(/\n/g, "<br>")}</blockquote>`;
+  const html = [
+    `<p><strong>🚩 Signalement : ${escapeHtml(reason)}</strong></p>`,
+    `<p>Cahier <code>${escapeHtml(report.notebookId)}</code>, page ${report.page} · <a href="${escapeHtml(pageUrl)}">voir la page</a></p>`,
+    comment,
+    `<p><em>${escapeHtml(REPORT_HINT)}</em></p>`,
+  ].join("");
+  return { text: lines.join("\n"), html };
 }

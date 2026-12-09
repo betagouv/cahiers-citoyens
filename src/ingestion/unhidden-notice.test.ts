@@ -50,13 +50,13 @@ describe("createUnhiddenNotifier", () => {
     ).toEqual([
       {
         msgtype: "m.text",
-        body: "Cahier CC_A, page 3 : une nouvelle version au texte modifié est arrivée, la page masquée est de nouveau en ligne. Vérifiez-la.",
+        body: "Cahier CC_A, page 3 : une nouvelle version au texte modifié est arrivée, la page masquée est de nouveau en ligne. Vérifiez-la, et pour la masquer de nouveau, cliquez sur « Masquer la page » sous ce message.",
         "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
       },
       button("$avis-1"),
       {
         msgtype: "m.text",
-        body: "Cahier CC_B, page 1 : une nouvelle version au texte modifié est arrivée, la page masquée est de nouveau en ligne. Vérifiez-la.",
+        body: "Cahier CC_B, page 1 : une nouvelle version au texte modifié est arrivée, la page masquée est de nouveau en ligne. Vérifiez-la, et pour la masquer de nouveau, cliquez sur « Masquer la page » sous ce message.",
         "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_B", page: 1 },
       },
       button("$avis-3"),

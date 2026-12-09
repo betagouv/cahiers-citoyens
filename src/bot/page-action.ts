@@ -60,13 +60,13 @@ export function resultText(
 ): string {
   switch (result) {
     case "hidden":
-      return `Page ${page} du cahier ${notebookId} masquée.`;
+      return `Page ${page} du cahier ${notebookId} masquée. Pour l’annuler, cliquez sur « ${PAGE_BUTTONS.show} » sous ce message.`;
     case "already-hidden":
-      return `La page ${page} du cahier ${notebookId} était déjà masquée.`;
+      return `La page ${page} du cahier ${notebookId} était déjà masquée. Pour la remettre en ligne, cliquez sur « ${PAGE_BUTTONS.show} » sous ce message.`;
     case "shown":
-      return `Page ${page} du cahier ${notebookId} remise en ligne.`;
+      return `Page ${page} du cahier ${notebookId} remise en ligne. Pour la masquer de nouveau, cliquez sur « ${PAGE_BUTTONS.hide} » sous ce message.`;
     case "already-visible":
-      return `La page ${page} du cahier ${notebookId} était déjà en ligne.`;
+      return `La page ${page} du cahier ${notebookId} était déjà en ligne. Pour la masquer, cliquez sur « ${PAGE_BUTTONS.hide} » sous ce message.`;
     case "not-found":
       return "Cette page n’est plus en ligne.";
     case "failed":

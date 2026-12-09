@@ -21,7 +21,7 @@ export interface UnhiddenNotifierOptions {
 }
 
 export function unhiddenText({ notebookId, page }: UnhiddenPage): string {
-  return `Cahier ${notebookId}, page ${page} : une nouvelle version au texte modifié est arrivée, la page masquée est de nouveau en ligne. Vérifiez-la.`;
+  return `Cahier ${notebookId}, page ${page} : une nouvelle version au texte modifié est arrivée, la page masquée est de nouveau en ligne. Vérifiez-la, et pour la masquer de nouveau, cliquez sur « ${PAGE_BUTTONS.hide} » sous ce message.`;
 }
 
 // Prévient le salon de modération, où la page avait été signalée, qu'une

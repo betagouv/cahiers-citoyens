@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createThrottle } from "@/lib/delivery-notify/throttle";
 import type { ReportImage } from "./report-image";
+import { formatReportMessage } from "./page-report";
 import {
   type ReportTchap,
   type SubmitReportDeps,
@@ -64,13 +65,15 @@ describe("submitReport", () => {
     });
 
     expect(send).toHaveBeenCalledWith(
-      [
-        "Signalement : L’image est illisible",
-        "Cahier CC_A, page 3",
+      formatReportMessage(
+        {
+          notebookId: "CC_A",
+          page: 3,
+          reason: "image",
+          comment: "Floue.",
+        },
         "https://site.test/notebooks/CC_A#page-3",
-        "",
-        "Commentaire : Floue.",
-      ].join("\n"),
+      ),
       { notebookId: "CC_A", page: 3 },
     );
     expect(addHideButton).toHaveBeenCalledWith("$signalement");
