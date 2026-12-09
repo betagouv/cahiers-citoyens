@@ -28,17 +28,27 @@ const IMAGE: ReportImage = {
   height: 1200,
 };
 
+const TARGET = { notebookId: "CC_A", page: 3 };
+
+const UPLOADED = {
+  image: IMAGE,
+  filename: "CC_A-page-3.png",
+  url: "mxc://matrix.test/page",
+};
+
 function setup(
   overrides: Partial<SubmitReportDeps> = {},
   tchapOverrides: Partial<ReportTchap> = {},
 ) {
-  const send = vi.fn<ReportTchap["sendText"]>(() =>
+  const send = vi.fn<ReportTchap["send"]>(() =>
     Promise.resolve("$signalement"),
   );
   const addHideButton = vi.fn<ReportTchap["addHideButton"]>(() =>
     Promise.resolve(),
   );
-  const sendImage = vi.fn<ReportTchap["sendImage"]>(() => Promise.resolve());
+  const uploadImage = vi.fn<ReportTchap["uploadImage"]>(() =>
+    Promise.resolve("mxc://matrix.test/page"),
+  );
   const loadImage = vi.fn<SubmitReportDeps["loadImage"]>(() =>
     Promise.resolve(IMAGE),
   );
@@ -48,42 +58,38 @@ function setup(
     throttle: createThrottle(10_000),
     now: () => 0,
     origin: "https://site.test",
-    tchap: { sendText: send, addHideButton, sendImage, ...tchapOverrides },
+    tchap: { send, addHideButton, uploadImage, ...tchapOverrides },
     loadImage,
     log,
     ...overrides,
   };
-  return { deps, send, addHideButton, sendImage, loadImage, log };
+  return { deps, send, addHideButton, uploadImage, loadImage, log };
 }
 
 describe("submitReport", () => {
-  it("envoie le message, son bouton, puis l'image de la page et répond sent", async () => {
-    const { deps, send, addHideButton, sendImage, loadImage, log } = setup();
+  it("envoie l'image de la page avec le signalement en légende, puis son bouton", async () => {
+    const { deps, send, addHideButton, uploadImage, loadImage, log } = setup();
 
     await expect(submitReport(REPORT, deps)).resolves.toEqual({
       status: "sent",
     });
 
+    expect(loadImage).toHaveBeenCalledWith("CC_A", 3);
+    expect(uploadImage).toHaveBeenCalledWith(IMAGE, "CC_A-page-3.png");
     expect(send).toHaveBeenCalledWith(
       formatReportMessage(
-        {
-          notebookId: "CC_A",
-          page: 3,
-          reason: "image",
-          comment: "Floue.",
-        },
+        { ...TARGET, reason: "image", comment: "Floue." },
         "https://site.test/notebooks/CC_A#page-3",
       ),
-      { notebookId: "CC_A", page: 3 },
+      TARGET,
+      UPLOADED,
     );
     expect(addHideButton).toHaveBeenCalledWith("$signalement");
-    expect(loadImage).toHaveBeenCalledWith("CC_A", 3);
-    expect(sendImage).toHaveBeenCalledWith(IMAGE, "CC_A-page-3.png");
     expect(log).not.toHaveBeenCalled();
   });
 
-  it("répond sent, journalise et envoie l'image quand le bouton échoue", async () => {
-    const { deps, sendImage, log } = setup(
+  it("répond sent et journalise quand le bouton échoue", async () => {
+    const { deps, log } = setup(
       {},
       { addHideButton: () => Promise.reject(new Error("Tchap en 429")) },
     );
@@ -94,7 +100,6 @@ describe("submitReport", () => {
     expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
       { event: "report.button-failed", error: "Tchap en 429" },
     ]);
-    expect(sendImage).toHaveBeenCalledWith(IMAGE, "CC_A-page-3.png");
   });
 
   it("répond invalid à un formulaire incomplet, sans rien envoyer", async () => {
@@ -153,9 +158,9 @@ describe("submitReport", () => {
   });
 
   it("journalise l'erreur et répond failed quand l'envoi échoue", async () => {
-    const { deps, addHideButton, loadImage, log } = setup(
+    const { deps, addHideButton, log } = setup(
       {},
-      { sendText: () => Promise.reject(new Error("Tchap en 500")) },
+      { send: () => Promise.reject(new Error("Tchap en 500")) },
     );
 
     await expect(submitReport(REPORT, deps)).resolves.toEqual({
@@ -165,58 +170,60 @@ describe("submitReport", () => {
       { event: "report.failed", error: "Tchap en 500" },
     ]);
     expect(addHideButton).not.toHaveBeenCalled();
-    expect(loadImage).not.toHaveBeenCalled();
   });
 
   it("nomme l'image en .jpg pour un JPEG", async () => {
-    const { deps, sendImage } = setup({
+    const { deps, uploadImage } = setup({
       loadImage: () => Promise.resolve({ ...IMAGE, contentType: "image/jpeg" }),
     });
 
     await submitReport(REPORT, deps);
 
-    expect(sendImage).toHaveBeenCalledWith(
+    expect(uploadImage).toHaveBeenCalledWith(
       { ...IMAGE, contentType: "image/jpeg" },
       "CC_A-page-3.jpg",
     );
   });
 
-  it("répond sent et journalise quand l'image manque", async () => {
-    const { deps, sendImage, log } = setup({
+  it("envoie le signalement sans image et journalise quand l'image manque", async () => {
+    const { deps, send, uploadImage, log } = setup({
       loadImage: () => Promise.resolve(undefined),
     });
 
     await expect(submitReport(REPORT, deps)).resolves.toEqual({
       status: "sent",
     });
-    expect(sendImage).not.toHaveBeenCalled();
+    expect(uploadImage).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledWith(expect.anything(), TARGET, undefined);
     expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
       { event: "report.image-failed", reason: "missing" },
     ]);
   });
 
-  it("répond sent et journalise quand la lecture de l'image échoue", async () => {
-    const { deps, log } = setup({
+  it("envoie le signalement sans image quand la lecture de l'image échoue", async () => {
+    const { deps, send, log } = setup({
       loadImage: () => Promise.reject(new Error("bucket indisponible")),
     });
 
     await expect(submitReport(REPORT, deps)).resolves.toEqual({
       status: "sent",
     });
+    expect(send).toHaveBeenCalledWith(expect.anything(), TARGET, undefined);
     expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
       { event: "report.image-failed", error: "bucket indisponible" },
     ]);
   });
 
-  it("répond sent et journalise quand l'envoi de l'image échoue", async () => {
-    const { deps, log } = setup(
+  it("envoie le signalement sans image quand le dépôt de l'image échoue", async () => {
+    const { deps, send, log } = setup(
       {},
-      { sendImage: () => Promise.reject(new Error("Tchap en 413")) },
+      { uploadImage: () => Promise.reject(new Error("Tchap en 413")) },
     );
 
     await expect(submitReport(REPORT, deps)).resolves.toEqual({
       status: "sent",
     });
+    expect(send).toHaveBeenCalledWith(expect.anything(), TARGET, undefined);
     expect(log.mock.calls.map(([line]): unknown => JSON.parse(line))).toEqual([
       { event: "report.image-failed", error: "Tchap en 413" },
     ]);

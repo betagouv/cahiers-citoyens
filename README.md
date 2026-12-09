@@ -177,7 +177,7 @@ Variables : `ALBERT_API_KEY` (sans elle, la recherche se limite au plein texte),
 
 ## Signalements
 
-Le bouton « Signaler » d'une page lue dans la recherche mène à `/report?notebook=<id>&page=<n>`. Le formulaire (motif, commentaire facultatif de 1000 caractères au plus) appelle une Server Action (`src/app/report/actions.ts`) qui poste le signalement en texte brut dans un salon Tchap, avec le jeton d'un compte de service (`src/lib/tchap.ts`, API client Matrix). Le message est suivi de l'image scannée de la page ; si elle ne peut être envoyée, le signalement reste transmis et une ligne `{"event":"report.image-failed",…}` part sur la sortie d'erreur. Un signalement au plus toutes les 10 s par conteneur ; au-delà, le formulaire demande de réessayer.
+Le bouton « Signaler » d'une page lue dans la recherche mène à `/report?notebook=<id>&page=<n>`. Le formulaire (motif, commentaire facultatif de 1000 caractères au plus) appelle une Server Action (`src/app/report/actions.ts`) qui poste le signalement dans un salon Tchap, avec le jeton d'un compte de service (`src/lib/tchap.ts`, API client Matrix). Un seul message : l'image scannée de la page, avec le signalement mis en page en légende. Si l'image ne peut être lue ou déposée, le signalement part seul, en texte, et une ligne `{"event":"report.image-failed",…}` part sur la sortie d'erreur. Un signalement au plus toutes les 10 s par conteneur ; au-delà, le formulaire demande de réessayer.
 
 Variables :
 
