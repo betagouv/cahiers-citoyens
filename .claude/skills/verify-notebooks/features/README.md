@@ -40,6 +40,8 @@ Un titre H1, un paragraphe de comportement visible, puis exactement quatre H2 : 
 - [Signalement d'une page](./report.md) — formulaire `/report?notebook=<id>&page=<n>`, envoi dans un salon Tchap, limite de fréquence.
 - [Accueil](./home.md) — recherche par lieu et mot-clé avec suggestions et nombre de pages, carte MapLibre des départements publiés, étiquettes par zone, tuiles de lecture.
 
+Hors navigateur : l'assistant Tchap (`worker`, sans interface web) se vérifie en le lançant en local (README, « Assistant Tchap ») puis en le mentionnant dans un salon de recette listé dans `TCHAP_BOT_ROOM_IDS`.
+
 ## État de vérification
 
 **Vérifié en `--prod` le 2026-11-26, Postgres 16 sans pgvector, base migrée jusqu'à `0008` et chargée par l'ancien chargeur, puis `0009` et `db:seed --if-empty` (anciens codes renommés, second passage sans rechargement), 3 faux cahiers dont un passé en Béon `01039` :** `home-search` (ancienne commune `Béon` avant `Béon (89)` `À venir`, nom accessible avec `Ancienne commune`, champ `Béon (01)`, champ caché `01039`, bouton `Voir les 6 pages`), `search-pages-former` (titre d'onglet et `h2` `… Béon (ancienne commune, aujourd’hui Culoz-Béon)`, 6 pages comme en base), `search-pages-nojs` (`?place=beon`, `Béon (01)`, `Béon (89)`), `/search?place=01138` (6 pages). Non exercé : lecteur d'écran réel.

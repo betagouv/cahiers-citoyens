@@ -187,6 +187,22 @@ Variables :
 
 Sans l'une d'elles, le formulaire répond que le signalement n'a pas pu être envoyé, et une ligne `{"event":"report.unsent",…}` part sur la sortie d'erreur.
 
+### Assistant Tchap
+
+Le processus `worker` du `Procfile` (`src/bot/tchap.ts`, compilé en `dist/jobs/tchap-bot.mjs`) suit les salons du compte de service par `/sync` en attente longue. Pour l'instant, il répond à toute mention, dans les salons autorisés, par un message fixe qui dit qu'il ne sait encore rien faire ; il pose d'abord 👀 sur le message, puis Tchap l'affiche « en train d'écrire » pendant qu'il prépare sa réponse. Il garde le jeton de synchronisation dans `bot_state` : après un redémarrage, il reprend là où il s'était arrêté, et au tout premier démarrage il ne répond pas à l'historique. Chaque réponse, envoyée ou échouée, est inscrite dans `bot_audit`, sans le texte du message.
+
+Variables : `DATABASE_URL`, `TCHAP_HOMESERVER_URL` et `TCHAP_ACCESS_TOKEN` (comme pour les signalements), `TCHAP_BOT_ROOM_IDS` (identifiants des salons où il répond, séparés par des virgules) et `TCHAP_MODERATOR_IDS` (comptes qui pourront confirmer une action, séparés par des virgules, inutilisés pour l'instant). Le compte doit être invité ou membre de chaque salon listé : il accepte seul les invitations vers ces salons, et ignore les autres. Seuls les salons non chiffrés sont pris en charge. Tchap chiffre d'office un salon créé avec le preset `private_chat` : un salon sur invitation non chiffré se crée avec le preset `public_chat` et, dans `initial_state`, un événement `m.room.join_rules` à `invite`.
+
+Sans compte ou sans salon, il écrit `{"event":"bot.unconfigured"}` sur la sortie d'erreur et sort en échec. Ses autres lignes JSON : `bot.started` au démarrage, `bot.cycle-failed` quand un cycle échoue (il attend alors de 5 à 60 s avant de reprendre), `bot.reply-failed`, `bot.join-failed`, et `bot.failed` s'il ne peut pas démarrer. Il s'arrête sur `SIGTERM` ou `SIGINT` à la fin du cycle en cours.
+
+En local, après `bun run build` :
+
+```bash
+DATABASE_URL=… TCHAP_HOMESERVER_URL=… TCHAP_ACCESS_TOKEN=… TCHAP_BOT_ROOM_IDS=… node dist/jobs/tchap-bot.mjs
+```
+
+Puis mentionner le compte dans un salon listé : la réponse arrive dans un fil.
+
 ## Déploiement sur Scalingo
 
 Déploiement : `git push scalingo main`, avec le remote `scalingo` ajouté depuis le tableau de bord Scalingo.
@@ -195,10 +211,11 @@ Déploiement : `git push scalingo main`, avec le remote `scalingo` ajouté depui
 - `output: "standalone"` dans `next.config.ts`. Le script `build` lance `next build`, puis copie `public/` et `.next/static/` dans `.next/standalone/`.
 - `Procfile` : `postdeploy: npm run db:migrate && npm run db:seed -- --if-empty` applique les migrations Drizzle à chaque déploiement, une fois le build fait et avant la bascule du trafic, puis charge le référentiel géographique si la base n'en a pas (voir « Remplir la base »). Si les migrations échouent, le déploiement est refusé et l'ancienne version reste en ligne. `drizzle-kit` est donc dans `dependencies`, car Scalingo retire les `devDependencies` après le build. L'addon PostgreSQL fournit `DATABASE_URL` : il doit exister avant le premier déploiement qui contient ce hook.
 - `Procfile` : `web: npm start`, qui lance `node .next/standalone/server.js` sur `0.0.0.0:$PORT`.
+- `Procfile` : `worker: node dist/jobs/tchap-bot.mjs`, l'assistant Tchap (voir « Assistant Tchap »). Sans ses variables, il sort en échec : ne lui donner un conteneur qu'une fois configuré.
 
 ### Tâches planifiées
 
-Il n'y a pas de Bun sur Scalingo. Les jobs sont donc écrits en TypeScript sous `src/`, puis compilés au build en un seul fichier JavaScript lancé par Node. La fin du script `build` lance `scripts/build-jobs.mjs`, qui appelle esbuild : `src/ingestion/job.ts` et toutes ses dépendances (`src/db`, `drizzle-orm`, `postgres`) sont regroupés dans `dist/jobs/ingest.mjs`. De même, `scripts/load-geography.ts` devient `dist/jobs/load-geography.mjs`. Le fichier se suffit à lui-même : il tourne sans `node_modules`, donc après le retrait des `devDependencies`. `scripts/build-jobs.test.ts` le vérifie en lançant le job compilé depuis un dossier temporaire. `dist/` est ignoré par git.
+Il n'y a pas de Bun sur Scalingo. Les jobs sont donc écrits en TypeScript sous `src/`, puis compilés au build en un seul fichier JavaScript lancé par Node. La fin du script `build` lance `scripts/build-jobs.mjs`, qui appelle esbuild : `src/ingestion/job.ts` et toutes ses dépendances (`src/db`, `drizzle-orm`, `postgres`) sont regroupés dans `dist/jobs/ingest.mjs`. De même, `scripts/load-geography.ts` devient `dist/jobs/load-geography.mjs`, et `src/bot/tchap.ts` devient `dist/jobs/tchap-bot.mjs`. Le fichier se suffit à lui-même : il tourne sans `node_modules`, donc après le retrait des `devDependencies`. `scripts/build-jobs.test.ts` le vérifie en lançant le job compilé depuis un dossier temporaire. `dist/` est ignoré par git.
 
 `cron.json` déclare les tâches au planificateur de Scalingo, qui les lance chacune dans un conteneur à part, avec la même image que l'app. Les heures sont en UTC et l'intervalle minimal est de 10 minutes. Le job `ingest` tourne toutes les heures, en filet de sécurité : il traite les dépôts de Condorcet (détail dans [la phase 7](docs/ingestion-pipeline/phase-7-ingest-job.md)). D'ordinaire, c'est l'appel de Condorcet après son dépôt qui le lance (ci-dessous).
 

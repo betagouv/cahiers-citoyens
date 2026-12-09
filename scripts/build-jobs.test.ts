@@ -10,30 +10,33 @@ const run = promisify(execFile);
 interface ProcessResult {
   code: number;
   stdout: string;
+  stderr: string;
 }
 
 async function runNode(file: string, cwd: string): Promise<ProcessResult> {
   try {
-    const { stdout } = await run("node", [file], {
+    const { stdout, stderr } = await run("node", [file], {
       cwd,
       env: { PATH: process.env.PATH, NODE_ENV: "production" },
     });
-    return { code: 0, stdout };
+    return { code: 0, stdout, stderr };
   } catch (error) {
     if (
       error instanceof Error &&
       "code" in error &&
       typeof error.code === "number" &&
       "stdout" in error &&
-      typeof error.stdout === "string"
+      typeof error.stdout === "string" &&
+      "stderr" in error &&
+      typeof error.stderr === "string"
     ) {
-      return { code: error.code, stdout: error.stdout };
+      return { code: error.code, stdout: error.stdout, stderr: error.stderr };
     }
     throw error;
   }
 }
 
-const JOBS = ["ingest.mjs", "load-geography.mjs"];
+const JOBS = ["ingest.mjs", "load-geography.mjs", "tchap-bot.mjs"];
 
 describe("build-jobs", () => {
   let isolated = "";
@@ -67,5 +70,11 @@ describe("build-jobs", () => {
   it("lance le chargement géographique sous Node sans node_modules, en échec sans DATABASE_URL", async () => {
     const result = await runNode("load-geography.mjs", isolated);
     expect(result.code).toBe(1);
+  });
+
+  it("lance l'assistant Tchap sous Node sans node_modules, en échec sans configuration", async () => {
+    const result = await runNode("tchap-bot.mjs", isolated);
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.stderr)).toEqual({ event: "bot.unconfigured" });
   });
 });

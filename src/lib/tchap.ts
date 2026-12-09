@@ -1,9 +1,13 @@
 // Envoi d'un message dans un salon Tchap (Matrix) avec le jeton d'un compte
 // de service. Le jeton ne doit jamais apparaître dans un log ni une erreur.
 
-export interface TchapConfig {
+// Le compte de service, sans salon : l'assistant répond dans plusieurs salons.
+export interface TchapAccount {
   homeserverUrl: string;
   accessToken: string;
+}
+
+export interface TchapConfig extends TchapAccount {
   roomId: string;
 }
 
@@ -16,19 +20,43 @@ export interface SendOptions {
   timeoutMs?: number;
 }
 
-// Une variable absente ou vide : l'envoi n'est pas configuré.
+export interface RequestOptions {
+  fetch: Fetch;
+  timeoutMs?: number;
+}
+
+// Une variable absente ou vide : le compte n'est pas configuré.
+export function parseTchapAccount(
+  env: Record<string, string | undefined>,
+): TchapAccount | undefined {
+  const homeserverUrl = env.TCHAP_HOMESERVER_URL?.trim();
+  const accessToken = env.TCHAP_ACCESS_TOKEN?.trim();
+  if (!homeserverUrl || !accessToken) return undefined;
+  return { homeserverUrl, accessToken };
+}
+
 export function parseTchapConfig(
   env: Record<string, string | undefined>,
 ): TchapConfig | undefined {
-  const homeserverUrl = env.TCHAP_HOMESERVER_URL?.trim();
-  const accessToken = env.TCHAP_ACCESS_TOKEN?.trim();
+  const account = parseTchapAccount(env);
   const roomId = env.TCHAP_ROOM_ID?.trim();
-  if (!homeserverUrl || !accessToken || !roomId) return undefined;
-  return { homeserverUrl, accessToken, roomId };
+  if (!account || !roomId) return undefined;
+  return { ...account, roomId };
 }
 
 export type TchapMessageContent =
-  | { msgtype: "m.text"; body: string }
+  | {
+      msgtype: "m.text";
+      body: string;
+      // Réponse dans un fil. `is_falling_back` : un client sans fils
+      // l'affiche comme une réponse au message cité.
+      "m.relates_to"?: {
+        rel_type: "m.thread";
+        event_id: string;
+        is_falling_back: true;
+        "m.in_reply_to": { event_id: string };
+      };
+    }
   | {
       msgtype: "m.image";
       body: string;
@@ -43,7 +71,7 @@ export interface TchapMedia {
   filename: string;
 }
 
-function homeserverBase(config: TchapConfig): string {
+export function homeserverBase(config: TchapAccount): string {
   return config.homeserverUrl.replace(/\/+$/, "");
 }
 
@@ -84,7 +112,7 @@ function parseContentUri(json: unknown): string {
 export async function uploadTchapMedia(
   config: TchapConfig,
   { bytes, contentType, filename }: TchapMedia,
-  { fetch, timeoutMs = 30_000 }: { fetch: Fetch; timeoutMs?: number },
+  { fetch, timeoutMs = 30_000 }: RequestOptions,
 ): Promise<string> {
   const url = `${homeserverBase(config)}/_matrix/media/v3/upload?filename=${encodeURIComponent(filename)}`;
   const response = await fetch(url, {
