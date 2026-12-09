@@ -80,6 +80,14 @@ export function ReaderPageCard({
   );
 }
 
+function reportHref(page: ReaderPage): string {
+  const query = new URLSearchParams({
+    notebook: page.notebookId,
+    page: String(page.number),
+  });
+  return `/report?${query}`;
+}
+
 // La source de la page (cahier et page) et le bouton « Signaler ».
 function ReaderPageFooter({
   page,
@@ -106,7 +114,7 @@ function ReaderPageFooter({
         <strong>Page {page.number}</strong>
       </p>
       <Link
-        href="/report"
+        href={reportHref(page)}
         className={fr.cx("fr-btn", "fr-btn--tertiary-no-outline", "fr-btn--sm")}
       >
         Signaler

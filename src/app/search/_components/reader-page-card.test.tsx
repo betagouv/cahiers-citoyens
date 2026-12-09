@@ -42,7 +42,7 @@ describe("ReaderPageCard", () => {
     );
     expect(html).toContain("<strong>Page 3</strong>");
     expect(html).toMatch(
-      /href="\/report"[^>]*>Signaler<span class="fr-sr-only"> la page 3 du Cahier 1<\/span><\/a>/,
+      /href="\/report\?notebook=CC_A&amp;page=3"[^>]*>Signaler<span class="fr-sr-only"> la page 3 du Cahier 1<\/span><\/a>/,
     );
   });
 

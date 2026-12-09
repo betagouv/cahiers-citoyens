@@ -120,7 +120,7 @@ describe("MunicipalityResults", () => {
     expect(html).toContain(
       'href="/search?place=25462&amp;display=continuous&amp;page=3"',
     );
-    expect(html).not.toContain("page=4");
+    expect(html).not.toContain("continuous&amp;page=4");
     expect(html).toContain(
       'href="/search?place=25462&amp;notebook=CC_A&amp;display=continuous">Cahier 1 (10 pages)',
     );
