@@ -19,4 +19,33 @@ describe("askInstructions", () => {
       "text est long : ne jamais le sélectionner en entier",
     );
   });
+
+  it("demande du Markdown court, des mots et des dates de Paris", () => {
+    expect(instructions).toContain("en Markdown court");
+    expect(instructions).toContain("Pas de titre (#), pas de tableau");
+    expect(instructions).toContain(
+      "  - notebooks.status : published → en ligne, withdrawn → retiré",
+    );
+    expect(instructions).toContain(
+      "  - reports.status : open → à traiter, hidden → page masquée, kept → laissée en ligne",
+    );
+    expect(instructions).toContain("n’utilise pas AT TIME ZONE");
+    expect(instructions).toContain("« 9 déc. à 17:33 »");
+    expect(instructions).toContain(
+      "identifiant Matrix tel quel (@nom:serveur)",
+    );
+  });
+
+  it("lie les pages citées à l'adresse du site", () => {
+    expect(askInstructions("https://cahiers.test")).toContain(
+      "[cahier <id>, page <n>](https://cahiers.test/notebooks/<id>#page-<n>)",
+    );
+  });
+
+  it("cite les cahiers sans lien sans adresse du site", () => {
+    expect(instructions).toContain(
+      "- Cite un cahier par son identifiant, sans lien.",
+    );
+    expect(instructions).not.toContain("/notebooks/");
+  });
 });

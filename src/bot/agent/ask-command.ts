@@ -66,6 +66,7 @@ export async function runAskCli(
     const outcome = await askDatabase(question, {
       model: createAskModel(config, runtime.fetch),
       runQuery: (sql) => runReadOnlyQuery(pool, sql),
+      siteUrl: config.siteUrl,
       onQuery(sql, result) {
         count += 1;
         runtime.out(`-- Requête ${count}\n${sql}\n${resultLine(result)}\n`);

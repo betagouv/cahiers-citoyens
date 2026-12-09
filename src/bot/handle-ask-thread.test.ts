@@ -48,7 +48,13 @@ function answered(root: string, followUp: boolean) {
     [
       "send",
       ROOM,
-      { ...threadReply("12 cahiers.", root, "$f"), [ANSWER_KEY]: true },
+      {
+        ...threadReply("12 cahiers.", root, "$f"),
+        format: "org.matrix.custom.html",
+        formatted_body: "<p>12 cahiers.</p>",
+        "m.mentions": {},
+        [ANSWER_KEY]: true,
+      },
       "reply-$f",
     ],
     [

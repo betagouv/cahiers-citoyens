@@ -6,6 +6,7 @@ const CONFIG = {
   baseUrl: "https://albert.test/v1",
   apiKey: "cle-fictive",
   model: "modele-fictif",
+  siteUrl: "https://cahiers.test",
 };
 
 function completion(message: Record<string, unknown>, finishReason: string) {
@@ -88,9 +89,13 @@ describe("createBotAsk", () => {
     expect(queries).toEqual([
       "begin read only",
       "set local statement_timeout = '5s'",
+      "set local timezone = 'Europe/Paris'",
       "select count(*) as total from notebooks",
       "rollback",
     ]);
+    expect(String(fakeFetch.mock.calls[0][1]?.body)).toContain(
+      "https://cahiers.test/notebooks/<id>#page-<n>",
+    );
     expect(String(fakeFetch.mock.calls[1][1]?.body)).toContain(
       '\\"total\\":\\"3\\"',
     );

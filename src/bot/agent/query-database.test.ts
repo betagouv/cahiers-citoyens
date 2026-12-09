@@ -31,7 +31,11 @@ function fakePool(
   };
 }
 
-const TRANSACTION = ["begin read only", "set local statement_timeout = '5s'"];
+const TRANSACTION = [
+  "begin read only",
+  "set local statement_timeout = '5s'",
+  "set local timezone = 'Europe/Paris'",
+];
 
 describe("runReadOnlyQuery", () => {
   it("lance la requête dans une transaction en lecture seule, puis l'annule", async () => {
@@ -110,7 +114,7 @@ describe("shapeRows", () => {
     expect(result.status === "rows" && result.rows.length).toBe(MAX_ROWS);
   });
 
-  it("coupe les longs textes et sérialise les objets", () => {
+  it("coupe les longs textes, sérialise les objets et donne les instants à l’heure de Paris", () => {
     const at = new Date("2026-01-02T03:04:05Z");
 
     expect(
@@ -131,7 +135,7 @@ describe("shapeRows", () => {
         {
           text: `${"a".repeat(299)}…`,
           short: "b",
-          at,
+          at: "2026-01-02 04:04",
           count: 3,
           empty: null,
           params: '{"tool":"ask"}',

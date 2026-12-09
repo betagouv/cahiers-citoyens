@@ -85,6 +85,9 @@ export interface TchapTextContent {
     "m.in_reply_to": { event_id: string };
   };
   // Page visée, sur un signalement ou un message qui porte un bouton.
+  // Comptes notifiés. Vide, le message ne notifie personne, même s'il cite
+  // des comptes : les clients n'y cherchent plus de nom.
+  "m.mentions"?: { user_ids?: string[] };
   [REPORT_KEY]?: ReportKeyContent;
   [ANSWER_KEY]?: true;
 }

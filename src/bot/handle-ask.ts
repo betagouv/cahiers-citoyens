@@ -3,6 +3,7 @@ import type { FetchedEvent } from "../lib/tchap-account";
 import type { ConversationTurn } from "./agent/ask-database";
 import type { BotAskOutcome, BotDeps } from "./bot-deps";
 import type { BotAction } from "./decide";
+import { type FormattedText, formatMarkdown } from "./markdown-message";
 import { threadReply } from "./page-action";
 import { acknowledged, errorMessage, sendReply } from "./respond";
 import { questionHistory } from "./thread-history";
@@ -23,14 +24,15 @@ export const ASK_FAILED_REPLY =
 export const ASK_UNCONFIGURED_REPLY =
   "Je ne peux pas encore répondre aux questions : l’accès au modèle de langue n’est pas configuré.";
 
-function replyOf(outcome: BotAskOutcome): string {
+// La réponse du modèle est en Markdown ; les messages fixes, en texte.
+function replyOf(outcome: BotAskOutcome): FormattedText | { body: string } {
   switch (outcome.status) {
     case "answered":
-      return truncate(outcome.answer, MAX_ANSWER_LENGTH);
+      return formatMarkdown(truncate(outcome.answer, MAX_ANSWER_LENGTH));
     case "failed":
-      return ASK_FAILED_REPLY;
+      return { body: ASK_FAILED_REPLY };
     case "unconfigured":
-      return ASK_UNCONFIGURED_REPLY;
+      return { body: ASK_UNCONFIGURED_REPLY };
   }
 }
 
@@ -62,10 +64,14 @@ async function answer(
   if (outcome.status === "failed") {
     deps.log({ event: "bot.ask-failed", error: outcome.error });
   }
+  const reply = replyOf(outcome);
+  // `m.mentions` vide : un modérateur cité dans la réponse n'est pas notifié.
   const sent = await sendReply(
     roomId,
     {
-      ...threadReply(replyOf(outcome), action.threadRootId, eventId),
+      ...threadReply(reply.body, action.threadRootId, eventId),
+      ...reply,
+      "m.mentions": {},
       [ANSWER_KEY]: true,
     },
     `reply-${eventId}`,

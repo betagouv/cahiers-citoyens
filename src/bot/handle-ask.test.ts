@@ -11,8 +11,20 @@ import { ANSWER_KEY } from "../lib/tchap";
 import { threadReply } from "./page-action";
 import { BOT, ROOM, fakeDeps } from "./test-bot-deps";
 
-function answerReply(text: string, root = "$q", inReplyTo = "$q") {
-  return { ...threadReply(text, root, inReplyTo), [ANSWER_KEY]: true };
+function fixedReply(text: string) {
+  return {
+    ...threadReply(text, "$q", "$q"),
+    "m.mentions": {},
+    [ANSWER_KEY]: true,
+  };
+}
+
+function answerReply(body: string, html = `<p>${body}</p>`) {
+  return {
+    ...fixedReply(body),
+    format: "org.matrix.custom.html",
+    formatted_body: html,
+  };
 }
 
 const MODERATOR = "@modo:matrix.test";
@@ -59,6 +71,27 @@ describe("handleAsk", () => {
     ]);
   });
 
+  it("met en page le Markdown sans notifier le modérateur cité", async () => {
+    const deps = fakeDeps("s1", []);
+    deps.ask = async () => ({
+      status: "answered",
+      answer: "**1** signalement, traité par @modo:matrix.test.",
+      queries: [],
+    });
+
+    await handleAsk(ASK, BOT, deps);
+
+    expect(deps.trace[0]).toEqual([
+      "send",
+      ROOM,
+      answerReply(
+        "1 signalement, traité par @modo:matrix.test.",
+        '<p><strong>1</strong> signalement, traité par <a href="https://matrix.to/#/@modo:matrix.test">@modo:matrix.test</a>.</p>',
+      ),
+      "reply-$q",
+    ]);
+  });
+
   it("coupe une réponse trop longue", async () => {
     const deps = fakeDeps("s1", []);
     deps.ask = async () => ({
@@ -89,7 +122,7 @@ describe("handleAsk", () => {
 
     expect(deps.trace).toEqual([
       ["log", { event: "bot.ask-failed", error: "Albert en 503" }],
-      ["send", ROOM, answerReply(ASK_FAILED_REPLY), "reply-$q"],
+      ["send", ROOM, fixedReply(ASK_FAILED_REPLY), "reply-$q"],
       audit(
         { queries: "select 1\n\nselect 2", error: "Albert en 503" },
         "failed",
@@ -104,7 +137,7 @@ describe("handleAsk", () => {
     await handleAsk(ASK, BOT, deps);
 
     expect(deps.trace).toEqual([
-      ["send", ROOM, answerReply(ASK_UNCONFIGURED_REPLY), "reply-$q"],
+      ["send", ROOM, fixedReply(ASK_UNCONFIGURED_REPLY), "reply-$q"],
       audit({ queries: "" }, "unconfigured"),
     ]);
   });
