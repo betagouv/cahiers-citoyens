@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { type Fetch, parseTchapConfig, sendTchapMessage } from "./tchap";
+import {
+  type Fetch,
+  type TchapMessageContent,
+  parseTchapConfig,
+  sendTchapMessage,
+  uploadTchapMedia,
+} from "./tchap";
 
 const CONFIG = {
   homeserverUrl: "https://matrix.test/",
@@ -38,7 +44,11 @@ describe("sendTchapMessage", () => {
       Promise.resolve(new Response("{}", { status: 200 })),
     );
 
-    await sendTchapMessage(CONFIG, "Bonjour", { fetch, txnId: "txn/1" });
+    await sendTchapMessage(
+      CONFIG,
+      { msgtype: "m.text", body: "Bonjour" },
+      { fetch, txnId: "txn/1" },
+    );
 
     const [[url, init]] = fetch.mock.calls;
     expect(url).toBe(
@@ -64,7 +74,94 @@ describe("sendTchapMessage", () => {
     );
 
     await expect(
-      sendTchapMessage(CONFIG, "Bonjour", { fetch, txnId: "1" }),
+      sendTchapMessage(
+        CONFIG,
+        { msgtype: "m.text", body: "Bonjour" },
+        { fetch, txnId: "1" },
+      ),
     ).rejects.toThrow(/^Tchap en 403$/);
+  });
+
+  it("poste un m.image qui cite le média déposé", async () => {
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response("{}")));
+    const content: TchapMessageContent = {
+      msgtype: "m.image",
+      body: "CC_A-page-3.jpg",
+      url: "mxc://matrix.test/abc",
+      info: { mimetype: "image/jpeg", size: 3, w: 800, h: 1200 },
+    };
+
+    await sendTchapMessage(CONFIG, content, { fetch, txnId: "2" });
+
+    const [[, init]] = fetch.mock.calls;
+    expect(JSON.parse(String(init.body))).toEqual({
+      msgtype: "m.image",
+      body: "CC_A-page-3.jpg",
+      url: "mxc://matrix.test/abc",
+      info: { mimetype: "image/jpeg", size: 3, w: 800, h: 1200 },
+    });
+  });
+});
+
+describe("uploadTchapMedia", () => {
+  const MEDIA = {
+    bytes: new Uint8Array([1, 2, 3]),
+    contentType: "image/png",
+    filename: "CC A/page 3.png",
+  };
+
+  it("dépose les octets et renvoie l'adresse mxc://", async () => {
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(Response.json({ content_uri: "mxc://matrix.test/abc" })),
+    );
+
+    await expect(uploadTchapMedia(CONFIG, MEDIA, { fetch })).resolves.toBe(
+      "mxc://matrix.test/abc",
+    );
+
+    const [[url, init]] = fetch.mock.calls;
+    expect(url).toBe(
+      "https://matrix.test/_matrix/media/v3/upload?filename=CC%20A%2Fpage%203.png",
+    );
+    expect(init).toMatchObject({
+      method: "POST",
+      headers: {
+        authorization: "Bearer jeton-fictif",
+        "content-type": "image/png",
+      },
+    });
+    expect(init.body).toEqual(new Uint8Array([1, 2, 3]));
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("lève sur une réponse en erreur, sans le jeton", async () => {
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(new Response(null, { status: 413 })),
+    );
+
+    await expect(uploadTchapMedia(CONFIG, MEDIA, { fetch })).rejects.toThrow(
+      /^Tchap en 413$/,
+    );
+  });
+
+  it.each([
+    ["sans content_uri", {}],
+    ["avec un content_uri non textuel", { content_uri: 42 }],
+    ["avec un content_uri hors mxc://", { content_uri: "https://x.test/a" }],
+    ["avec un corps null", null],
+  ])("lève sur une réponse %s", async (_case, json) => {
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json(json)));
+
+    await expect(uploadTchapMedia(CONFIG, MEDIA, { fetch })).rejects.toThrow(
+      "Tchap : réponse d'envoi de média invalide",
+    );
+  });
+
+  it("lève sur une réponse qui n'est pas du JSON", async () => {
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response("<html>")));
+
+    await expect(uploadTchapMedia(CONFIG, MEDIA, { fetch })).rejects.toThrow(
+      SyntaxError,
+    );
   });
 });
