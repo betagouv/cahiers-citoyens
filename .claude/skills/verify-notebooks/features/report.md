@@ -1,9 +1,10 @@
 # Signalement d'une page
 
-Le bouton `Signaler` d'une page lue dans la recherche par commune mène à `/report?notebook=<id>&page=<n>`. La page affiche le titre `Signaler une page`, la ligne `Page signalée : <Commune> (<dép.>) : cahier citoyen, page <n>` (titre du cahier comme sur sa page, `Cahier <id>` sans commune ; lien vers `/notebooks/<id>#page-<n>`) et un formulaire DSFR : trois boutons radio obligatoires sous `Que voulez-vous signaler ?`, une zone `Précisez (facultatif)` de 1000 caractères au plus, le bouton `Envoyer le signalement`. L'envoi passe par une Server Action (`src/app/report/actions.ts`, `src/lib/page-report/`) qui poste un message en texte brut dans un salon Tchap via l'API client Matrix (`src/lib/tchap.ts`), puis l'image en ligne de la page en message `m.image` (`src/lib/page-report/report-image.ts`). Le résultat s'affiche en alerte DSFR au-dessus du formulaire, dans une zone `role="status"` qui prend le focus.
+Le bouton `Signaler` d'une page lue dans la recherche par commune ouvre une modale DSFR (`src/app/search/_components/report-dialog.tsx`, `dialog#report-<id>-<n>`) : titre `Signaler une page`, ligne `Page signalée : <libellé du cahier>, page <n>`, puis le même formulaire que la page `/report`. L'URL ne change pas. La page `/report?notebook=<id>&page=<n>` reste accessible par adresse directe et affiche le titre `Signaler une page`, la ligne `Page signalée : <Commune> (<dép.>) : cahier citoyen, page <n>` (titre du cahier comme sur sa page, `Cahier <id>` sans commune ; lien vers `/notebooks/<id>#page-<n>`) et un formulaire DSFR : trois boutons radio obligatoires sous `Que voulez-vous signaler ?`, une zone `Précisez (facultatif)` de 1000 caractères au plus, le bouton `Envoyer le signalement`. L'envoi passe par une Server Action (`src/app/report/actions.ts`, `src/lib/page-report/`) qui poste un message en texte brut dans un salon Tchap via l'API client Matrix (`src/lib/tchap.ts`), puis l'image en ligne de la page en message `m.image` (`src/lib/page-report/report-image.ts`). Le résultat s'affiche en alerte DSFR au-dessus du formulaire, dans une zone `role="status"` qui prend le focus.
 
 ## Sub-features
 
+- `report-modal` : sur `/search?place=<code>`, cliquer `Signaler` au pied d'une page ouvre la modale (le `dialog` passe en `open`, le focus y entre) ; `Fermer` ou Échap la referme. Chaque page a sa propre modale.
 - `report-form` : `/report?notebook=<id>&page=<n>` sur un cahier publié montre le formulaire ; les motifs sont `La transcription ne correspond pas à la page manuscrite`, `L’image est illisible`, `Ce contenu ne devrait pas être publié`. Pas d'encart `Page provisoire`.
 - `report-help` : `/report` sans paramètres, avec une page qui n’est pas un entier ≥ 1 ou absente du cahier, ou un cahier inconnu ou retiré : le titre, puis un texte qui renvoie au bouton `Signaler` sous une page des résultats de recherche. Aucun formulaire.
 - `report-sent` : avec les `TCHAP_*` configurées, alerte succès `Merci, votre signalement a été transmis.` ; le formulaire disparaît. Le message posté : `Signalement : <motif>`, `Cahier <id>, page <n>`, l'URL complète de la page, puis `Commentaire : …` s'il y en a un. Juste après, l'image scannée de la page, affichée dans le salon, nommée `<id>-page-<n>.jpg` (ou `.png`). Si l'image manque ou que son envoi échoue, seule une ligne `{"event":"report.image-failed",…}` part sur la sortie d'erreur : l'alerte reste celle du succès.
@@ -13,14 +14,14 @@ Le bouton `Signaler` d'une page lue dans la recherche par commune mène à `/rep
 
 ## How to get to it (user POV)
 
-- Recherche par commune (`/search?place=<code INSEE>`), bouton `Signaler` au pied d'une page.
+- Recherche par commune (`/search?place=<code INSEE>`), bouton `Signaler` au pied d'une page : modale.
 - Adresse directe `/report?notebook=<id>&page=<n>`.
 
 ## Driving it with agent-browser
 
 Préconditions : base migrée, au moins un cahier publié (`select id from notebooks where status = 'published' limit 1`).
 
-- **Depuis la recherche.** `notebooks-verify shot report-entry "/search?place=<code>"`, cliquer `Signaler` : l'URL devient `/report?notebook=<id>&page=<n>`.
+- **Depuis la recherche.** `notebooks-verify shot report-entry "/search?place=<code>"`, cliquer `Signaler` : l'URL ne change pas, un `dialog` `Signaler une page` s'ouvre avec le formulaire. Les alertes s'affichent dans la modale.
 - **Formulaire.** `notebooks-verify shot report-form "/report?notebook=<id>&page=1"` : le `snapshot` a le `heading` `Signaler une page`, le lien `<Commune> (<dép.>) : cahier citoyen, page 1`, un `radiogroup` de trois `radio`, la zone `Précisez (facultatif)` et le bouton `Envoyer le signalement`.
 - **Envoi sans Tchap (local).** Sans `TCHAP_*` dans `.env.local`, cocher un motif et envoyer : le `status` contient `Le signalement n’a pas pu être envoyé. Réessayez plus tard.`, et le log du serveur a la ligne `report.unsent` avec le signalement. C'est le comportement attendu en local.
 - **Limite.** Renvoyer aussitôt : `Trop de signalements en même temps. Réessayez dans un instant.` ; après 10 s, de nouveau l'alerte précédente.
