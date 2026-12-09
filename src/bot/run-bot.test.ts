@@ -15,7 +15,7 @@ function mention(eventId: string): RoomMessage {
     roomId: ROOM,
     eventId,
     sender: "@alice:matrix.test",
-    body: "Bonjour",
+    body: BOT,
     formattedBody: undefined,
     mentionedUserIds: [BOT],
     threadRootId: undefined,
@@ -45,7 +45,7 @@ describe("runBot", () => {
     const deps = fakeDeps("s1", [
       batch("s2", {
         events: [
-          { ...mention("$q"), mentionedUserIds: [] },
+          { ...mention("$q"), body: "Bonjour", mentionedUserIds: [] },
           { ...mention("$q2"), threadRootId: "$racine" },
         ],
       }),
@@ -85,6 +85,24 @@ describe("runBot", () => {
       ["typing", ROOM, BOT, false],
       ["token", "s2"],
     ]);
+  });
+
+  it("fait répondre à la question d'un modérateur", async () => {
+    const deps = fakeDeps("s1", [
+      batch("s2", {
+        events: [
+          {
+            ...mention("$q"),
+            sender: "@modo:matrix.test",
+            body: `${BOT} combien de cahiers ?`,
+          },
+        ],
+      }),
+    ]);
+
+    await runBot(SETTINGS, deps);
+
+    expect(deps.trace).toContainEqual(["ask", "combien de cahiers ?"]);
   });
 
   it("inscrit un envoi échoué au journal et poursuit le lot", async () => {

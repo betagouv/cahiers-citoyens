@@ -311,7 +311,8 @@ export const botState = pgTable("bot_state", {
     .defaultNow(),
 });
 
-// Chaque demande traitée par l'assistant Tchap, sans le texte du message.
+// Chaque demande traitée par l'assistant Tchap, sans le texte du message,
+// sauf la question posée sur la base (outil `ask`, tronquée).
 export const botAudit = pgTable("bot_audit", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),

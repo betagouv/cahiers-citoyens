@@ -139,6 +139,7 @@ describe("runBotJob", () => {
     await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
 
     expect(runtime.lines).toEqual([
+      { event: "bot.ask-unconfigured" },
       { event: "bot.started", user: "@bot:matrix.test" },
     ]);
     expect(runtime.urls).toEqual([
@@ -248,6 +249,7 @@ describe("runBotJob", () => {
 
     await expect(runBotJob(ENV, runtime)).resolves.toBe(1);
     expect(runtime.lines).toEqual([
+      { event: "bot.ask-unconfigured" },
       { event: "bot.failed", error: "Tchap en 401" },
     ]);
     expect(fake.ended).toBe(true);
@@ -258,7 +260,10 @@ describe("runBotJob", () => {
     runtime.fetch = () => Promise.reject("coupure");
 
     await expect(runBotJob(ENV, runtime)).resolves.toBe(1);
-    expect(runtime.lines).toEqual([{ event: "bot.failed", error: "coupure" }]);
+    expect(runtime.lines).toEqual([
+      { event: "bot.ask-unconfigured" },
+      { event: "bot.failed", error: "coupure" },
+    ]);
   });
 });
 

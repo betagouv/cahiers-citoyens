@@ -189,9 +189,9 @@ Sans l'une d'elles, le formulaire répond que le signalement n'a pas pu être en
 
 ### Assistant Tchap
 
-Le processus `worker` du `Procfile` (`src/bot/tchap.ts`, compilé en `dist/jobs/tchap-bot.mjs`) suit les salons du compte de service par `/sync` en attente longue. Il répond à toute mention, dans les salons autorisés et dans un fil : il pose d'abord 👀 sur le message, puis Tchap l'affiche « en train d'écrire » pendant qu'il prépare sa réponse. Il garde le jeton de synchronisation dans `bot_state` : après un redémarrage, il reprend là où il s'était arrêté, et au tout premier démarrage il ne répond pas à l'historique. Chaque réponse, envoyée ou échouée, est inscrite dans `bot_audit`, sans le texte du message.
+Le processus `worker` du `Procfile` (`src/bot/tchap.ts`, compilé en `dist/jobs/tchap-bot.mjs`) suit les salons du compte de service par `/sync` en attente longue. Il répond à toute mention, dans les salons autorisés et dans un fil : il pose d'abord 👀 sur le message, puis Tchap l'affiche « en train d'écrire » pendant qu'il prépare sa réponse. Il garde le jeton de synchronisation dans `bot_state` : après un redémarrage, il reprend là où il s'était arrêté, et au tout premier démarrage il ne répond pas à l'historique. Chaque réponse, envoyée ou échouée, est inscrite dans `bot_audit`, sans le texte du message, sauf la question posée à l'assistant (voir « Questions sur la base »).
 
-L'assistant lit la base, il n'y écrit jamais. Il la lit avec un utilisateur Postgres en lecture seule (`DATABASE_READONLY_URL`), et toute écriture passe par l'API du site, protégée par un jeton partagé (`BOT_API_TOKEN`). L'assistant lira bientôt du texte qui vient du public, les commentaires des signalements : une injection dans ce texte ne doit pouvoir ni écrire en base, ni atteindre un autre secret. Il tourne donc dans une app Scalingo à part, qui n'a ni `DATABASE_URL`, ni clé S3, ni aucun autre secret du site (voir « App de l'assistant »).
+L'assistant lit la base, il n'y écrit jamais. Il la lit avec un utilisateur Postgres en lecture seule (`DATABASE_READONLY_URL`), et toute écriture passe par l'API du site, protégée par un jeton partagé (`BOT_API_TOKEN`). L'assistant lira bientôt du texte qui vient du public, les commentaires des signalements : une injection dans ce texte ne doit pouvoir ni écrire en base, ni atteindre un autre secret. Ses outils sont bornés en conséquence : le modèle n'exécute pas de code, il n'a qu'un outil, du SQL en lecture seule. L'assistant tourne dans le `worker` de l'app du site, dont il partage l'environnement : au démarrage, `src/bot/bot-env.ts` efface toutes les variables hors liste blanche (`TCHAP_*`, `BOT_*`, `ALBERT_*`, `DATABASE_READONLY_URL` et celles du système), dont `DATABASE_URL`, les `S3_*` et les autres jetons du site (voir « Mise en place de l'assistant »).
 
 Les routes de l'API, toutes sous `/api/bot/` (`src/app/api/bot/`, contrat dans `src/lib/bot-api/contract.ts`) :
 
@@ -211,11 +211,36 @@ Le même texte cliqué par un autre compte, ou posé sur un autre message, est i
 
 Pour un signalement plus ancien, sans bouton, un modérateur mentionne l'assistant dans son fil avec « masque » (ou « cache », « dépublie ») ou « démasque » (ou « remets en ligne », « réaffiche »). Accents et majuscules ne comptent pas. L'assistant relit le message en tête du fil, où la page vient de la clé ou, à défaut, de la ligne `Cahier <id>, page <n>`, puis agit comme pour un clic : même réponse, même bouton inverse.
 
-Le salon des signalements (`TCHAP_ROOM_ID`) doit donc figurer dans `TCHAP_BOT_ROOM_IDS`. Une mention sans commande reçoit l'aide. Une commande hors d'un fil, d'un compte qui n'est pas modérateur, ou dans un fil qui ne commence pas par un signalement, reçoit une réponse qui le dit.
+Le salon des signalements (`TCHAP_ROOM_ID`) doit donc figurer dans `TCHAP_BOT_ROOM_IDS`. Une mention seule, sans autre texte, reçoit l'aide. Une commande hors d'un fil, d'un compte qui n'est pas modérateur, ou dans un fil qui ne commence pas par un signalement, reçoit une réponse qui le dit.
+
+#### Questions sur la base
+
+Un modérateur mentionne l'assistant avec une question, dans un fil ou hors fil : « combien de cahiers sont publiés ? », « quelles communes ont le plus de pages masquées ? ». L'assistant pose 👀, s'affiche « en train d'écrire », puis répond en français, en quelques phrases, dans le fil du message (ou dans un nouveau fil dont le message devient la racine). Tout texte après la mention qui n'est pas une commande est une question. Un texte qui contient « ? » ou commence par un mot interrogatif (« combien », « quelles », « liste »…) est toujours une question, même s'il contient « masqué » : il ne masque jamais rien. Un compte hors de `TCHAP_MODERATOR_IDS` reçoit « Seul un modérateur peut me poser des questions sur les cahiers. »
+
+Le modèle (Albert, API compatible OpenAI, appelée par le Vercel AI SDK, `src/bot/agent/`) reçoit des consignes en français et le schéma de la base, tiré du schéma Drizzle (`src/bot/agent/schema-description.ts`) : chaque table et vue avec ses colonnes et leur type, et une note pour les tables utiles. Il dispose d'un seul outil, `query_database({sql})`, et de 6 appels au plus, le dernier sans outil pour l'obliger à conclure. Chaque requête :
+
+- tourne sur la connexion en lecture seule (`DATABASE_READONLY_URL`), dans une transaction `BEGIN READ ONLY` avec `SET LOCAL statement_timeout = '5s'`, annulée à la fin (`ROLLBACK`) ;
+- est refusée si elle contient un `;` ailleurs qu'à la fin, pour qu'elle ne puisse pas clore la transaction ;
+- rend au plus 50 lignes en JSON, chaque cellule coupée à 300 caractères, avec `truncatedRows` et `truncatedCells` quand c'est le cas ;
+- rend une erreur SQL au modèle, en texte, pour qu'il corrige sa requête.
+
+La réponse est coupée à 3000 caractères. Si le modèle ou la base échouent, l'assistant répond « Je n’ai pas pu répondre à cette question. Réessayez dans un moment, ou reformulez-la. » et écrit `bot.ask-failed` sur la sortie d'erreur. La ligne de `bot_audit` porte l'outil `ask`, la question (500 caractères au plus) et les requêtes lancées (1000 caractères au plus) dans `params`, et `answered` ou `failed` dans `outcome`.
+
+Le vrai garde-fou est l'utilisateur Postgres en lecture seule : la transaction `READ ONLY`, le délai et le refus du `;` s'y ajoutent. Le modèle ne voit que ce que cet utilisateur peut lire (voir « Mise en place de l'assistant ») et n'a aucun autre outil : ni réseau, ni écriture, ni secret.
+
+Variables : `ALBERT_API_KEY`, `ALBERT_BASE_URL` (facultative, l'API publique d'Albert par défaut) et `BOT_CHAT_MODEL` (facultative, `gpt-oss-120b` par défaut). Le modèle doit savoir appeler des outils. Sans `ALBERT_API_KEY`, l'assistant écrit `{"event":"bot.ask-unconfigured"}` une fois au démarrage, répond aux questions « Je ne peux pas encore répondre aux questions : l’accès au modèle de langue n’est pas configuré. », et les boutons et commandes marchent comme avant.
+
+En local, la même question se pose sans Tchap, en ligne de commande. Elle n'utilise que `DATABASE_READONLY_URL`, jamais `DATABASE_URL`, et affiche chaque requête lancée, son nombre de lignes ou son erreur, puis la réponse :
+
+```bash
+bun --env-file=<fichier d'environnement> src/bot/agent/ask-cli.ts "combien de cahiers sont publiés ?"
+```
+
+Code de sortie : 0 pour une réponse, 1 pour un échec ou une variable manquante, 2 sans question.
 
 Variables : `TCHAP_HOMESERVER_URL` et `TCHAP_ACCESS_TOKEN` (comme pour les signalements), `DATABASE_READONLY_URL` (l'utilisateur en lecture seule), `BOT_API_URL` (l'adresse du site, sans chemin), `BOT_API_TOKEN` (le même jeton que sur le site, par exemple `openssl rand -hex 32`), `TCHAP_BOT_ROOM_IDS` (identifiants des salons où il répond, séparés par des virgules) et `TCHAP_MODERATOR_IDS` (comptes qui peuvent masquer une page ou la remettre en ligne, séparés par des virgules ; vide, personne ne le peut). Le compte doit être invité ou membre de chaque salon listé : il accepte seul les invitations vers ces salons, et ignore les autres. Seuls les salons non chiffrés sont pris en charge. Tchap chiffre d'office un salon créé avec le preset `private_chat` : un salon sur invitation non chiffré se crée avec le preset `public_chat` et, dans `initial_state`, un événement `m.room.join_rules` à `invite`.
 
-Il ne lit pas `DATABASE_URL`. S'il lui manque une variable obligatoire, il écrit `{"event":"bot.unconfigured","missing":[…]}` sur la sortie d'erreur, avec le nom des variables absentes et jamais leur valeur, puis sort en échec. Une adresse invalide dans `DATABASE_READONLY_URL` ou `BOT_API_URL` donne `bot.failed`, sans recopier l'adresse. Ses autres lignes JSON : `bot.started` au démarrage, `bot.cycle-failed` quand un cycle échoue (il attend alors de 5 à 60 s avant de reprendre), `bot.reply-failed`, `bot.react-failed` (une réaction, 👀 ou bouton, n'a pas pu être posée), `bot.join-failed`, `bot.lookup-failed` (un message à relire est introuvable), `bot.action-failed` (l'API du site refuse un masquage), et `bot.failed` s'il ne peut pas démarrer. Il s'arrête sur `SIGTERM` ou `SIGINT` à la fin du cycle en cours.
+Il ne lit pas `DATABASE_URL`. S'il lui manque une variable obligatoire, il écrit `{"event":"bot.unconfigured","missing":[…]}` sur la sortie d'erreur, avec le nom des variables absentes et jamais leur valeur, puis sort en échec. Une adresse invalide dans `DATABASE_READONLY_URL` ou `BOT_API_URL` donne `bot.failed`, sans recopier l'adresse. Ses autres lignes JSON : `bot.started` au démarrage, `bot.cycle-failed` quand un cycle échoue (il attend alors de 5 à 60 s avant de reprendre), `bot.reply-failed`, `bot.react-failed` (une réaction, 👀 ou bouton, n'a pas pu être posée), `bot.join-failed`, `bot.lookup-failed` (un message à relire est introuvable), `bot.action-failed` (l'API du site refuse un masquage), `bot.ask-failed` (une question sans réponse), `bot.ask-unconfigured` (pas d'`ALBERT_API_KEY`), et `bot.failed` s'il ne peut pas démarrer. Il s'arrête sur `SIGTERM` ou `SIGINT` à la fin du cycle en cours.
 
 En local, après `bun run build` :
 
@@ -227,9 +252,9 @@ DATABASE_READONLY_URL=postgres://lecteur@localhost:5432/cahiers BOT_API_URL=http
 
 Puis mentionner le compte dans un salon listé : la réponse arrive dans un fil.
 
-#### App de l'assistant
+#### Mise en place de l'assistant
 
-L'assistant se déploie depuis ce même dépôt, dans une seconde app Scalingo, avec le même `git push`. Mise en place :
+L'assistant tourne dans le `worker` de l'app du site. Mise en place :
 
 1. Créer l'utilisateur en lecture seule sur la base du site, avec au moins le droit de lire `bot_state` :
 
@@ -239,11 +264,14 @@ L'assistant se déploie depuis ce même dépôt, dans une seconde app Scalingo, 
    GRANT SELECT ON bot_state TO bot_reader;
    ```
 
-2. Sur l'app du site : ajouter `BOT_API_TOKEN`. Retirer `TCHAP_BOT_ROOM_IDS` et `TCHAP_MODERATOR_IDS`, que le site ne lit pas, et mettre le `worker` à 0.
-3. Sur l'app de l'assistant, sans addon PostgreSQL : `TCHAP_HOMESERVER_URL`, `TCHAP_ACCESS_TOKEN`, `TCHAP_BOT_ROOM_IDS`, `TCHAP_MODERATOR_IDS`, `DATABASE_READONLY_URL` (l'URL de la base du site avec l'utilisateur ci-dessus), `BOT_API_URL` (l'adresse publique du site) et `BOT_API_TOKEN`. Rien d'autre : ni `DATABASE_URL`, ni `S3_*`, ni `ALBERT_API_KEY`, ni `DELIVERY_NOTIFY_TOKEN`.
-4. Formation de l'app de l'assistant : `web: 0`, `worker: 1`.
+   Pour les questions sur la base, lui donner aussi la lecture des tables à interroger, par exemple toutes (tables et vues) : `GRANT SELECT ON ALL TABLES IN SCHEMA public TO bot_reader;`. Une table créée ensuite n'est pas couverte : relancer le `GRANT`, ou ajouter `ALTER DEFAULT PRIVILEGES … GRANT SELECT ON TABLES TO bot_reader`. Une table refusée donne au modèle l'erreur `permission denied`, et il le dit.
 
-Le build y tourne comme sur le site (`next build` n'ouvre pas la base). Sans `DATABASE_URL`, le `postdeploy` et le cron `ingest` passent par `scripts/with-database.sh`, qui écrit une ligne `DATABASE_URL absente : « … » n'est pas lancé.` et sort en succès : ni migration, ni chargement, ni passage d'ingestion sur cette app.
+2. Sur l'app du site, en plus des variables existantes : `DATABASE_READONLY_URL` (l'URL de la base du site avec l'utilisateur ci-dessus), `BOT_API_URL` (l'adresse publique du site), `BOT_API_TOKEN`, et `TCHAP_BOT_ROOM_IDS`, `TCHAP_MODERATOR_IDS`. Pour les questions : `ALBERT_API_KEY` (déjà là pour la recherche), et au besoin `BOT_CHAT_MODEL`.
+3. Formation : `worker: 1`.
+
+À terme, l'assistant passera dans une app Scalingo à part, déployée depuis ce même dépôt, sans `DATABASE_URL` ni aucun autre secret du site. Le code n'aura pas à changer : créer l'app, y mettre les variables de l'étape 2 avec `TCHAP_HOMESERVER_URL` et `TCHAP_ACCESS_TOKEN`, la former `web: 0`, `worker: 1`, puis mettre le `worker` du site à 0.
+
+Le `postdeploy` et le cron `ingest` passent par `scripts/with-database.sh` : sans `DATABASE_URL`, ils écrivent une ligne `DATABASE_URL absente : « … » n'est pas lancé.` et sortent en succès.
 
 Quand un dépôt remet en ligne une page masquée, son texte ayant changé, le job `ingest` le dit dans le salon `TCHAP_ROOM_ID` avec le même compte : « Cahier <id>, page <n> : une nouvelle version au texte modifié est arrivée, la page masquée est de nouveau en ligne. Vérifiez-la. » Le message porte la page dans la clé `fr.gouv.cahiers-citoyens.report` et le bouton « Masquer la page », pour la remasquer d'un clic. Sans `TCHAP_*`, seule la ligne `ingest.page-unhidden` en garde la trace ; un envoi échoué écrit `ingest.notify-failed` sans faire échouer le job.
 
@@ -253,9 +281,9 @@ Déploiement : `git push scalingo main`, avec le remote `scalingo` ajouté depui
 
 - `.buildpacks` fixe le buildpack Node.js officiel de Scalingo.
 - `output: "standalone"` dans `next.config.ts`. Le script `build` lance `next build`, puis copie `public/` et `.next/static/` dans `.next/standalone/`.
-- `Procfile` : `postdeploy: sh scripts/with-database.sh npm run db:deploy`, où `db:deploy` vaut `npm run db:migrate && npm run db:seed -- --if-empty`, applique les migrations Drizzle à chaque déploiement, une fois le build fait et avant la bascule du trafic, puis charge le référentiel géographique si la base n'en a pas (voir « Remplir la base »). Si les migrations échouent, le déploiement est refusé et l'ancienne version reste en ligne. `drizzle-kit` est donc dans `dependencies`, car Scalingo retire les `devDependencies` après le build. L'addon PostgreSQL fournit `DATABASE_URL` : il doit exister avant le premier déploiement qui contient ce hook. Sans `DATABASE_URL`, sur l'app de l'assistant, le hook ne fait rien et sort en succès.
+- `Procfile` : `postdeploy: sh scripts/with-database.sh npm run db:deploy`, où `db:deploy` vaut `npm run db:migrate && npm run db:seed -- --if-empty`, applique les migrations Drizzle à chaque déploiement, une fois le build fait et avant la bascule du trafic, puis charge le référentiel géographique si la base n'en a pas (voir « Remplir la base »). Si les migrations échouent, le déploiement est refusé et l'ancienne version reste en ligne. `drizzle-kit` est donc dans `dependencies`, car Scalingo retire les `devDependencies` après le build. L'addon PostgreSQL fournit `DATABASE_URL` : il doit exister avant le premier déploiement qui contient ce hook. Sans `DATABASE_URL`, le hook ne fait rien et sort en succès.
 - `Procfile` : `web: npm start`, qui lance `node .next/standalone/server.js` sur `0.0.0.0:$PORT`.
-- `Procfile` : `worker: node dist/jobs/tchap-bot.mjs`, l'assistant Tchap (voir « Assistant Tchap »). Il tourne dans son app à part (« App de l'assistant ») : sur l'app du site, le `worker` reste à 0.
+- `Procfile` : `worker: node dist/jobs/tchap-bot.mjs`, l'assistant Tchap (voir « Assistant Tchap »), à 1 conteneur.
 
 ### Tâches planifiées
 

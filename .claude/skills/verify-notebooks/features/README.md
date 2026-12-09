@@ -38,9 +38,10 @@ Un titre H1, un paragraphe de comportement visible, puis exactement quatre H2 : 
 - [Recherche](./search.md) — pages d'un lieu et d'un mot-clé (liste paginée, extraits surlignés) ; question en langage courant, réponse sourcée, replis quand Albert est indisponible.
 - [Ingestion des dépôts](./ingestion.md) — URL signée de dépôt, signal de dépôt, santé du job, ingestion et retrait en local.
 - [Signalement d'une page](./report.md) — formulaire `/report?notebook=<id>&page=<n>`, envoi dans un salon Tchap, limite de fréquence.
+- [Assistant Tchap : questions sur la base](./bot-questions.md) — question d'un modérateur à l'assistant, réponse dans le fil, base en lecture seule, commande `ask-cli.ts`.
 - [Accueil](./home.md) — recherche par lieu et mot-clé avec suggestions et nombre de pages, carte MapLibre des départements publiés, étiquettes par zone, tuiles de lecture.
 
-Hors navigateur : l'assistant Tchap (`worker`, sans interface web) se vérifie en le lançant en local (README, « Assistant Tchap » : `DATABASE_READONLY_URL`, `BOT_API_URL` vers le site local et le même `BOT_API_TOKEN` des deux côtés) puis en le mentionnant dans un salon de recette listé dans `TCHAP_BOT_ROOM_IDS` : aide sur une mention simple, masquage d'un clic d'un modérateur sur la réaction « Masquer la page » d'un signalement, puis remise en ligne par la réaction « Remettre en ligne » de la réponse (voir `report.md`).
+Hors navigateur : l'assistant Tchap (`worker`, sans interface web) se vérifie en le lançant en local (README, « Assistant Tchap » : `DATABASE_READONLY_URL`, `BOT_API_URL` vers le site local et le même `BOT_API_TOKEN` des deux côtés) puis en le mentionnant dans un salon de recette listé dans `TCHAP_BOT_ROOM_IDS` : aide sur une mention simple, masquage d'un clic d'un modérateur sur la réaction « Masquer la page » d'un signalement, puis remise en ligne par la réaction « Remettre en ligne » de la réponse (voir `report.md`), et réponse à la question d'un modérateur (voir `bot-questions.md`).
 
 ## État de vérification
 

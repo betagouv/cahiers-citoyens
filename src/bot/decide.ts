@@ -3,8 +3,9 @@ import {
   PAGE_BUTTONS,
   type PageActionKind,
 } from "../lib/tchap";
-import { parseCommand } from "./commands";
+import { parseMention } from "./commands";
 import type { RoomEvent, RoomMessage, RoomReaction } from "./matrix-sync";
+import { mentionText } from "./mention-text";
 
 interface MentionReply {
   roomId: string;
@@ -28,6 +29,8 @@ export type BotAction =
   // Commande d'un modérateur dans un fil : la racine, à relire, doit être un
   // signalement.
   | ({ kind: "command"; command: PageActionKind } & MentionReply)
+  // Question d'un modérateur sur la base, dans un fil ou hors fil.
+  | ({ kind: "ask"; question: string } & MentionReply)
   // Clic d'un modérateur sur un bouton : le message visé, à relire, doit
   // porter une page.
   | {
@@ -46,13 +49,16 @@ export interface DecideContext {
   moderatorIds: ReadonlySet<string>;
 }
 
-export const HELP_REPLY = `Bonjour, je suis l’assistant des cahiers citoyens. Pour masquer une page signalée, un modérateur clique sur la réaction « ${PAGE_BUTTONS.hide} » sous le signalement, puis sur « ${PAGE_BUTTONS.show} » pour annuler. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ».`;
+export const HELP_REPLY = `Bonjour, je suis l’assistant des cahiers citoyens. Pour masquer une page signalée, un modérateur clique sur la réaction « ${PAGE_BUTTONS.hide} » sous le signalement, puis sur « ${PAGE_BUTTONS.show} » pour annuler. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ». Un modérateur peut aussi me poser une question sur les cahiers, par exemple « combien de cahiers sont publiés ? ».`;
 
 export const OUTSIDE_THREAD_REPLY =
   "Utilisez cette commande dans le fil d’un signalement.";
 
 export const NOT_A_MODERATOR_REPLY =
   "Seul un modérateur peut masquer une page ou la remettre en ligne.";
+
+export const NOT_A_MODERATOR_ASK_REPLY =
+  "Seul un modérateur peut me poser des questions sur les cahiers.";
 
 // Selon le client, la mention arrive par `m.mentions`, par un lien
 // `matrix.to` dans le HTML, ou par l'identifiant tapé dans le texte.
@@ -79,16 +85,23 @@ function decideMessage(
     threadRootId: message.threadRootId ?? message.eventId,
     sender: message.sender,
   };
-  const command = parseCommand(message.body);
-  if (command === undefined)
-    return { kind: "reply", text: HELP_REPLY, ...reply };
-  if (message.threadRootId === undefined) {
-    return { kind: "reply", text: OUTSIDE_THREAD_REPLY, ...reply };
+  const request = parseMention(mentionText(message, botUserId));
+  const moderator = moderatorIds.has(message.sender);
+  switch (request.kind) {
+    case "empty":
+      return { kind: "reply", text: HELP_REPLY, ...reply };
+    case "question":
+      return moderator
+        ? { kind: "ask", question: request.question, ...reply }
+        : { kind: "reply", text: NOT_A_MODERATOR_ASK_REPLY, ...reply };
+    case "command":
+      if (message.threadRootId === undefined) {
+        return { kind: "reply", text: OUTSIDE_THREAD_REPLY, ...reply };
+      }
+      return moderator
+        ? { kind: "command", command: request.command, ...reply }
+        : { kind: "reply", text: NOT_A_MODERATOR_REPLY, ...reply };
   }
-  if (!moderatorIds.has(message.sender)) {
-    return { kind: "reply", text: NOT_A_MODERATOR_REPLY, ...reply };
-  }
-  return { kind: "command", command, ...reply };
 }
 
 // Selon le client, la clé arrive avec un sélecteur de variante (U+FE0F) ou

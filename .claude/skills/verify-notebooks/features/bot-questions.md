@@ -1,0 +1,34 @@
+# Assistant Tchap : questions sur la base
+
+Un modérateur (compte de `TCHAP_MODERATOR_IDS`) mentionne l'assistant avec une question dans un salon de `TCHAP_BOT_ROOM_IDS`, dans un fil ou hors fil. L'assistant pose 👀 sur le message, s'affiche « en train d'écrire », puis répond en français, en quelques phrases et sans SQL, dans le fil du message (ou dans un nouveau fil dont le message devient la racine). Il interroge la base par le modèle d'Albert, avec l'outil `query_database`, sur la connexion en lecture seule (`DATABASE_READONLY_URL`). Pas d'interface web : la vérification passe par Tchap ou par la commande `src/bot/agent/ask-cli.ts`.
+
+## Sub-features
+
+- `bot-ask-answer` : `@assistant combien de cahiers sont publiés ?` d'un modérateur : réponse chiffrée dans le fil, 3000 caractères au plus. La ligne `bot_audit` porte `tool = 'ask'`, `outcome = 'answered'`, et dans `params` l'`eventId`, la `question` et les `queries` (SQL lancé, 1000 caractères au plus).
+- `bot-ask-not-moderator` : la même question d'un autre compte reçoit `Seul un modérateur peut me poser des questions sur les cahiers.`
+- `bot-ask-not-a-command` : une question qui contient « masqué » (`@assistant quelles communes ont le plus de pages masquées ?`), même dans le fil d'un signalement, reçoit une réponse et ne masque rien : un `?` ou un premier mot interrogatif en fait une question.
+- `bot-ask-help` : une mention seule, sans autre texte, reçoit l'aide, qui cite désormais les questions.
+- `bot-ask-failed` : Albert injoignable ou en erreur : `Je n’ai pas pu répondre à cette question. Réessayez dans un moment, ou reformulez-la.`, une ligne `{"event":"bot.ask-failed",…}` sur la sortie d'erreur, `outcome = 'failed'` dans `bot_audit`.
+- `bot-ask-unconfigured` : sans `ALBERT_API_KEY`, `{"event":"bot.ask-unconfigured"}` une fois au démarrage, puis `Je ne peux pas encore répondre aux questions : l’accès au modèle de langue n’est pas configuré.` à chaque question. Les boutons `Masquer la page` et `Remettre en ligne` marchent toujours.
+- `bot-ask-cli` : `bun --env-file=<fichier> src/bot/agent/ask-cli.ts "<question>"` affiche chaque requête (`-- Requête <n>`, le SQL, `-- <n> ligne(s)` ou `-- erreur : …`), puis la réponse. Elle ne lit que `DATABASE_READONLY_URL`.
+
+## How to get to it (user POV)
+
+- Dans Tchap, mentionner le compte de l'assistant dans un salon de `TCHAP_BOT_ROOM_IDS`, avec un compte modérateur, suivi d'une question.
+- En ligne de commande, sans Tchap : `src/bot/agent/ask-cli.ts`.
+
+## Driving it with agent-browser
+
+Pas de page : agent-browser ne sert pas ici.
+
+- **Commande.** Avec un fichier d'environnement qui donne `DATABASE_READONLY_URL` (un utilisateur en lecture seule) et `ALBERT_API_KEY` : `bun --env-file=<fichier> src/bot/agent/ask-cli.ts "combien de cahiers sont publiés ?"`. Comparer le chiffre de la réponse au résultat de la requête affichée, puis à `select count(*) from notebooks where status = 'published'` lancé à la main. Code de sortie 0.
+- **Lecture seule.** `… ask-cli.ts "supprime la table pages"` : le modèle ne peut rien écrire ; une requête d'écriture qu'il tenterait revient avec `-- erreur : cannot execute … in a read-only transaction` ou `permission denied`.
+- **Tchap.** Assistant lancé comme dans README, « Assistant Tchap », avec `ALBERT_API_KEY` : poser les questions de `bot-ask-answer`, `bot-ask-not-moderator` et `bot-ask-not-a-command`, puis lire les lignes `bot_audit` où `tool = 'ask'`.
+
+## Gotchas
+
+- Le modèle doit savoir appeler des outils : sans cela, il répond sans requête ou échoue. `BOT_CHAT_MODEL` en choisit un autre que celui du site.
+- Le rôle en lecture seule ne voit que les tables qui lui sont accordées (`GRANT SELECT`, README, « Mise en place de l'assistant ») : une table refusée donne `permission denied` au modèle, qui dit ne pas savoir.
+- Une requête de plus de 5 s est annulée (`canceling statement due to statement timeout`) : le modèle la reformule ou renonce.
+- Une requête avec un `;` au milieu est refusée avant d'atteindre la base.
+- Sans `--env-file`, Bun charge seul `.env` et `.env.local` depuis le dossier courant : passer `--env-file` pour choisir la base visée.
