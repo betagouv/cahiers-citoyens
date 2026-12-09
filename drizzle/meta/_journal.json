@@ -78,6 +78,13 @@
       "when": 1796812135382,
       "tag": "0010_bot-tables",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796816038377,
+      "tag": "0011_page-hidden-at",
+      "breakpoints": true
     }
   ]
 }

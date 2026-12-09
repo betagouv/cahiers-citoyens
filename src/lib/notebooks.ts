@@ -1,4 +1,4 @@
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, isNull } from "drizzle-orm";
 import { cache } from "react";
 import { getDatabase } from "../db/client";
 import { notebooks, pages } from "../db/schema";
@@ -39,8 +39,9 @@ export interface Notebook extends NotebookPlace {
   pages: PageContent[];
 }
 
-// Un cahier retiré disparaît du site.
+// Un cahier retiré disparaît du site, et une page masquée de son cahier.
 const published = eq(notebooks.status, "published");
+const visiblePage = isNull(pages.hiddenAt);
 
 const placeColumns = {
   municipalityName: notebooks.municipalityName,
@@ -72,7 +73,7 @@ export async function listNotebooks(
       pageCount: count(pages.number),
     })
     .from(notebooks)
-    .leftJoin(pages, eq(pages.notebookId, notebooks.id))
+    .leftJoin(pages, and(eq(pages.notebookId, notebooks.id), visiblePage))
     .where(published)
     .groupBy(notebooks.id)
     .orderBy(asc(notebooks.id))
@@ -105,7 +106,7 @@ export const getNotebook = cache(async function getNotebook(
       })
       .from(pages)
       .innerJoin(notebooks, eq(notebooks.id, pages.notebookId))
-      .where(and(eq(pages.notebookId, id), published))
+      .where(and(eq(pages.notebookId, id), published, visiblePage))
       .orderBy(asc(pages.number)),
   ]);
   if (row === undefined) return undefined;

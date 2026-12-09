@@ -10,9 +10,9 @@ function render(place: Parameters<typeof publishedIn>[0]) {
 }
 
 describe("publishedIn", () => {
-  it("garde les cahiers publiés, partout en France", () => {
+  it("garde les pages visibles des cahiers publiés, partout en France", () => {
     expect(render(undefined)).toMatchObject({
-      sql: '"notebooks"."status" = $1',
+      sql: '("notebooks"."status" = $1 and "pages"."hidden_at" is null)',
       params: ["published"],
     });
   });
@@ -21,7 +21,7 @@ describe("publishedIn", () => {
     expect(
       render({ kind: "departments", codes: ["971", "972"] }),
     ).toMatchObject({
-      sql: '("notebooks"."status" = $1 and "notebooks"."department_code" in ($2, $3))',
+      sql: '(("notebooks"."status" = $1 and "pages"."hidden_at" is null) and "notebooks"."department_code" in ($2, $3))',
       params: ["published", "971", "972"],
     });
   });
@@ -30,7 +30,7 @@ describe("publishedIn", () => {
     const query = render({ kind: "municipality", code: "71106" });
 
     expect(query?.sql).toBe(
-      '("notebooks"."status" = $1 and "notebooks"."insee_code" = any(array(select $2::text union all select old_code from municipality_code_history where current_code = $3)))',
+      '(("notebooks"."status" = $1 and "pages"."hidden_at" is null) and "notebooks"."insee_code" = any(array(select $2::text union all select old_code from municipality_code_history where current_code = $3)))',
     );
     expect(query?.params).toEqual(["published", "71106", "71106"]);
   });

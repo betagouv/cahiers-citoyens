@@ -35,6 +35,14 @@ On lit `notebooks.status` et `pages`. Migration qui retire les trois colonnes de
 - **Recherche par question.** Le retrait supprime déjà les chunks d'un cahier ; la recherche joint en plus `notebooks` sur `status = 'published'`.
 - **Données locales.** Les faux dépôts de la phase 3, publiés par `scripts/ingest-local.ts`, remplacent `load.ts`. `LOCAL_BUCKET_DIR` fait lire au site les images du même dossier (README, « Ingestion locale »).
 
+## Masquer une page
+
+Un contenu signalé sur une seule page ne justifie pas de retirer tout le cahier. `pages.hidden_at` (migration `0011`) masque une page : vide, elle est en ligne ; datée, elle disparaît du site comme un cahier retiré, et le reste du cahier ne bouge pas.
+
+- **Commande.** `ingest hide-page <id_cahier> <page>` et `ingest show-page <id_cahier> <page>` (`src/ingestion/page-visibility.ts`) écrivent ou effacent la date sous le verrou du cahier, puis relancent `refresh_search_counts()`. Relancées, elles répondent `already-hidden` ou `already-visible` sans rien changer ; une page absente ou d'un cahier retiré répond `not-found`.
+- **Ce qui est filtré.** La page d'un cahier (`getNotebook`), le nombre de pages de la liste, l'image (404), le calque des lignes, la recherche par lieu et mot-clé (`publishedIn` : liste, lecteur, export, comptes et suggestions), les deux vues de comptes, la recherche par question (un chunk cite une seule page : celui d'une page masquée ne sort plus) et `/report`, qui affiche l'aide. Les autres pages gardent leur numéro réel.
+- **Nouvelle version.** Les chunks et les images restent en place : remettre la page en ligne ne demande ni vectorisation ni copie. Quand un dépôt remplace ou republie le cahier, une page reste masquée si la version précédente masquait ce numéro avec exactement le même texte ; un texte changé la remet en ligne. Le dépôt journalise alors `{"event":"ingest.page-unhidden","notebookId":…,"page":…}` et `applyDelivery` renvoie la liste, pour prévenir l'équipe. Un cahier inchangé ne touche pas ses pages.
+
 ## Questions ouvertes
 
 - Les cahiers de `load.ts` encore en base de recette s'affichent sans pages. Les retirer (`ingest withdraw`) ou les supprimer (`delete from notebooks where online_version is null`) avant d'ouvrir le site.

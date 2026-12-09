@@ -24,7 +24,10 @@ describe("searchFullText", () => {
       `inner join "notebooks" on ("notebooks"."id" = "chunks"."notebook_id" and "notebooks"."status" = $1)`,
     );
     expect(query.sql).toContain(
-      `"chunks"."search" @@ replace(plainto_tsquery('french', $2)::text, '&', '|')::tsquery`,
+      `left join "pages" on ("pages"."notebook_id" = "chunks"."notebook_id" and "pages"."number" = "chunks"."page")`,
+    );
+    expect(query.sql).toContain(
+      `where ("chunks"."search" @@ replace(plainto_tsquery('french', $2)::text, '&', '|')::tsquery and "pages"."hidden_at" is null)`,
     );
     expect(query.sql).toContain(
       `order by ts_rank("chunks"."search", replace(plainto_tsquery('french', $3)::text, '&', '|')::tsquery) desc, "chunks"."id" asc limit $4`,
@@ -51,7 +54,12 @@ describe("searchByVector", () => {
       },
     ]);
     const [query] = fake.queries;
-    expect(query.sql).toContain(`where "chunks"."embedding" is not null`);
+    expect(query.sql).toContain(
+      `left join "pages" on ("pages"."notebook_id" = "chunks"."notebook_id" and "pages"."number" = "chunks"."page")`,
+    );
+    expect(query.sql).toContain(
+      `where ("chunks"."embedding" is not null and "pages"."hidden_at" is null)`,
+    );
     expect(query.sql).toContain(
       `order by "chunks"."embedding" <=> $2 asc, "chunks"."id" asc limit $3`,
     );

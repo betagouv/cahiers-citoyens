@@ -1,6 +1,6 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { getDatabase } from "../db/client";
-import { lines, notebooks } from "../db/schema";
+import { lines, notebooks, pages } from "../db/schema";
 import type { Polygon } from "../ingestion/notebook";
 import { containsAnyWord, keywordWords } from "./page-search/keyword-match";
 
@@ -17,9 +17,9 @@ function outlinePoints(polygon: Polygon): string {
     .join(" ");
 }
 
-// Les lignes de la version en ligne d'un cahier publié qui contiennent l'un
-// des mots du mot-clé, avec la règle du surlignage de la transcription
-// (`splitKeyword`). Un cahier compte quelques milliers de lignes au plus,
+// Les lignes des pages visibles de la version en ligne d'un cahier publié
+// qui contiennent l'un des mots du mot-clé, avec la règle du surlignage de la
+// transcription (`splitKeyword`). Un cahier compte quelques milliers de lignes au plus,
 // lues par la clé primaire ; le filtre tourne ici, pas en SQL, pour que
 // l'image et le texte marquent exactement les mêmes mots.
 export async function listKeywordLines(
@@ -33,9 +33,14 @@ export async function listKeywordLines(
     .select({ page: lines.page, text: lines.text, polygon: lines.polygon })
     .from(lines)
     .innerJoin(notebooks, eq(notebooks.id, lines.notebookId))
+    .innerJoin(
+      pages,
+      and(eq(pages.notebookId, lines.notebookId), eq(pages.number, lines.page)),
+    )
     .where(
       and(
         eq(lines.notebookId, id),
+        isNull(pages.hiddenAt),
         eq(notebooks.status, "published"),
         eq(notebooks.onlineVersion, version),
       ),

@@ -38,7 +38,10 @@ describe("listKeywordLines", () => {
     ]);
     const [query] = fake.queries;
     expect(query.sql).toContain(
-      'where ("lines"."notebook_id" = $1 and "notebooks"."status" = $2 and "notebooks"."online_version" = $3)',
+      'inner join "pages" on ("pages"."notebook_id" = "lines"."notebook_id" and "pages"."number" = "lines"."page")',
+    );
+    expect(query.sql).toContain(
+      'where ("lines"."notebook_id" = $1 and "pages"."hidden_at" is null and "notebooks"."status" = $2 and "notebooks"."online_version" = $3)',
     );
     expect(query.sql).toContain(
       'order by "lines"."page" asc, "lines"."position" asc',

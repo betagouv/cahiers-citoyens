@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDatabase } from "../db/client";
 import { notebooks, pages } from "../db/schema";
 import type { ImageContentType } from "../ingestion/notebook";
@@ -35,7 +35,7 @@ export function parsePageImageTarget(
 }
 
 // Clé de l'image dans le bucket, relue à chaque requête : un cahier retiré,
-// ou une version qui n'est plus en ligne, ne sert plus rien.
+// une page masquée ou une version qui n'est plus en ligne ne sert plus rien.
 export async function getPageImage(
   id: string,
   { page, version }: PageImageTarget,
@@ -48,6 +48,7 @@ export async function getPageImage(
       and(
         eq(pages.notebookId, id),
         eq(pages.number, page),
+        isNull(pages.hiddenAt),
         eq(notebooks.status, "published"),
         eq(notebooks.onlineVersion, version),
       ),

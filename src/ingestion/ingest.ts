@@ -7,6 +7,7 @@ import {
   type OpenStorage,
   openIngestServices,
 } from "./ingest-services";
+import { hidePage, showPage } from "./page-visibility";
 import { runError } from "./run-error";
 import { withdrawNotebook } from "./withdraw";
 
@@ -38,27 +39,66 @@ function failedRun(startedAt: Date, finishedAt: Date, error: unknown): JobRun {
   };
 }
 
+type ActionCommand = Exclude<IngestCommand, { kind: "run" }>;
+
+function actionReport(command: ActionCommand): object {
+  switch (command.kind) {
+    case "withdraw":
+      return {
+        event: "ingest.withdraw",
+        id: command.id,
+        reason: command.reason,
+      };
+    case "hide-page":
+    case "show-page":
+      return {
+        event: `ingest.${command.kind}`,
+        id: command.id,
+        page: command.page,
+      };
+  }
+}
+
+// Une page introuvable sort en erreur : l'identifiant ou le numéro est faux,
+// ou le cahier n'est pas publié.
+async function performAction(
+  command: ActionCommand,
+  services: IngestServices,
+  { now, log }: CommandContext,
+): Promise<{ result: string; ok: boolean }> {
+  switch (command.kind) {
+    case "withdraw": {
+      const deps = { db: services.db, storage: services.images, log };
+      const result = await withdrawNotebook(deps, command.id, command.reason);
+      return { result, ok: true };
+    }
+    case "hide-page": {
+      const { id, page } = command;
+      const result = await hidePage(services.db, id, page, now());
+      return { result, ok: result !== "not-found" };
+    }
+    case "show-page": {
+      const result = await showPage(services.db, command.id, command.page);
+      return { result, ok: result !== "not-found" };
+    }
+  }
+}
+
 async function execute(
   command: IngestCommand,
   services: IngestServices,
-  { now, log }: CommandContext,
+  ctx: CommandContext,
 ): Promise<Outcome> {
-  switch (command.kind) {
-    case "run": {
-      const run = await runIngest({ ...services, now, log });
-      return { report: run, ok: run.errors.length === 0 };
-    }
-    case "withdraw": {
-      const { id, reason } = command;
-      const report = { event: "ingest.withdraw", id, reason };
-      try {
-        const deps = { db: services.db, storage: services.images, log };
-        const result = await withdrawNotebook(deps, id, reason);
-        return { report: { ...report, result }, ok: true };
-      } catch (error) {
-        return { report: { ...report, error: errorMessage(error) }, ok: false };
-      }
-    }
+  if (command.kind === "run") {
+    const run = await runIngest({ ...services, now: ctx.now, log: ctx.log });
+    return { report: run, ok: run.errors.length === 0 };
+  }
+  const report = actionReport(command);
+  try {
+    const { result, ok } = await performAction(command, services, ctx);
+    return { report: { ...report, result }, ok };
+  } catch (error) {
+    return { report: { ...report, error: errorMessage(error) }, ok: false };
   }
 }
 
@@ -71,10 +111,8 @@ function failure(
   if (command.kind === "run") {
     return { report: failedRun(startedAt, ctx.now(), error), ok: false };
   }
-  const { id, reason } = command;
-  const message = errorMessage(error);
   return {
-    report: { event: "ingest.withdraw", id, reason, error: message },
+    report: { ...actionReport(command), error: errorMessage(error) },
     ok: false,
   };
 }
@@ -103,8 +141,9 @@ async function outcome(args: string[], ctx: CommandContext): Promise<Outcome> {
   }
 }
 
-// `ingest run` (le cron) ou `ingest withdraw <id> --reason …`. Écrit une ligne
-// JSON et renvoie le code de sortie : 1 si la commande a rencontré une erreur.
+// `ingest run` (le cron), `ingest withdraw <id> --reason …`, ou
+// `ingest hide-page|show-page <id> <page>`. Écrit une ligne JSON et renvoie le
+// code de sortie : 1 si la commande a rencontré une erreur.
 export async function runIngestCommand(
   args: string[],
   ctx: CommandContext,

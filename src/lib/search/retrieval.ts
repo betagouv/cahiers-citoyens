@@ -6,10 +6,11 @@ import {
   desc,
   eq,
   isNotNull,
+  isNull,
   sql,
 } from "drizzle-orm";
 import { getDatabase } from "../../db/client";
-import { chunks, notebooks } from "../../db/schema";
+import { chunks, notebooks, pages } from "../../db/schema";
 
 export interface Candidate {
   id: number;
@@ -33,6 +34,14 @@ const publishedNotebook = and(
   eq(notebooks.status, "published"),
 );
 
+// Un chunk cite une seule page : celui d'une page masquée ne sort pas. Les
+// chunks sans page, d'un cahier chargé avant les dépôts, n'ont pas de page à
+// joindre et restent.
+const citedPage = and(
+  eq(pages.notebookId, chunks.notebookId),
+  eq(pages.number, chunks.page),
+);
+
 // Requête plein texte qui accepte un passage contenant au moins un mot de la
 // question. `plainto_tsquery` normalise la saisie libre (racines françaises,
 // mots vides retirés) sans erreur de syntaxe possible, mais exige tous les
@@ -53,7 +62,8 @@ export async function searchFullText(
     .select(candidateColumns)
     .from(chunks)
     .innerJoin(notebooks, publishedNotebook)
-    .where(sql`${chunks.search} @@ ${tsQuery}`)
+    .leftJoin(pages, citedPage)
+    .where(and(sql`${chunks.search} @@ ${tsQuery}`, isNull(pages.hiddenAt)))
     .orderBy(desc(sql`ts_rank(${chunks.search}, ${tsQuery})`), asc(chunks.id))
     .limit(limit);
 }
@@ -67,7 +77,8 @@ export async function searchByVector(
     .select(candidateColumns)
     .from(chunks)
     .innerJoin(notebooks, publishedNotebook)
-    .where(isNotNull(chunks.embedding))
+    .leftJoin(pages, citedPage)
+    .where(and(isNotNull(chunks.embedding), isNull(pages.hiddenAt)))
     .orderBy(asc(distance), asc(chunks.id))
     .limit(limit);
 }

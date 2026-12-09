@@ -49,12 +49,12 @@ describe("getPageImage", () => {
     });
     const [query] = fake.queries;
     expect(query.sql).toContain(
-      'where ("pages"."notebook_id" = $1 and "pages"."number" = $2 and "notebooks"."status" = $3 and "notebooks"."online_version" = $4)',
+      'where ("pages"."notebook_id" = $1 and "pages"."number" = $2 and "pages"."hidden_at" is null and "notebooks"."status" = $3 and "notebooks"."online_version" = $4)',
     );
     expect(query.params).toEqual(["CC_1", 3, "published", 2]);
   });
 
-  it("renvoie undefined pour une page absente, un cahier retiré ou une autre version", async () => {
+  it("renvoie undefined pour une page absente ou masquée, un cahier retiré ou une autre version", async () => {
     await expect(
       getPageImage("CC_1", { page: 3, version: 1 }),
     ).resolves.toBeUndefined();

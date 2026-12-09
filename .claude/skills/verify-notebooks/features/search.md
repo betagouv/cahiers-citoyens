@@ -15,9 +15,10 @@
 - `search-pages-empty` : `Aucune page publiée à Charolles (71) pour l’instant` ou `… ne contient « … »`, avec un lien vers `/publication`. Un mot-clé sans page, souvent un début de mot (`/search?place=71106&q=retr`), affiche ce qu'annonçait le bouton : un titre `« retr » n’est pas un mot des cahiers de Charolles (71)` (niveau 2), la liste `Mots des cahiers publiés qui commencent par « retr » :` (liens `retraite (7 pages)` vers `?q=retraite`), puis `Les 21 pages de Charolles (71)` (niveau 2), les pages du lieu sans surlignage, paginées. Sans lieu : l'avis et les mots seulement. Sans page du lieu ni mot proposé : l'état vide ; au-delà de la dernière page, `Cette page de résultats n’existe pas.`
 
 - `search-answer` : bloc `Réponse` avec renvois cliquables vers `#source-<n>`, et la mention du modèle qui l'a rédigée.
-- `search-sources` : cartes `[n] Cahier <id>, page <p>` avec un extrait de 600 caractères au plus, lien vers `/notebooks/<id>#page-<p>` (vers `/notebooks/<id>` pour un passage sans page). Seuls les passages de cahiers publiés sortent : la requête joint `notebooks` sur `status = 'published'`.
+- `search-sources` : cartes `[n] Cahier <id>, page <p>` avec un extrait de 600 caractères au plus, lien vers `/notebooks/<id>#page-<p>` (vers `/notebooks/<id>` pour un passage sans page). Seuls les passages de cahiers publiés sortent : la requête joint `notebooks` sur `status = 'published'`, et `pages` pour écarter le passage d'une page masquée.
 - `search-empty` : sans question, un texte d'explication et trois exemples cliquables.
 - `search-no-results` : question hors sujet, `Aucun passage des cahiers ne répond à « … »`.
+- `search-page-hidden` : une page masquée (`pages.hidden_at`) sort des deux recherches comme une page d'un cahier retiré : liste, lecteur de commune, export, comptes (bouton, titre, tags), suggestions de mots, sources. Les pages voisines gardent leur numéro.
 - `search-degraded` : Albert injoignable, encadré d'information, alerte `momentanément indisponible` et sources issues du plein texte seul ; la page répond 200.
 
 ## How to get to it (user POV)
@@ -40,6 +41,7 @@ Recherche par lieu et mot-clé — préconditions : base migrée, `db:seed`, pag
 - **Sans JavaScript.** `curl -s "$NOTEBOOKS_BASE_URL/search?place=Charolles&q=retraite" | grep -o '<h2[^>]*>[^<]*'` : la liste est dans le HTML.
 - **Lien vers la page.** Clic sur un titre `Charolles (71), page <n>` : l'URL devient `/notebooks/<id>?q=<mot>#page-<n>`, la section `Page <n>` est en haut de l'écran et le mot y est surligné (voir `notebook-keyword-highlight` dans `notebooks.md`).
 - **Retrait.** Après `bun scripts/ingest-local.ts withdraw <id> --reason other`, aucune page du cahier ne sort de `/search?place=<code INSEE>` (après `refresh_search_counts()`, que le retrait lance) ni de la recherche par question.
+- **Page masquée.** Après `bun scripts/ingest-local.ts hide-page <id> <n>` : `/search?place=<code INSEE>` compte une page de moins (bouton de l'accueil, titre, tag du cahier), la page n'est plus dans la liste ni dans l'export, un mot qui n'apparaît que sur elle ne sort plus en suggestion, et la recherche par question ne la cite plus. `show-page` rétablit les nombres.
 - **Mobile.** `NOTEBOOKS_SHOT_WIDTH=375 notebooks-verify shot search-pages-mobile "/search?place=25&page=2"` : champs empilés, pas de défilement horizontal.
 
 Question en langage courant :
