@@ -1,0 +1,8 @@
+{
+  "jobs": [
+    {
+      "command": "0 * * * * node dist/jobs/ingest.mjs",
+      "size": "M"
+    }
+  ]
+}

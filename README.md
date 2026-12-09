@@ -20,7 +20,7 @@ bun run test         # vitest
 bun run format       # prettier sur tout le dépôt
 ```
 
-Le hook pre-commit (Husky) lance le typage, `lint-staged` (Prettier puis ESLint sur les fichiers indexés) et les tests. La CI GitHub (`.github/workflows/ci.yml`) lance `check`, `lint`, `test` et `build` sur chaque pull request et sur `main`. Conventions de code : `CODING_STANDARDS.md`.
+Le hook pre-commit (Husky) lance le typage et `lint-staged` (Prettier puis ESLint sur les fichiers indexés) ; le hook pre-push lance les tests. La CI GitHub (`.github/workflows/ci.yml`) lance `check`, `lint`, `test` et `build` en parallèle sur chaque pull request et sur `main`, sauf pour un changement de documentation seule ; le job `verifier` résume leur résultat. Conventions de code : `CODING_STANDARDS.md`.
 
 Pour vérifier un changement dans un vrai navigateur (serveur, captures, statuts HTTP) : voir `.claude/skills/verify-notebooks/SKILL.md`.
 
@@ -30,53 +30,122 @@ N'utiliser ni npm, ni yarn, ni pnpm en local : le seul lockfile est `bun.lock`.
 
 ## Fausses données et base locale
 
-En attendant les vrais cahiers, `scripts/fake-data/generate.ts` produit des cahiers fictifs : un `scan.pdf` (pages image, écriture manuscrite) et une `transcription.txt` par cahier, plus un `manifest.jsonl` qui donne le thème de chaque contribution, pour évaluer la recherche plus tard. Même graine, même sortie. `data/` est ignoré par git.
+En attendant les vrais cahiers, les données de développement sont des faux dépôts Condorcet (ci-dessous), publiés par l'ingestion locale. `scripts/fake-data/generate.ts` produit en plus, à partir des mêmes faux cahiers, un `scan.pdf` et une `transcription.txt` par cahier et un `manifest.jsonl` qui donne le thème de chaque contribution, pour évaluer la recherche plus tard ; le site ne les lit plus. Même graine, même sortie. `data/` est ignoré par git.
 
 ```bash
 bun scripts/fake-data/generate.ts --count 200 --out data/fake-data --seed 42
 ```
 
-Le schéma de la base est décrit dans `src/db/schema.ts` (Drizzle) et s'applique par les migrations de `drizzle/` (Postgres avec l'extension `vector`). Créer une base locale, puis appliquer les migrations :
+### Faux dépôts Condorcet
+
+`scripts/fake-data/deliver.ts` produit, à partir des mêmes faux cahiers, un dépôt au format du [protocole](docs/ingestion-protocol.md) : `delivery-AAAA-MM-JJ-HHMM.zip`, avec à la racine, pour chaque cahier, `<id_cahier>.json` et une image par page nommée `<id_cahier>_<numero_page>.png`. L'identifiant imite ceux de Condorcet (`CC_76600_190101_76351_MD_10012` : code postal fictif, date d'ouverture, code INSEE, numéro). Chaque ligne dessinée devient une ligne du JSON, avec son polygone ; quelques pages blanches n'ont aucune ligne. Comme dans l'échantillon reçu, la plupart des images sont des JPEG nommés `.png` ; quelques cahiers ont de vrais PNG ou des `.jpg`. Les images sont stockées telles quelles, le JSON est compressé (Deflate).
+
+```bash
+# 10 cahiers, date du dépôt par défaut : 2026-11-24T09:30:00Z
+bun scripts/fake-data/deliver.ts --count 10 --seed 42 --out data/deliveries
+
+# Mêmes cahiers, dont 2 modifiés (texte, image ou commune) : remplacements attendus
+bun scripts/fake-data/deliver.ts --count 10 --modify 2 --created-at 2026-11-25T09:30:00Z
+
+# Numéros de page avec des trous (1, 3, 4, 7…), admis par le protocole
+bun scripts/fake-data/deliver.ts --count 10 --gaps
+
+# Un dépôt défectueux : chaque défaut touche un seul cahier, toujours le même pour une graine
+bun scripts/fake-data/deliver.ts --count 10 --defect duplicate-page --defect invalid-image
+```
+
+Même graine, mêmes options : mêmes octets, y compris la date des fichiers dans le ZIP, tirée de `--created-at`. Relancer avec une autre `--created-at` reconstruit le même dépôt : chaque JSON et chaque image est identique octet pour octet, seuls le nom du ZIP et ses dates changent. C'est le cas « même contenu rezippé » du premier échange.
+
+`--defect` se répète. Défauts possibles, un par contrôle de la section 4 du protocole :
+
+| Défaut                 | Effet sur le cahier visé                                          |
+| ---------------------- | ----------------------------------------------------------------- |
+| `missing-image`        | L'image de la dernière page manque                                |
+| `unlisted-file`        | L'image d'une page que le JSON n'annonce pas                      |
+| `duplicate-page`       | La dernière page revient sous le même numéro                      |
+| `decreasing-pages`     | Une page n+1 est insérée avant la dernière page n, avec son image |
+| `invalid-page-id`      | La première page a un `id_page` mal formé (`<id>_01`)             |
+| `notebook-id-mismatch` | `id_cahier` ne reprend pas le nom du fichier JSON                 |
+| `invalid-image`        | La première image n'est ni un JPEG ni un PNG                      |
+| `invalid-json`         | Le JSON est tronqué                                               |
+| `schema-violation`     | JSON valide, mais la première page n'a pas de `largeur`           |
+| `path-traversal`       | Une entrée `../../escape.txt` qui sort de l'archive               |
+| `nested-folder`        | Une copie de la première image dans un sous-dossier `scans/`      |
+
+Avec moins de cahiers que de défauts, un cahier en cumule plusieurs. Le script affiche les cahiers modifiés et les défauts injectés.
+
+### Ingestion locale
+
+`scripts/ingest-local.ts` lance le job `ingest` contre un dossier qui tient lieu de bucket (`LOCAL_BUCKET_DIR`, `data/bucket` par défaut) : la clé `incoming/x.zip` est le fichier `data/bucket/incoming/x.zip`. Pour publier des faux cahiers par le même chemin que les vrais, on écrit le dépôt directement dans `incoming/` (`deliver.ts` écrit d'abord un `.partial`, ignoré par le job), puis on lance le job :
+
+```bash
+bun scripts/fake-data/deliver.ts --count 10 --out data/bucket/incoming
+DATABASE_URL=postgres://localhost:5432/cahiers bun scripts/ingest-local.ts run
+DATABASE_URL=postgres://localhost:5432/cahiers bun scripts/ingest-local.ts withdraw <id_cahier> --reason other
+```
+
+Sans `ALBERT_API_KEY`, les chunks restent sans embedding et le rapport le signale ; `scripts/embed.ts` les traite ensuite.
+
+Pour que le site serve les images publiées dans ce dossier, ajouter `LOCAL_BUCKET_DIR=data/bucket` à `.env.local` : la route des images lit alors le dossier au lieu du bucket S3 (voir « Consulter les cahiers »). Le chemin relatif vaut pour `bun dev` ; le build standalone change de dossier au démarrage et demande un chemin absolu.
+
+Le schéma de la base est décrit dans `src/db/schema.ts` (Drizzle) et s'applique par les migrations de `drizzle/` (Postgres avec l'extension `vector`). Créer une base locale, appliquer les migrations, puis publier des faux cahiers :
 
 ```bash
 createdb cahiers
 DATABASE_URL=postgres://localhost:5432/cahiers bun run db:migrate
+DATABASE_URL=postgres://localhost:5432/cahiers bun run db:seed -- --with-fake-notebooks
 ```
 
-Le chargeur découpe chaque transcription en chunks (`scripts/chunk.ts`) : un par contribution, c'est-à-dire par paragraphe séparé d'une ligne vide, en-tête exclu. Une contribution de plus de 400 mots est coupée entre deux phrases. Le chargeur insère ou met à jour chaque cahier et remplace ses chunks. Le relancer ne crée pas de doublons. Il n'applique pas le schéma : `bun run db:migrate` le fait. Il laisse les embeddings vides : voir « Embeddings ».
-
-```bash
-DATABASE_URL=postgres://localhost:5432/cahiers bun scripts/load.ts --source data/fake-data
-```
+La dernière commande charge le référentiel géographique puis publie 10 faux cahiers (voir « Remplir la base »).
 
 Après une modification de `src/db/schema.ts`, `bun run db:generate` écrit la migration correspondante dans `drizzle/`, puis `bun run db:migrate` l'applique. `drizzle-kit` ne crée pas les extensions Postgres : la migration personnalisée `drizzle/0000_enable-vector.sql` (créée par `bunx drizzle-kit generate --custom`) active `vector` avant toute table.
 
-Les clés S3 enregistrées en base (`notebooks/<id>/scan.pdf`, `notebooks/<id>/transcription.txt`) reprennent l'arborescence locale, sous le préfixe `fake-data/` d'un bucket privé compatible S3. Les clés d'accès ne doivent jamais être commitées.
+Les clés des images en base (`notebooks/<id>/v<version>/<page>.<jpg|png>`) sont relatives à `S3_PREFIX`, dans un bucket privé compatible S3. Les clés d'accès ne doivent jamais être commitées.
 
-Les versions récentes de l'AWS CLI ajoutent par défaut une somme de contrôle que certains stockages compatibles S3 refusent (`trailing checksum is not supported`). Les deux variables `AWS_*_CHECKSUM_*` la désactivent.
+Les versions récentes de l'AWS CLI ajoutent par défaut une somme de contrôle que certains stockages compatibles S3 refusent (`trailing checksum is not supported`). Les deux variables `AWS_*_CHECKSUM_*` la désactivent :
 
 ```bash
-AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… \
 AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
-aws --region <region> --endpoint-url <endpoint> \
-  s3 sync data/fake-data s3://<bucket>/fake-data/
+aws --region <region> --endpoint-url <endpoint> s3 ls s3://<bucket>/
 ```
+
+### Référentiel géographique
+
+`departments`, `municipalities` et `municipality_code_history` décrivent toutes les communes de France et rattachent un code INSEE de 2019 (celui des cahiers) à la commune actuelle. Une commune fusionnée depuis 2019 y garde son nom et son département de 2019 : « Béon (01) », aujourd'hui dans Culoz-Béon, se trouve encore par son nom dans la recherche. Sources : geo.api.gouv.fr et le Code officiel géographique de l'Insee (détail dans [la phase 5](docs/ingestion-pipeline/phase-5-database-schema.md)). Le chargement remplace les trois tables dans une transaction ; le relancer donne le même état.
+
+### Remplir la base
+
+`db:seed` charge le référentiel géographique, partout avec la même commande. `scripts/seed.sh` lance `bun scripts/load-geography.ts` si Bun est présent, sinon le job compilé `dist/jobs/load-geography.mjs` sous Node.
+
+```bash
+# En local
+DATABASE_URL=postgres://localhost:5432/cahiers bun run db:seed [-- --movements-url <csv du COG>]
+
+# En local, avec en plus 10 faux cahiers déposés dans data/bucket/incoming puis publiés par ingest-local
+DATABASE_URL=postgres://localhost:5432/cahiers bun run db:seed -- --with-fake-notebooks
+
+# Sur Scalingo, après le build
+scalingo run npm run db:seed
+```
+
+- `--if-empty` ne charge rien si le référentiel est complet : `departments` a des lignes et tous les anciens codes de `municipality_code_history` ont un nom. Des anciens codes sans nom (chargés avant la migration `0009`) font recharger tout le référentiel. Dans ce mode, une source indisponible (geo.api.gouv.fr ou le CSV de l'Insee) est écrite dans les logs et la commande sort en code 0 ; sans l'option, elle échoue en code 1.
+- `--with-fake-notebooks` demande Bun et refuse `NODE_ENV=production` : il ne tourne jamais sur Scalingo. Sans `ALBERT_API_KEY`, les cahiers sont publiés mais le rapport d'ingestion signale les chunks non vectorisés et la commande sort en code 1.
+- Le `postdeploy` du `Procfile` lance `npm run db:migrate && npm run db:seed -- --if-empty` : un nouvel environnement (recette, review app) a son référentiel dès le premier déploiement, les suivants n'y touchent pas, sauf pour nommer les anciennes communes au premier déploiement qui suit la migration `0009`. Pour passer au millésime suivant, ou si ce rechargement a échoué (source indisponible, écrit dans les logs), relancer `db:seed` sans `--if-empty`.
 
 ## Consulter les cahiers
 
-L'accueil (`/`) présente le projet, propose la barre de recherche et affiche les chiffres du corpus lus en base à chaque requête : nombre de cahiers et de contributions (chunks), période d'ouverture des cahiers, part des contributions vectorisées pour la recherche.
+`/notebooks` liste les cahiers publiés, 20 par page, avec leur commune et leur nombre de pages. `/notebooks/<id>` affiche chaque page du cahier : son image à côté de sa transcription (l'une sous l'autre sous 768 px), sous une ancre `#page-<n>` que citent les deux recherches. Un index mène à chaque page. Les images portent leurs dimensions et se chargent au fil du défilement, sauf la première. Un id inconnu ou un cahier retiré répond 404 : `src/proxy.ts` vérifie que le cahier est publié avant le rendu. La vérification ne peut pas rester dans la page : avec Cache Components, le serveur envoie l'enveloppe statique précalculée (gabarit, en-tête) dès la requête, donc le statut 200 part avant que la page ne lise la base.
 
-`/notebooks` liste les cahiers chargés en base, 20 par page. `/notebooks/<id>` affiche le scan PDF à côté de la transcription (l'un sous l'autre sur mobile). Un id inconnu répond 404 : `src/proxy.ts` vérifie que le cahier existe avant le rendu. La vérification ne peut pas rester dans la page : avec Cache Components, le serveur envoie l'enveloppe statique précalculée (gabarit, en-tête) dès la requête, donc le statut 200 part avant que la page ne lise la base.
-
-Le scan est servi par `/notebooks/<id>/scan`, qui lit l'objet dans le bucket privé et le relaie en flux, requêtes `Range` comprises. Une redirection vers une URL présignée ne marche pas : le stockage répond `X-Frame-Options: SAMEORIGIN`, et le navigateur refuse alors d'afficher le PDF dans la page. Le proxy a aussi l'avantage de ne jamais exposer d'URL du bucket.
+Les images sont servies par `/notebooks/<id>/pages/<n>?v=<version>`, qui lit l'objet dans le bucket privé et le relaie en flux. La route relit en base, à chaque requête, que le cahier est publié et que la version demandée est en ligne : sinon 404. Une version ne change jamais, son adresse non plus : `Cache-Control: private, max-age=31536000, immutable`. `private` réserve ce cache au navigateur, pour qu'aucun cache partagé ne serve encore l'image d'un cahier retiré. Aucune URL du bucket ne sort du serveur.
 
 Variables, à mettre dans `.env.local` en local (ignoré par git, voir `.env.example`) :
 
 - `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` : le stockage compatible S3.
-- `S3_PREFIX` : le dossier du bucket où se trouvent les clés enregistrées en base (`fake-data/` pour les faux cahiers).
-- `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` : une clé en lecture seule suffit.
+- `S3_PREFIX` : le dossier du bucket sous lequel se trouvent les clés enregistrées en base.
+- `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` : une clé en lecture seule suffit pour afficher les cahiers. Les liens d'envoi de `POST /api/deliveries/upload-url` portent les droits de cette clé : pour que Condorcet puisse déposer, elle doit aussi pouvoir écrire dans `incoming/` (voir plus bas).
+- `LOCAL_BUCKET_DIR` (développement seulement) : lit les images dans ce dossier au lieu du bucket.
 
-Le client S3 (`src/lib/scan-storage.ts`) n'envoie de somme de contrôle que si l'opération l'exige (`requestChecksumCalculation` et `responseChecksumValidation` à `WHEN_REQUIRED`), pour la même raison que l'AWS CLI ci-dessus. Sans ces variables, les pages s'affichent mais le scan répond 503.
+Le client S3 (`src/lib/s3-storage.ts`) n'envoie de somme de contrôle que si l'opération l'exige (`requestChecksumCalculation` et `responseChecksumValidation` à `WHEN_REQUIRED`), pour la même raison que l'AWS CLI ci-dessus. Sans ces variables ni `LOCAL_BUCKET_DIR`, les pages s'affichent mais les images répondent 503.
 
 ## Embeddings
 
@@ -87,11 +156,13 @@ DATABASE_URL=… ALBERT_API_KEY=… bun scripts/embed.ts [--batch 32] [--limit N
 DATABASE_URL=… ALBERT_API_KEY=… bun scripts/search.ts "Il n'y a plus de médecin au village" [--limit 5]
 ```
 
-`embed.ts` ne traite que les chunks dont `embedding` est vide, par lots, et affiche la progression. Le relancer ne refait rien. Après un rechargement par `load.ts`, qui remplace les chunks, il ne vectorise que les nouveaux. Albert refuse plus de 64 textes par requête : le client découpe au-delà. Il retente trois fois au plus sur 429 et 5xx.
+`embed.ts` ne traite que les chunks dont `embedding` est vide, par lots, et affiche la progression. Le relancer ne refait rien. Après un remplacement, qui réécrit les chunks du cahier, il ne vectorise que les nouveaux. Le job `ingest` lance la même vectorisation après chaque passage. Albert refuse plus de 64 textes par requête : le client découpe au-delà. Il retente trois fois au plus sur 429 et 5xx.
 
 `search.ts` est un outil de test manuel : il vectorise la question et affiche les chunks les plus proches en distance cosinus (distance, cahier, début du texte).
 
 ## Recherche
+
+La recherche par lieu et mot-clé de l'accueil (`/search?place=…&q=…`, suggestions et nombres de pages) est décrite dans [docs/search-by-place-and-keyword.md](docs/search-by-place-and-keyword.md).
 
 `/search?q=…` répond à une question à partir des cahiers (`src/lib/search/`) :
 
@@ -104,13 +175,69 @@ Chaque étape qui appelle Albert peut échouer sans faire tomber la page. Sans e
 
 Variables : `ALBERT_API_KEY` (sans elle, la recherche se limite au plein texte), `ALBERT_BASE_URL` (facultative), `ALBERT_CHAT_MODEL` (facultative, `mistral-small-3-2-24b-instruct-2506` par défaut).
 
+## Signalements
+
+Le bouton « Signaler » d'une page lue dans la recherche mène à `/report?notebook=<id>&page=<n>`. Le formulaire (motif, commentaire facultatif de 1000 caractères au plus) appelle une Server Action (`src/app/report/actions.ts`) qui poste le signalement en texte brut dans un salon Tchap, avec le jeton d'un compte de service (`src/lib/tchap.ts`, API client Matrix). Le message est suivi de l'image scannée de la page ; si elle ne peut être envoyée, le signalement reste transmis et une ligne `{"event":"report.image-failed",…}` part sur la sortie d'erreur. Un signalement au plus toutes les 10 s par conteneur ; au-delà, le formulaire demande de réessayer.
+
+Variables :
+
+- `TCHAP_HOMESERVER_URL` : l'adresse du serveur Matrix du compte de service.
+- `TCHAP_ACCESS_TOKEN` : le jeton d'accès de ce compte, membre du salon. Il ne sort jamais du serveur ni des logs.
+- `TCHAP_ROOM_ID` : l'identifiant du salon (`!…:…`).
+
+Sans l'une d'elles, le formulaire répond que le signalement n'a pas pu être envoyé, et une ligne `{"event":"report.unsent",…}` part sur la sortie d'erreur.
+
 ## Déploiement sur Scalingo
 
 Déploiement : `git push scalingo main`, avec le remote `scalingo` ajouté depuis le tableau de bord Scalingo.
 
 - `.buildpacks` fixe le buildpack Node.js officiel de Scalingo.
 - `output: "standalone"` dans `next.config.ts`. Le script `build` lance `next build`, puis copie `public/` et `.next/static/` dans `.next/standalone/`.
-- `Procfile` : `postdeploy: npm run db:migrate` applique les migrations Drizzle à chaque déploiement, une fois le build fait et avant la bascule du trafic. Si elles échouent, le déploiement est refusé et l'ancienne version reste en ligne. `drizzle-kit` est donc dans `dependencies`, car Scalingo retire les `devDependencies` après le build. L'addon PostgreSQL fournit `DATABASE_URL` : il doit exister avant le premier déploiement qui contient ce hook.
+- `Procfile` : `postdeploy: npm run db:migrate && npm run db:seed -- --if-empty` applique les migrations Drizzle à chaque déploiement, une fois le build fait et avant la bascule du trafic, puis charge le référentiel géographique si la base n'en a pas (voir « Remplir la base »). Si les migrations échouent, le déploiement est refusé et l'ancienne version reste en ligne. `drizzle-kit` est donc dans `dependencies`, car Scalingo retire les `devDependencies` après le build. L'addon PostgreSQL fournit `DATABASE_URL` : il doit exister avant le premier déploiement qui contient ce hook.
 - `Procfile` : `web: npm start`, qui lance `node .next/standalone/server.js` sur `0.0.0.0:$PORT`.
+
+### Tâches planifiées
+
+Il n'y a pas de Bun sur Scalingo. Les jobs sont donc écrits en TypeScript sous `src/`, puis compilés au build en un seul fichier JavaScript lancé par Node. La fin du script `build` lance `scripts/build-jobs.mjs`, qui appelle esbuild : `src/ingestion/job.ts` et toutes ses dépendances (`src/db`, `drizzle-orm`, `postgres`) sont regroupés dans `dist/jobs/ingest.mjs`. De même, `scripts/load-geography.ts` devient `dist/jobs/load-geography.mjs`. Le fichier se suffit à lui-même : il tourne sans `node_modules`, donc après le retrait des `devDependencies`. `scripts/build-jobs.test.ts` le vérifie en lançant le job compilé depuis un dossier temporaire. `dist/` est ignoré par git.
+
+`cron.json` déclare les tâches au planificateur de Scalingo, qui les lance chacune dans un conteneur à part, avec la même image que l'app. Les heures sont en UTC et l'intervalle minimal est de 10 minutes. Le job `ingest` tourne toutes les heures, en filet de sécurité : il traite les dépôts de Condorcet (détail dans [la phase 7](docs/ingestion-pipeline/phase-7-ingest-job.md)). D'ordinaire, c'est l'appel de Condorcet après son dépôt qui le lance (ci-dessous).
+
+- `ingest` ou `ingest run` (le cron) : prend un verrou consultatif Postgres (si une autre exécution le tient, il s'arrête), déplace chaque ZIP de `incoming/` vers `deliveries/`, le vérifie puis le publie ou le refuse, relance les dépôts `failed` (3 tentatives au plus) et ceux qu'un job interrompu a laissés en cours, puis vectorise les nouveaux chunks avec Albert. Il écrit enfin le rapport `reports/<nom>.json` de chaque dépôt terminé et lance les alertes (détail dans [la phase 9](docs/ingestion-pipeline/phase-9-monitoring.md)).
+- `ingest withdraw <id_cahier> --reason <not_publishable|sensitive_content|source_correction|other>` : retire un cahier du site et de la recherche, puis supprime ses images.
+
+Variables : `DATABASE_URL`, les `S3_*` (avec une clé qui peut lire, écrire et supprimer ; `incoming/`, `deliveries/`, `notebooks/` et `reports/` sont sous `S3_PREFIX`), `ALBERT_API_KEY`, `DELIVERY_NOTIFY_TOKEN` (pour l'app web, jeton de `POST /api/deliveries/notify` et de `POST /api/deliveries/upload-url`, par exemple `openssl rand -hex 32`) et, facultative, `ALERT_WEBHOOK_URL` (webhook Mattermost, Slack ou Tchap qui reçoit les alertes ; sans elle, elles ne vont qu'à la sortie d'erreur). Le job écrit une seule ligne JSON sur la sortie standard, par exemple `{"event":"ingest.run","startedAt":…,"finishedAt":…,"locked":false,"deliveries":[{"name":"delivery-2026-11-24-0930.zip","from":"received","to":"applied"}],"duplicates":[],"embedded":24,"errors":[]}`, et ses messages de suivi en texte sur la sortie d'erreur. Le code de sortie vaut 1 si `errors` n'est pas vide.
+
+En local, après `bun run build` :
+
+```bash
+DATABASE_URL=… S3_ENDPOINT=… … node dist/jobs/ingest.mjs
+```
+
+`POST /api/deliveries/notify` lance le même passage depuis l'app web, sans attendre le cron. Condorcet l'appelle après chaque dépôt avec `Authorization: Bearer <jeton>`, comparé à `DELIVERY_NOTIFY_TOKEN` à temps constant (voir [le protocole](docs/ingestion-protocol.md)). Jeton absent, faux, ou variable non définie : `401` sans corps. Jeton bon : `202 {"status":"accepted"}` tout de suite, puis `runIngestJob(["run"])` (`src/ingestion/ingest-job.ts`, la fonction qu'appelle aussi `dist/jobs/ingest.mjs`) tourne après la réponse, avec `after()`. Le corps est ignoré. Un appel moins de 30 s après le dernier passage lancé par ce conteneur répond `202` sans en lancer d'autre ; si le cron tient le verrou, le passage lancé s'arrête aussitôt, et le dépôt attend le passage horaire suivant. La ligne JSON du passage va dans les logs de l'app web. Pour l'essayer en local, contre un dossier qui tient lieu de bucket :
+
+```bash
+DELIVERY_NOTIFY_TOKEN=jeton-local LOCAL_BUCKET_DIR=$PWD/data/bucket DATABASE_URL=postgres://localhost:5432/cahiers npm start
+curl -X POST http://localhost:3000/api/deliveries/notify -H "Authorization: Bearer jeton-local"
+```
+
+`POST /api/deliveries/upload-url` donne à Condorcet de quoi déposer sans clé S3, avec le même jeton. Le nom du dépôt vient de l'heure de la demande (`deliveryFileName`). Si `incoming/<nom>` ou `deliveries/<nom>` existe déjà, la route répond `409` avec `Retry-After: 60` : un dépôt par minute au plus. Sinon, `200` hors cache avec `delivery`, `upload_url` (PUT signé vers `incoming/<nom>`, 15 min), `report_url` (GET signé de `reports/<nom>.json`, 7 jours, le maximum de SigV4) et `expires_at` (fin de validité de `upload_url`). Le PUT signé n'exige ni `Content-Type` ni somme de contrôle : `curl -T fichier "$URL"` suffit. Les URL sont signées avec la clé `S3_*` de l'app web, qui doit donc pouvoir lire les objets (vérification d'existence), écrire dans `incoming/` et lire `reports/`. Avec `LOCAL_BUCKET_DIR`, la route répond `503` : signer une URL n'a de sens que pour un vrai bucket. Pour l'essayer en local, il faut donc un stockage compatible S3, par exemple un serveur MinIO (son image Docker Hub `minio/minio` n'est plus publiée ; le binaire `minio` suffit) :
+
+```bash
+MINIO_ROOT_USER=local-user MINIO_ROOT_PASSWORD=local-password minio server /tmp/minio-data --address 127.0.0.1:9000
+# créer le bucket `cahiers` (console MinIO, `mc mb` ou le SDK), puis :
+S3_ENDPOINT=http://localhost:9000 S3_REGION=us-east-1 S3_BUCKET=cahiers S3_PREFIX=test/ \
+  S3_ACCESS_KEY_ID=local-user S3_SECRET_ACCESS_KEY=local-password \
+  DELIVERY_NOTIFY_TOKEN=jeton-local DATABASE_URL=postgres://localhost:5432/cahiers npm start
+curl -s -X POST http://localhost:3000/api/deliveries/upload-url -H "Authorization: Bearer jeton-local"
+curl -T delivery.zip "<upload_url de la réponse>"
+```
+
+`LOCAL_BUCKET_DIR`, s'il est défini, remplace aussi le bucket S3 pour `dist/jobs/ingest.mjs`, comme pour les images servies par le site. Ne jamais le définir sur Scalingo.
+
+`GET /api/health` donne la date du dernier passage du job et le nombre de dépôts en attente ; `status` passe à `degraded` après 75 min sans passage.
+
+Sur Scalingo, un retrait se lance en one-off : `scalingo run node dist/jobs/ingest.mjs withdraw <id_cahier> --reason sensitive_content`.
+
+### Installation par npm
 
 Le buildpack officiel ne connaît pas Bun. Comme il ne trouve aucun lockfile qu'il sait lire, il installe les dépendances avec `npm install`. C'est pour ça que les scripts de `package.json` n'appellent jamais `bun` directement.

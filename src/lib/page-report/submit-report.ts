@@ -1,0 +1,99 @@
+import type { Throttle } from "@/lib/delivery-notify/throttle";
+import { errorMessage } from "@/ingestion/error-message";
+import { notebookHref } from "@/lib/notebook-links";
+import type { ImageContentType } from "@/ingestion/notebook";
+import {
+  type PageReport,
+  formatReportMessage,
+  parsePageReport,
+} from "./page-report";
+import type { ReportImage } from "./report-image";
+
+export type ReportState =
+  | { status: "idle" }
+  | { status: "sent" }
+  | { status: "invalid" }
+  | { status: "busy" }
+  | { status: "failed" };
+
+export interface ReportTchap {
+  sendText: (text: string) => Promise<void>;
+  sendImage: (image: ReportImage, filename: string) => Promise<void>;
+}
+
+const IMAGE_EXTENSIONS: Record<ImageContentType, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+};
+
+export interface SubmitReportDeps {
+  notebookExists: (id: string) => Promise<boolean>;
+  throttle: Throttle;
+  now: () => number;
+  // `https://hôte` de la requête, pour donner au modérateur un lien complet.
+  origin: string;
+  // Absent : `TCHAP_*` non configurées, le signalement n'est que journalisé.
+  tchap: ReportTchap | undefined;
+  loadImage: (
+    notebookId: string,
+    page: number,
+  ) => Promise<ReportImage | undefined>;
+  log: (line: string) => void;
+}
+
+// Un signalement valide, sur un cahier publié, part dans le salon Tchap.
+// Le formulaire est public : un signalement au plus par intervalle et par
+// processus, pour qu'un robot ne noie pas le salon.
+export async function submitReport(
+  formData: FormData,
+  deps: SubmitReportDeps,
+): Promise<ReportState> {
+  const report = parsePageReport(formData);
+  if (report === undefined) return { status: "invalid" };
+  if (!(await deps.notebookExists(report.notebookId))) {
+    return { status: "invalid" };
+  }
+  if (!deps.throttle.tryStart(deps.now())) return { status: "busy" };
+  const pageUrl = `${deps.origin}${notebookHref(report.notebookId, report.page)}`;
+  const text = formatReportMessage(report, pageUrl);
+  const { tchap } = deps;
+  if (tchap === undefined) {
+    deps.log(JSON.stringify({ event: "report.unsent", report }));
+    return { status: "failed" };
+  }
+  try {
+    await tchap.sendText(text);
+  } catch (error) {
+    deps.log(
+      JSON.stringify({ event: "report.failed", error: errorMessage(error) }),
+    );
+    return { status: "failed" };
+  }
+  await sendReportImage(report, tchap, deps);
+  return { status: "sent" };
+}
+
+// L'image aide le modérateur sans être indispensable : son échec est
+// journalisé, le signalement reste transmis.
+async function sendReportImage(
+  { notebookId, page }: PageReport,
+  tchap: ReportTchap,
+  { loadImage, log }: SubmitReportDeps,
+): Promise<void> {
+  try {
+    const image = await loadImage(notebookId, page);
+    if (image === undefined) {
+      log(JSON.stringify({ event: "report.image-failed", reason: "missing" }));
+      return;
+    }
+    const extension = IMAGE_EXTENSIONS[image.contentType];
+    await tchap.sendImage(image, `${notebookId}-page-${page}.${extension}`);
+  } catch (error) {
+    log(
+      JSON.stringify({
+        event: "report.image-failed",
+        error: errorMessage(error),
+      }),
+    );
+  }
+}

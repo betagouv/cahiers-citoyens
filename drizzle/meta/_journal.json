@@ -15,6 +15,62 @@
       "when": 1794327987471,
       "tag": "0001_init",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795640935999,
+      "tag": "0002_ingestion-and-geography",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795642690100,
+      "tag": "0003_search-indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795642690532,
+      "tag": "0004_search-counts",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795680121378,
+      "tag": "0005_legacy-columns-optional",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795681374787,
+      "tag": "0006_delivery-attempts",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795689388460,
+      "tag": "0007_delivery-reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795690047530,
+      "tag": "0008_drop-legacy-columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795694839038,
+      "tag": "0009_former-municipality-names",
+      "breakpoints": true
     }
   ]
 }

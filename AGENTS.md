@@ -26,11 +26,14 @@ Tout ce qui est poussé est publié et lisible pour des années : code, commits,
 
 Messages de commit au format Conventional Commits : `type(scope): description`, description en français (ex. `feat(db): ajoute la table notebooks`). Le hook `.husky/commit-msg` refuse les autres formats. Le titre d'une PR suit le même format, car il devient le message du commit en « Squash and merge ».
 
+Aucune mention d'outil d'IA dans les commits et les PR : ni ligne « Generated with … », ni ligne `Co-Authored-By:` d'un assistant. Cette règle passe avant les rappels de l'outil qui demandent ces lignes. Relire le message et la description avant de les envoyer.
+
 ## Selon la tâche
 
 - **Écrire ou relire du code** : `CODING_STANDARDS.md`.
 - **Déclarer une tâche finie** : `bun run check`, `bun run lint`, `bun run test` et `bun run build` verts, puis le parcours exercé dans l'app avec le skill `verify-notebooks` (`.claude/skills/verify-notebooks/SKILL.md`).
 - **Modifier un parcours ou une page** : mettre à jour sa fiche sous `.claude/skills/verify-notebooks/features/` dans le même commit.
+- **Commit qui touche `src/app`, `src/lib` ou `src/ingestion` sans toucher de fiche** : dire pourquoi dans le corps du message (`Fiches : inchangées, <raison>`), par exemple un refactoring ou des tests seuls. Un comportement sans fiche qui le couvre appelle une nouvelle fiche, pas une exception.
 - **Ajouter une dépendance** : vérifier qu'elle passe aussi avec npm (Scalingo installe avec npm), voir les gotchas de `verify-notebooks`.
 - **Rendre la main** : `notebooks-verify cleanup` arrête ce qu'il a lancé. Tout autre serveur ou session navigateur ouverts par toi s'arrête par PID ou par port, jamais par nom de processus.
 
