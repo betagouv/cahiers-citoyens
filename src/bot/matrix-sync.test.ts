@@ -48,8 +48,9 @@ describe("parseSyncResponse", () => {
       }),
     ).toEqual({
       nextBatch: "s2",
-      messages: [
+      events: [
         {
+          kind: "message",
           roomId: "!equipe:matrix.test",
           eventId: "$1",
           sender: "@alice:matrix.test",
@@ -66,11 +67,11 @@ describe("parseSyncResponse", () => {
   it("accepte une réponse sans salon", () => {
     expect(parseSyncResponse({ next_batch: "s1" })).toEqual({
       nextBatch: "s1",
-      messages: [],
+      events: [],
       invitedRoomIds: [],
     });
     expect(
-      parseSyncResponse({ next_batch: "s1", rooms: { join: [] } }).messages,
+      parseSyncResponse({ next_batch: "s1", rooms: { join: [] } }).events,
     ).toEqual([]);
   });
 
@@ -84,7 +85,9 @@ describe("parseSyncResponse", () => {
     expect(
       parseSyncResponse(
         withEvents(mentions.map((value) => textEvent({ "m.mentions": value }))),
-      ).messages.map(({ mentionedUserIds }) => mentionedUserIds),
+      ).events.map(
+        (event) => event.kind === "message" && event.mentionedUserIds,
+      ),
     ).toEqual([[], [], []]);
   });
 
@@ -106,7 +109,7 @@ describe("parseSyncResponse", () => {
         withEvents(
           relations.map((relation) => textEvent({ "m.relates_to": relation })),
         ),
-      ).messages.map(({ threadRootId }) => threadRootId),
+      ).events.map((event) => event.kind === "message" && event.threadRootId),
     ).toEqual(["$racine", undefined, undefined, undefined]);
   });
 
@@ -114,7 +117,7 @@ describe("parseSyncResponse", () => {
     const skipped = [
       null,
       "texte",
-      { ...textEvent({}), type: "m.reaction" },
+      { ...textEvent({}), type: "m.room.member" },
       { ...textEvent({}), event_id: 1 },
       { ...textEvent({}), sender: undefined },
       { ...textEvent({}), content: "Bonjour" },
@@ -129,9 +132,68 @@ describe("parseSyncResponse", () => {
       "m.relates_to": { "m.in_reply_to": { event_id: "$0" } },
     });
 
-    const { messages } = parseSyncResponse(withEvents([...skipped, reply]));
+    const { events } = parseSyncResponse(withEvents([...skipped, reply]));
 
-    expect(messages.map(({ eventId }) => eventId)).toEqual(["$1"]);
+    expect(events.map(({ eventId }) => eventId)).toEqual(["$1"]);
+  });
+
+  it("lit les réactions, dans l'ordre de la chronologie", () => {
+    const reaction = {
+      type: "m.reaction",
+      event_id: "$r",
+      sender: "@modo:matrix.test",
+      content: {
+        "m.relates_to": {
+          rel_type: "m.annotation",
+          event_id: "$apercu",
+          key: "✅️",
+        },
+      },
+    };
+
+    expect(
+      parseSyncResponse(withEvents([reaction, textEvent({})])).events,
+    ).toEqual([
+      {
+        kind: "reaction",
+        roomId: "!equipe:matrix.test",
+        eventId: "$r",
+        sender: "@modo:matrix.test",
+        targetEventId: "$apercu",
+        key: "✅️",
+      },
+      expect.objectContaining({ kind: "message", eventId: "$1" }),
+    ]);
+  });
+
+  it("écarte les réactions mal formées sans lever", () => {
+    const relation = {
+      rel_type: "m.annotation",
+      event_id: "$apercu",
+      key: "✅",
+    };
+    function reaction(overrides: Record<string, unknown>) {
+      return {
+        type: "m.reaction",
+        event_id: "$r",
+        sender: "@modo:matrix.test",
+        content: { "m.relates_to": relation },
+        ...overrides,
+      };
+    }
+    const skipped = [
+      reaction({ event_id: 1 }),
+      reaction({ sender: null }),
+      reaction({ content: "✅" }),
+      reaction({ content: {} }),
+      reaction({
+        content: { "m.relates_to": { ...relation, rel_type: "m.reference" } },
+      }),
+      reaction({ content: { "m.relates_to": { ...relation, event_id: 2 } } }),
+      reaction({ content: { "m.relates_to": { ...relation, key: 3 } } }),
+    ];
+
+    expect(parseSyncResponse(withEvents(skipped)).events).toEqual([]);
   });
 
   it("écarte un salon dont la chronologie est mal formée", () => {
@@ -144,7 +206,7 @@ describe("parseSyncResponse", () => {
             "!b:matrix.test": null,
           },
         },
-      }).messages,
+      }).events,
     ).toEqual([]);
   });
 
@@ -168,7 +230,7 @@ describe("syncOnce", () => {
 
     await expect(
       syncOnce(ACCOUNT, "s2", { fetch, timeoutMs: 30_000 }),
-    ).resolves.toEqual({ nextBatch: "s3", messages: [], invitedRoomIds: [] });
+    ).resolves.toEqual({ nextBatch: "s3", events: [], invitedRoomIds: [] });
 
     const [[url, init]] = fetch.mock.calls;
     expect(url).toBe(

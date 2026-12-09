@@ -9,6 +9,7 @@ import { type DeliveryMove, processDelivery } from "./process-delivery";
 import { receiveIncoming } from "./receive-incoming";
 import { type RunError, runError } from "./run-error";
 import type { RunLock } from "./run-lock";
+import type { NotifyUnhidden } from "./unhidden-notice";
 
 // Vectorise les chunks sans embedding et renvoie leur nombre.
 export type EmbedPending = () => Promise<number>;
@@ -21,6 +22,7 @@ export interface IngestDependencies {
   // Absent sans clé Albert : les chunks attendent un job configuré.
   embedPending: EmbedPending | undefined;
   alert: SendAlert;
+  notifyUnhidden: NotifyUnhidden;
   now: () => Date;
   log: (message: string) => void;
 }
@@ -52,6 +54,7 @@ async function processDeliveries(
     const result = await processDelivery(deps, row);
     deliveries.push(result.move);
     errors.push(...result.errors);
+    await deps.notifyUnhidden(result.unhiddenPages);
   }
   return { deliveries, duplicates: received.duplicates, errors };
 }

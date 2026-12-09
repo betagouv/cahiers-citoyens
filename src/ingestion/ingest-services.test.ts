@@ -88,6 +88,31 @@ describe("openIngestServices", () => {
     vi.unstubAllGlobals();
   });
 
+  it("poste les pages remises en ligne dans le salon TCHAP_ROOM_ID", async () => {
+    const fetch = vi.fn(() => Promise.resolve(Response.json({})));
+    vi.stubGlobal("fetch", fetch);
+    const services = openIngestServices(
+      {
+        DATABASE_URL: URL,
+        TCHAP_HOMESERVER_URL: "https://matrix.test",
+        TCHAP_ACCESS_TOKEN: "jeton-fictif",
+        TCHAP_ROOM_ID: "!moderation:matrix.test",
+      },
+      fileStorage,
+      vi.fn(),
+    );
+
+    await services.notifyUnhidden([{ notebookId: "CC_A", page: 3 }]);
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "https://matrix.test/_matrix/client/v3/rooms/!moderation%3Amatrix.test/send/m.room.message/",
+      ),
+      expect.anything(),
+    );
+    vi.unstubAllGlobals();
+  });
+
   it("ne vectorise pas sans clé Albert", () => {
     const services = openIngestServices(
       { DATABASE_URL: URL },

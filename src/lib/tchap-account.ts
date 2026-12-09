@@ -108,3 +108,54 @@ export async function setTyping(
   );
   if (!response.ok) throw new Error(`Tchap en ${response.status}`);
 }
+
+// Un événement relu par l'assistant : son contenu reste à interpréter selon
+// ce qu'il en attend.
+export interface FetchedEvent {
+  eventId: string;
+  sender: string;
+  sentAt: Date;
+  content: Record<string, unknown>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseEvent(json: unknown): FetchedEvent {
+  if (
+    isRecord(json) &&
+    typeof json.event_id === "string" &&
+    typeof json.sender === "string" &&
+    typeof json.origin_server_ts === "number" &&
+    isRecord(json.content)
+  ) {
+    return {
+      eventId: json.event_id,
+      sender: json.sender,
+      sentAt: new Date(json.origin_server_ts),
+      content: json.content,
+    };
+  }
+  throw new Error("Tchap : événement invalide");
+}
+
+export async function fetchEvent(
+  account: TchapAccount,
+  roomId: string,
+  eventId: string,
+  { fetch, timeoutMs = 10_000 }: RequestOptions,
+): Promise<FetchedEvent> {
+  const room = encodeURIComponent(roomId);
+  const event = encodeURIComponent(eventId);
+  const response = await fetch(
+    `${homeserverBase(account)}/_matrix/client/v3/rooms/${room}/event/${event}`,
+    {
+      method: "GET",
+      headers: { authorization: `Bearer ${account.accessToken}` },
+      signal: AbortSignal.timeout(timeoutMs),
+    },
+  );
+  if (!response.ok) throw new Error(`Tchap en ${response.status}`);
+  return parseEvent(await response.json());
+}

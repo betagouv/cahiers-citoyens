@@ -13,6 +13,7 @@ const ENV = {
   TCHAP_HOMESERVER_URL: "https://matrix.test",
   TCHAP_ACCESS_TOKEN: "jeton-fictif",
   TCHAP_BOT_ROOM_IDS: "!equipe:matrix.test",
+  TCHAP_MODERATOR_IDS: "@modo:matrix.test",
 };
 
 const MENTION = {
@@ -26,10 +27,45 @@ const MENTION = {
   },
 };
 
-// Un serveur Matrix factice : whoami, un lot avec une invitation et une
-// mention, puis les réponses aux appels suivants. Le signal d'arrêt arrive
-// pendant la synchronisation.
-function matrixRuntime(): BotRuntime & { lines: unknown[]; urls: string[] } {
+function confirmation(eventId: string, previewId: string) {
+  return {
+    type: "m.reaction",
+    event_id: eventId,
+    sender: "@modo:matrix.test",
+    content: {
+      "m.relates_to": {
+        rel_type: "m.annotation",
+        event_id: previewId,
+        key: "✅",
+      },
+    },
+  };
+}
+
+function previewEvent(eventId: string, kind: "hide" | "show") {
+  return {
+    event_id: eventId,
+    sender: "@bot:matrix.test",
+    origin_server_ts: Date.now(),
+    content: {
+      msgtype: "m.text",
+      body: "…",
+      "fr.gouv.cahiers-citoyens.action": {
+        kind,
+        notebook_id: "CC_A",
+        page: 3,
+        requested_by: "@alice:matrix.test",
+      },
+    },
+  };
+}
+
+// Un serveur Matrix factice : whoami, un lot avec une invitation et les
+// événements donnés, puis les réponses aux appels suivants. Le signal d'arrêt
+// arrive pendant la synchronisation.
+function matrixRuntime(
+  events: unknown[] = [MENTION],
+): BotRuntime & { lines: unknown[]; urls: string[] } {
   const lines: unknown[] = [];
   const urls: string[] = [];
   let stop: (() => void) | undefined;
@@ -43,11 +79,16 @@ function matrixRuntime(): BotRuntime & { lines: unknown[]; urls: string[] } {
       return Response.json({
         next_batch: "s2",
         rooms: {
-          join: { "!equipe:matrix.test": { timeline: { events: [MENTION] } } },
+          join: { "!equipe:matrix.test": { timeline: { events } } },
           invite: { "!equipe:matrix.test": {} },
         },
       });
     }
+    const fetched = /\/event\/%24(\w+)$/.exec(url)?.[1];
+    if (fetched === "masquer")
+      return Response.json(previewEvent("$masquer", "hide"));
+    if (fetched === "afficher")
+      return Response.json(previewEvent("$afficher", "show"));
     return Response.json({ event_id: "$r" });
   });
   return {
@@ -92,6 +133,34 @@ describe("runBotJob", () => {
     ]);
     expect(fake.urls).toEqual(["postgres://test/app"]);
     expect(fake.ended).toBe(true);
+  });
+
+  it("applique les actions confirmées par un modérateur sur la base", async () => {
+    const runtime = matrixRuntime([
+      confirmation("$c1", "$masquer"),
+      confirmation("$c2", "$afficher"),
+    ]);
+    fake.reply([["s1"]]);
+
+    await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
+
+    expect(runtime.urls.filter((url) => url.includes("/send/"))).toEqual([
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/confirm-%24c1",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/confirm-%24c2",
+    ]);
+    expect(
+      fake.queries
+        .map(({ sql }) => sql.split(" ").slice(0, 3).join(" "))
+        .filter((sql) => sql.startsWith('select "pages"')),
+    ).toEqual([
+      'select "pages"."hidden_at" from',
+      'select "pages"."hidden_at" from',
+    ]);
+    expect(
+      fake.queries.filter(({ sql }) =>
+        sql.startsWith('insert into "bot_audit"'),
+      ),
+    ).toHaveLength(2);
   });
 
   it("sans configuration Tchap, le journalise et sort en échec", async () => {

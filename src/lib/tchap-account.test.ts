@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Fetch } from "./tchap";
-import { joinRoom, reactTo, setTyping, whoAmI } from "./tchap-account";
+import {
+  fetchEvent,
+  joinRoom,
+  reactTo,
+  setTyping,
+  whoAmI,
+} from "./tchap-account";
 
 const CONFIG = {
   homeserverUrl: "https://matrix.test/",
@@ -160,5 +166,72 @@ describe("setTyping", () => {
         fetch,
       }),
     ).rejects.toThrow(/^Tchap en 429$/);
+  });
+});
+
+describe("fetchEvent", () => {
+  it("relit un événement du salon", async () => {
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(
+        Response.json({
+          event_id: "$racine",
+          sender: "@bot:matrix.test",
+          origin_server_ts: 1_765_000_000_000,
+          type: "m.room.message",
+          content: { msgtype: "m.text", body: "Signalement" },
+        }),
+      ),
+    );
+
+    await expect(
+      fetchEvent(CONFIG, "!autre:matrix.test", "$racine", { fetch }),
+    ).resolves.toEqual({
+      eventId: "$racine",
+      sender: "@bot:matrix.test",
+      sentAt: new Date(1_765_000_000_000),
+      content: { msgtype: "m.text", body: "Signalement" },
+    });
+
+    const [[url, init]] = fetch.mock.calls;
+    expect(url).toBe(
+      "https://matrix.test/_matrix/client/v3/rooms/!autre%3Amatrix.test/event/%24racine",
+    );
+    expect(init).toMatchObject({
+      method: "GET",
+      headers: { authorization: "Bearer jeton-fictif" },
+    });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("lève sur une réponse en erreur, sans le jeton", async () => {
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(new Response(null, { status: 404 })),
+    );
+
+    await expect(
+      fetchEvent(CONFIG, "!autre:matrix.test", "$x", { fetch }),
+    ).rejects.toThrow(/^Tchap en 404$/);
+  });
+
+  const VALID = {
+    event_id: "$x",
+    sender: "@a:matrix.test",
+    origin_server_ts: 1,
+    content: {},
+  };
+
+  it.each([
+    ["avec un corps null", null],
+    ["sans event_id", { ...VALID, event_id: undefined }],
+    ["sans expéditeur", { ...VALID, sender: 3 }],
+    ["sans date", { ...VALID, origin_server_ts: "1" }],
+    ["avec un contenu en liste", { ...VALID, content: [] }],
+    ["avec un contenu null", { ...VALID, content: null }],
+  ])("lève sur un événement %s", async (_case, json) => {
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json(json)));
+
+    await expect(
+      fetchEvent(CONFIG, "!autre:matrix.test", "$x", { fetch }),
+    ).rejects.toThrow("Tchap : événement invalide");
   });
 });

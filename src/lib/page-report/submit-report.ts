@@ -4,6 +4,7 @@ import { notebookHref } from "@/lib/notebook-links";
 import type { ImageContentType } from "@/ingestion/notebook";
 import {
   type PageReport,
+  type ReportTarget,
   formatReportMessage,
   parsePageReport,
 } from "./page-report";
@@ -17,7 +18,8 @@ export type ReportState =
   | { status: "failed" };
 
 export interface ReportTchap {
-  sendText: (text: string) => Promise<void>;
+  // La page visée part avec le texte, pour que l'assistant la retrouve.
+  sendText: (text: string, target: ReportTarget) => Promise<void>;
   sendImage: (image: ReportImage, filename: string) => Promise<void>;
 }
 
@@ -62,7 +64,10 @@ export async function submitReport(
     return { status: "failed" };
   }
   try {
-    await tchap.sendText(text);
+    await tchap.sendText(text, {
+      notebookId: report.notebookId,
+      page: report.page,
+    });
   } catch (error) {
     deps.log(
       JSON.stringify({ event: "report.failed", error: errorMessage(error) }),

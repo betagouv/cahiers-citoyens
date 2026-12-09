@@ -40,7 +40,7 @@ Un titre H1, un paragraphe de comportement visible, puis exactement quatre H2 : 
 - [Signalement d'une page](./report.md) — formulaire `/report?notebook=<id>&page=<n>`, envoi dans un salon Tchap, limite de fréquence.
 - [Accueil](./home.md) — recherche par lieu et mot-clé avec suggestions et nombre de pages, carte MapLibre des départements publiés, étiquettes par zone, tuiles de lecture.
 
-Hors navigateur : l'assistant Tchap (`worker`, sans interface web) se vérifie en le lançant en local (README, « Assistant Tchap ») puis en le mentionnant dans un salon de recette listé dans `TCHAP_BOT_ROOM_IDS`.
+Hors navigateur : l'assistant Tchap (`worker`, sans interface web) se vérifie en le lançant en local (README, « Assistant Tchap ») puis en le mentionnant dans un salon de recette listé dans `TCHAP_BOT_ROOM_IDS` : aide sur une mention simple, aperçu puis masquage au ✅ d'un modérateur dans le fil d'un signalement (voir `report.md`).
 
 ## État de vérification
 

@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import type { FetchedEvent } from "../lib/tchap-account";
+import { parseReportRoot } from "./report-root";
+
+const BOT = "@bot:matrix.test";
+const LEGACY_BODY = [
+  "Signalement : L’image est illisible",
+  "Cahier CC_A, page 3",
+  "https://site.test/notebooks/CC_A#page-3",
+].join("\n");
+
+function root(content: Record<string, unknown>, sender = BOT): FetchedEvent {
+  return {
+    eventId: "$racine",
+    sender,
+    sentAt: new Date(0),
+    content: { msgtype: "m.text", body: LEGACY_BODY, ...content },
+  };
+}
+
+function report(value: unknown): FetchedEvent {
+  return root({ "fr.gouv.cahiers-citoyens.report": value });
+}
+
+describe("parseReportRoot", () => {
+  it("lit la page dans la clé structurée du signalement", () => {
+    expect(
+      parseReportRoot(report({ notebook_id: "CC_B", page: 12 }), BOT),
+    ).toEqual({ notebookId: "CC_B", page: 12 });
+  });
+
+  it("lit la page dans le texte d'un signalement d'avant la clé", () => {
+    expect(parseReportRoot(root({}), BOT)).toEqual({
+      notebookId: "CC_A",
+      page: 3,
+    });
+  });
+
+  it("refuse un message qui n'est pas de l'assistant", () => {
+    expect(
+      parseReportRoot(root({}, "@alice:matrix.test"), BOT),
+    ).toBeUndefined();
+  });
+
+  it.each<[string, unknown]>([
+    ["sans identifiant", { page: 3 }],
+    ["avec un identifiant vide", { notebook_id: "", page: 3 }],
+    ["avec une page textuelle", { notebook_id: "CC_A", page: "3" }],
+    ["avec une page nulle", { notebook_id: "CC_A", page: 0 }],
+    ["avec une page décimale", { notebook_id: "CC_A", page: 1.5 }],
+  ])("refuse une clé structurée %s", (_case, value) => {
+    expect(parseReportRoot(report(value), BOT)).toBeUndefined();
+  });
+
+  it.each<[string, unknown]>([
+    ["sans texte", undefined],
+    ["qui n'est pas un signalement", "Cahier CC_A, page 3"],
+    ["sans ligne de page", "Signalement : L’image est illisible"],
+    ["à la page 0", "Signalement : x\nCahier CC_A, page 0"],
+  ])("refuse un ancien message %s", (_case, body) => {
+    expect(parseReportRoot(root({ body }), BOT)).toBeUndefined();
+  });
+});

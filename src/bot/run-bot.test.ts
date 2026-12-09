@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import type { RoomMessage, SyncBatch } from "./matrix-sync";
-import { type BotDeps, runBot } from "./run-bot";
+import { HELP_REPLY } from "./decide";
+import type { RoomMessage } from "./matrix-sync";
+import { runBot } from "./run-bot";
+import { BOT, ROOM, batch, fakeDeps } from "./test-bot-deps";
 
-const BOT = "@bot:matrix.test";
-const ROOM = "!equipe:matrix.test";
-const ROOMS = new Set([ROOM]);
-const REPLY_TEXT =
-  "Bonjour, je suis l’assistant des cahiers citoyens. Je ne sais encore rien faire : les questions et les retraits arrivent bientôt.";
+const SETTINGS = {
+  roomIds: new Set([ROOM]),
+  moderatorIds: new Set(["@modo:matrix.test"]),
+};
 
 function mention(eventId: string): RoomMessage {
   return {
+    kind: "message",
     roomId: ROOM,
     eventId,
     sender: "@alice:matrix.test",
@@ -20,65 +22,16 @@ function mention(eventId: string): RoomMessage {
   };
 }
 
-function batch(nextBatch: string, overrides: Partial<SyncBatch> = {}) {
-  return { nextBatch, messages: [], invitedRoomIds: [], ...overrides };
-}
-
-// Un faux environnement qui rejoue les lots de `/sync` dans l'ordre, puis
-// s'arrête quand il n'en reste plus.
-function fakeDeps(
-  token: string | undefined,
-  syncs: (SyncBatch | Error)[],
-): BotDeps & { trace: unknown[] } {
-  const trace: unknown[] = [];
-  return {
-    trace,
-    whoAmI: async () => BOT,
-    sync: vi.fn(async (since: string | undefined) => {
-      trace.push(["sync", since]);
-      const next = syncs.shift();
-      if (next instanceof Error) throw next;
-      return next ?? batch("fin");
-    }),
-    join: vi.fn(async (roomId: string) => {
-      trace.push(["join", roomId]);
-    }),
-    react: vi.fn(async (roomId, eventId, key, txnId) => {
-      trace.push(["react", roomId, eventId, key, txnId]);
-    }),
-    typing: vi.fn(async (roomId: string, userId: string, on: boolean) => {
-      trace.push(["typing", roomId, userId, on]);
-    }),
-    send: vi.fn(async (roomId, content, txnId) => {
-      trace.push(["send", roomId, content, txnId]);
-    }),
-    readSyncToken: async () => token,
-    writeSyncToken: vi.fn(async (value: string) => {
-      trace.push(["token", value]);
-    }),
-    recordAudit: vi.fn(async (row) => {
-      trace.push(["audit", row]);
-    }),
-    sleep: vi.fn(async (ms: number) => {
-      trace.push(["sleep", ms]);
-    }),
-    log: vi.fn((line) => {
-      trace.push(["log", line]);
-    }),
-    shouldStop: () => syncs.length === 0,
-  };
-}
-
 describe("runBot", () => {
   it("au premier démarrage, prend le jeton courant sans répondre à l'historique", async () => {
     const deps = fakeDeps(undefined, [
       batch("s1", {
-        messages: [mention("$ancien")],
+        events: [mention("$ancien")],
         invitedRoomIds: [ROOM, "!autre:matrix.test"],
       }),
     ]);
 
-    await runBot(ROOMS, deps);
+    await runBot(SETTINGS, deps);
 
     expect(deps.trace).toEqual([
       ["log", { event: "bot.started", user: BOT }],
@@ -91,14 +44,14 @@ describe("runBot", () => {
   it("répond à une mention dans un fil, l'inscrit au journal, puis avance le jeton", async () => {
     const deps = fakeDeps("s1", [
       batch("s2", {
-        messages: [
+        events: [
           { ...mention("$q"), mentionedUserIds: [] },
           { ...mention("$q2"), threadRootId: "$racine" },
         ],
       }),
     ]);
 
-    await runBot(ROOMS, deps);
+    await runBot(SETTINGS, deps);
 
     expect(deps.trace.slice(1)).toEqual([
       ["sync", "s1"],
@@ -109,7 +62,7 @@ describe("runBot", () => {
         ROOM,
         {
           msgtype: "m.text",
-          body: REPLY_TEXT,
+          body: HELP_REPLY,
           "m.relates_to": {
             rel_type: "m.thread",
             event_id: "$racine",
@@ -135,12 +88,12 @@ describe("runBot", () => {
   });
 
   it("inscrit un envoi échoué au journal et poursuit le lot", async () => {
-    const deps = fakeDeps("s1", [batch("s2", { messages: [mention("$q")] })]);
+    const deps = fakeDeps("s1", [batch("s2", { events: [mention("$q")] })]);
     deps.send = async () => {
       throw new Error("Tchap en 403");
     };
 
-    await runBot(ROOMS, deps);
+    await runBot(SETTINGS, deps);
 
     expect(deps.trace.slice(2)).toEqual([
       ["react", ROOM, "$q", "👀", "react-$q"],
@@ -162,12 +115,12 @@ describe("runBot", () => {
   });
 
   it("envoie et inscrit la réponse même si l'indicateur d'écriture échoue", async () => {
-    const deps = fakeDeps("s1", [batch("s2", { messages: [mention("$q")] })]);
+    const deps = fakeDeps("s1", [batch("s2", { events: [mention("$q")] })]);
     deps.typing = async () => {
       throw new Error("Tchap en 429");
     };
 
-    await runBot(ROOMS, deps);
+    await runBot(SETTINGS, deps);
 
     expect(deps.trace.slice(2)).toEqual([
       ["react", ROOM, "$q", "👀", "react-$q"],
@@ -189,14 +142,14 @@ describe("runBot", () => {
   });
 
   it("inscrit la réponse même si l'arrêt de l'indicateur d'écriture échoue", async () => {
-    const deps = fakeDeps("s1", [batch("s2", { messages: [mention("$q")] })]);
+    const deps = fakeDeps("s1", [batch("s2", { events: [mention("$q")] })]);
     const trace = deps.trace;
     deps.typing = async (roomId, userId, on) => {
       if (!on) throw new Error("Tchap en 429");
       trace.push(["typing", roomId, userId, on]);
     };
 
-    await runBot(ROOMS, deps);
+    await runBot(SETTINGS, deps);
 
     expect(trace.slice(2)).toEqual([
       ["react", ROOM, "$q", "👀", "react-$q"],
@@ -209,12 +162,12 @@ describe("runBot", () => {
   });
 
   it("répond et inscrit la réponse même si la réaction échoue", async () => {
-    const deps = fakeDeps("s1", [batch("s2", { messages: [mention("$q")] })]);
+    const deps = fakeDeps("s1", [batch("s2", { events: [mention("$q")] })]);
     deps.react = async () => {
       throw new Error("Tchap en 403");
     };
 
-    await runBot(ROOMS, deps);
+    await runBot(SETTINGS, deps);
 
     expect(deps.trace.slice(2)).toEqual([
       ["log", { event: "bot.react-failed", error: "Tchap en 403" }],
@@ -226,13 +179,43 @@ describe("runBot", () => {
     ]);
   });
 
+  it("confirme l'aperçu sur le ✅ d'un modérateur, et lui seul", async () => {
+    function reaction(eventId: string, sender: string, key: string) {
+      return {
+        kind: "reaction" as const,
+        roomId: ROOM,
+        eventId,
+        sender,
+        targetEventId: "$apercu",
+        key,
+      };
+    }
+    const deps = fakeDeps("s1", [
+      batch("s2", {
+        events: [
+          reaction("$r1", BOT, "👀"),
+          reaction("$r2", "@alice:matrix.test", "✅"),
+          reaction("$r3", "@modo:matrix.test", "✅️"),
+        ],
+      }),
+    ]);
+
+    await runBot(SETTINGS, deps);
+
+    expect(deps.trace.slice(2)).toEqual([
+      ["fetch", ROOM, "$apercu"],
+      ["log", { event: "bot.lookup-failed", error: "Tchap en 404" }],
+      ["token", "s2"],
+    ]);
+  });
+
   it("journalise une invitation qui échoue sans arrêter le cycle", async () => {
     const deps = fakeDeps("s1", [batch("s2", { invitedRoomIds: [ROOM] })]);
     deps.join = async () => {
       throw "refus";
     };
 
-    await runBot(ROOMS, deps);
+    await runBot(SETTINGS, deps);
 
     expect(deps.trace.slice(2)).toEqual([
       ["log", { event: "bot.join-failed", error: "refus" }],
@@ -248,7 +231,7 @@ describe("runBot", () => {
       new Error("réseau"),
     ]);
 
-    await runBot(ROOMS, deps);
+    await runBot(SETTINGS, deps);
 
     expect(vi.mocked(deps.sleep).mock.calls.map(([ms]) => ms)).toEqual([
       5_000, 10_000, 20_000, 40_000, 60_000, 60_000, 5_000,
@@ -267,7 +250,7 @@ describe("runBot", () => {
   it("ne relance pas de cycle une fois l'arrêt demandé", async () => {
     const deps = fakeDeps("s1", []);
 
-    await runBot(ROOMS, deps);
+    await runBot(SETTINGS, deps);
 
     expect(deps.sync).not.toHaveBeenCalled();
   });

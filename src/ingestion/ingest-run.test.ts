@@ -39,6 +39,7 @@ function deps(overrides: Partial<IngestDependencies> = {}): IngestDependencies {
     images: { put: vi.fn(), remove: vi.fn() },
     embedPending: vi.fn(async () => 12),
     alert: vi.fn(),
+    notifyUnhidden: vi.fn(async () => {}),
     now: clock(),
     log: vi.fn(),
     ...overrides,
@@ -62,6 +63,7 @@ beforeEach(() => {
   vi.mocked(processDelivery).mockImplementation(async (_, row) => ({
     move: { name: row.name, from: row.status, to: "applied" },
     errors: [],
+    unhiddenPages: [],
   }));
 });
 
@@ -99,6 +101,22 @@ describe("runIngest", () => {
       finishedAt: new Date("2026-11-26T10:01:00.000Z"),
       errorCount: 0,
     });
+  });
+
+  it("signale au salon de modération les pages masquées remises en ligne par chaque dépôt", async () => {
+    vi.mocked(processDelivery).mockImplementation(async (_, row) => ({
+      move: { name: row.name, from: row.status, to: "applied" },
+      errors: [],
+      unhiddenPages: [{ notebookId: `CC_${row.id}`, page: row.id }],
+    }));
+    const d = deps();
+
+    await runIngest(d);
+
+    expect(vi.mocked(d.notifyUnhidden).mock.calls).toEqual([
+      [[{ notebookId: "CC_1", page: 1 }]],
+      [[{ notebookId: "CC_2", page: 2 }]],
+    ]);
   });
 
   it("ajoute les erreurs du monitoring et celle de la note de passage", async () => {
@@ -140,6 +158,7 @@ describe("runIngest", () => {
     vi.mocked(processDelivery).mockResolvedValue({
       move: { name: A, from: "failed", to: "failed" },
       errors: [{ scope: A, message: "panne" }],
+      unhiddenPages: [],
     });
 
     const run = await runIngest(deps());

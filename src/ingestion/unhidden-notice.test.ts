@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Fetch } from "../lib/tchap";
+import { createUnhiddenNotifier } from "./unhidden-notice";
+
+const TCHAP = {
+  homeserverUrl: "https://matrix.test",
+  accessToken: "jeton-fictif",
+  roomId: "!moderation:matrix.test",
+};
+
+const PAGES = [
+  { notebookId: "CC_A", page: 3 },
+  { notebookId: "CC_B", page: 1 },
+];
+
+describe("createUnhiddenNotifier", () => {
+  it("poste un message par page remise en ligne dans le salon de modération", async () => {
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json({})));
+    const log = vi.fn();
+
+    await createUnhiddenNotifier({ tchap: TCHAP, fetch, log })(PAGES);
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      expect.stringMatching(
+        /^https:\/\/matrix\.test\/_matrix\/client\/v3\/rooms\/!moderation%3Amatrix\.test\/send\/m\.room\.message\/[0-9a-f-]{36}$/,
+      ),
+      expect.stringMatching(/send\/m\.room\.message\//),
+    ]);
+    expect(
+      fetch.mock.calls.map(([, init]): unknown =>
+        JSON.parse(String(init.body)),
+      ),
+    ).toEqual([
+      {
+        msgtype: "m.text",
+        body: "Cahier CC_A, page 3 : une nouvelle version au texte modifié est arrivée, la page masquée est de nouveau en ligne. Vérifiez-la.",
+      },
+      {
+        msgtype: "m.text",
+        body: "Cahier CC_B, page 1 : une nouvelle version au texte modifié est arrivée, la page masquée est de nouveau en ligne. Vérifiez-la.",
+      },
+    ]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("journalise un envoi échoué et passe à la page suivante", async () => {
+    const fetch = vi
+      .fn<Fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({}));
+    const log = vi.fn();
+
+    await createUnhiddenNotifier({ tchap: TCHAP, fetch, log })(PAGES);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledWith(
+      '{"event":"ingest.notify-failed","notebookId":"CC_A","page":3,"error":"Tchap en 500"}',
+    );
+  });
+
+  it("ne poste rien sans salon configuré", async () => {
+    const fetch = vi.fn<Fetch>();
+
+    await createUnhiddenNotifier({ tchap: undefined, fetch, log: vi.fn() })(
+      PAGES,
+    );
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

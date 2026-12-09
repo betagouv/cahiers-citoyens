@@ -84,6 +84,10 @@ describe("reportPage", () => {
     const [[textUrl, text], [uploadUrl, upload], [imageUrl, image]] =
       fetch.mock.calls;
     expect(textUrl).toMatch(send);
+    expect(JSON.parse(String(text.body))).toMatchObject({
+      msgtype: "m.text",
+      "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
+    });
     expect(String(text.body)).toContain(
       "https://site.test/notebooks/CC_A#page-3",
     );

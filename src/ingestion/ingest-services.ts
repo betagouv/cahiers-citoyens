@@ -3,11 +3,13 @@ import { type Database, createDatabase } from "../db/client";
 import { createAlbertClient } from "../lib/albert";
 import { type SendAlert, createAlerter } from "./alert";
 import { parseS3Settings } from "../lib/s3-storage";
+import { parseTchapConfig } from "../lib/tchap";
 import { parseDatabaseUrl } from "./database-url";
 import { type ImageStorage, createS3ImageStorage } from "./image-storage";
 import type { EmbedPending } from "./ingest-run";
 import { type ObjectStore, createS3ObjectStore } from "./object-store";
 import { type RunLock, createAdvisoryLock } from "./run-lock";
+import { type NotifyUnhidden, createUnhiddenNotifier } from "./unhidden-notice";
 
 export type Env = Record<string, string | undefined>;
 
@@ -22,6 +24,7 @@ export interface IngestServices extends Storage {
   lock: RunLock;
   embedPending: EmbedPending | undefined;
   alert: SendAlert;
+  notifyUnhidden: NotifyUnhidden;
   close(): Promise<void>;
 }
 
@@ -68,6 +71,12 @@ export function openIngestServices(
     embedPending: albertEmbedder(db, env, log),
     // Webhook optionnel : sans lui, les alertes ne vont qu'aux logs.
     alert: createAlerter({ webhookUrl: env.ALERT_WEBHOOK_URL, fetch, log }),
+    // Le salon des signalements, s'il est configuré.
+    notifyUnhidden: createUnhiddenNotifier({
+      tchap: parseTchapConfig(env),
+      fetch,
+      log,
+    }),
     close: () => db.$client.end(),
   };
 }
