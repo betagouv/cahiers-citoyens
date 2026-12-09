@@ -1,5 +1,6 @@
 import type { BotDeps } from "./bot-deps";
 import { type DecideContext, decide } from "./decide";
+import { handleFollowUp } from "./handle-ask";
 import { handleButton } from "./handle-button";
 import { handleMention } from "./handle-mention";
 import type { SyncBatch } from "./matrix-sync";
@@ -41,6 +42,9 @@ async function handleBatch(
       case "command":
       case "ask":
         await handleMention(action, context.botUserId, deps);
+        break;
+      case "follow-up":
+        await handleFollowUp(action, context.botUserId, deps);
         break;
       case "button":
         await handleButton(action, context.botUserId, deps);

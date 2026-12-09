@@ -105,6 +105,41 @@ describe("runBot", () => {
     expect(deps.trace).toContainEqual(["ask", "combien de cahiers ?"]);
   });
 
+  it("relit le fil d'une relance de modérateur, et s'y tait hors d'un fil de question", async () => {
+    const deps = fakeDeps(
+      "s1",
+      [
+        batch("s2", {
+          events: [
+            {
+              ...mention("$relance"),
+              sender: "@modo:matrix.test",
+              body: "tu peux détailler ?",
+              mentionedUserIds: [],
+              threadRootId: "$signalement",
+            },
+          ],
+        }),
+      ],
+      {
+        $signalement: {
+          eventId: "$signalement",
+          sender: BOT,
+          content: { msgtype: "m.text", body: "Page signalée" },
+        },
+      },
+      { $signalement: [] },
+    );
+
+    await runBot(SETTINGS, deps);
+
+    expect(deps.trace.slice(2)).toEqual([
+      ["fetch", ROOM, "$signalement"],
+      ["thread", ROOM, "$signalement"],
+      ["token", "s2"],
+    ]);
+  });
+
   it("inscrit un envoi échoué au journal et poursuit le lot", async () => {
     const deps = fakeDeps("s1", [batch("s2", { events: [mention("$q")] })]);
     deps.send = async () => {

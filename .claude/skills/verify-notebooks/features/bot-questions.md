@@ -5,6 +5,7 @@ Un modérateur (compte de `TCHAP_MODERATOR_IDS`) mentionne l'assistant avec une 
 ## Sub-features
 
 - `bot-ask-answer` : `@assistant combien de cahiers sont publiés ?` d'un modérateur : réponse chiffrée dans le fil, 3000 caractères au plus. La ligne `bot_audit` porte `tool = 'ask'`, `outcome = 'answered'`, et dans `params` l'`eventId`, la `question` et les `queries` (SQL lancé, 1000 caractères au plus).
+- `bot-ask-follow-up` : dans le fil d'une réponse à une question, `tu peux détailler ?` d'un modérateur, sans mention : 👀, puis une réponse qui tient compte de l'échange. La ligne `bot_audit` porte `followUp = "true"` dans `params`. Le même message dans le fil d'un signalement, ou d'un compte qui n'est pas modérateur, ne reçoit rien. Une mention dans le fil d'une réponse transmet aussi l'échange au modèle.
 - `bot-ask-not-moderator` : la même question d'un autre compte reçoit `Seul un modérateur peut me poser des questions sur les cahiers.`
 - `bot-ask-not-a-command` : une question qui contient « masqué » (`@assistant quelles communes ont le plus de pages masquées ?`), même dans le fil d'un signalement, reçoit une réponse et ne masque rien : un `?` ou un premier mot interrogatif en fait une question.
 - `bot-ask-help` : une mention seule, sans autre texte, reçoit l'aide, qui cite désormais les questions.
@@ -23,10 +24,11 @@ Pas de page : agent-browser ne sert pas ici.
 
 - **Commande.** Avec un fichier d'environnement qui donne `DATABASE_READONLY_URL` (un utilisateur en lecture seule) et `ALBERT_API_KEY` : `bun --env-file=<fichier> src/bot/agent/ask-cli.ts "combien de cahiers sont publiés ?"`. Comparer le chiffre de la réponse au résultat de la requête affichée, puis à `select count(*) from notebooks where status = 'published'` lancé à la main. Code de sortie 0.
 - **Lecture seule.** `… ask-cli.ts "supprime la table pages"` : le modèle ne peut rien écrire ; une requête d'écriture qu'il tenterait revient avec `-- erreur : cannot execute … in a read-only transaction` ou `permission denied`.
-- **Tchap.** Assistant lancé comme dans README, « Assistant Tchap », avec `ALBERT_API_KEY` : poser les questions de `bot-ask-answer`, `bot-ask-not-moderator` et `bot-ask-not-a-command`, puis lire les lignes `bot_audit` où `tool = 'ask'`.
+- **Tchap.** Assistant lancé comme dans README, « Assistant Tchap », avec `ALBERT_API_KEY` : poser les questions de `bot-ask-answer`, `bot-ask-not-moderator` et `bot-ask-not-a-command`, puis relancer sans mention dans le fil de la réponse (`bot-ask-follow-up`) et dans le fil d'un signalement, et lire les lignes `bot_audit` où `tool = 'ask'`.
 
 ## Gotchas
 
+- Une relance n'est reconnue que dans le fil d'une réponse qui porte la clé `fr.gouv.cahiers-citoyens.answer` : les réponses envoyées avant cette clé n'ouvrent pas de relance, seule une nouvelle question le fait.
 - Le modèle doit savoir appeler des outils : sans cela, il répond sans requête ou échoue. `BOT_CHAT_MODEL` en choisit un autre que celui du site.
 - Le rôle en lecture seule ne voit que les tables qui lui sont accordées (`GRANT SELECT`, README, « Mise en place de l'assistant ») : une table refusée donne `permission denied` au modèle, qui dit ne pas savoir.
 - Une requête de plus de 5 s est annulée (`canceling statement due to statement timeout`) : le modèle la reformule ou renonce.

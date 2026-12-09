@@ -31,6 +31,9 @@ export type BotAction =
   | ({ kind: "command"; command: PageActionKind } & MentionReply)
   // Question d'un modérateur sur la base, dans un fil ou hors fil.
   | ({ kind: "ask"; question: string } & MentionReply)
+  // Message d'un modérateur dans un fil, sans mention : une relance si le
+  // fil, à relire, porte une réponse de l'assistant à une question.
+  | ({ kind: "follow-up"; question: string } & MentionReply)
   // Clic d'un modérateur sur un bouton : le message visé, à relire, doit
   // porter une page.
   | {
@@ -72,12 +75,34 @@ function mentions(message: RoomMessage, botUserId: string): boolean {
   );
 }
 
+function decideUnmentioned(
+  message: RoomMessage,
+  moderatorIds: ReadonlySet<string>,
+): BotAction {
+  const question = message.body.trim();
+  if (
+    message.threadRootId === undefined ||
+    question === "" ||
+    !moderatorIds.has(message.sender)
+  ) {
+    return { kind: "ignore", reason: "not-mentioned" };
+  }
+  return {
+    kind: "follow-up",
+    question,
+    roomId: message.roomId,
+    inReplyTo: message.eventId,
+    threadRootId: message.threadRootId,
+    sender: message.sender,
+  };
+}
+
 function decideMessage(
   message: RoomMessage,
   { botUserId, moderatorIds }: DecideContext,
 ): BotAction {
   if (!mentions(message, botUserId)) {
-    return { kind: "ignore", reason: "not-mentioned" };
+    return decideUnmentioned(message, moderatorIds);
   }
   const reply = {
     roomId: message.roomId,

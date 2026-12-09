@@ -14,7 +14,10 @@ function pillNames(html: string, botUserId: string): string[] {
 
 // Le texte du message sans la mention de l'assistant ni la ponctuation qui
 // la suit.
-export function mentionText(message: RoomMessage, botUserId: string): string {
+export function mentionText(
+  message: Pick<RoomMessage, "body" | "formattedBody">,
+  botUserId: string,
+): string {
   const names = [
     ...pillNames(message.formattedBody ?? "", botUserId),
     botUserId,

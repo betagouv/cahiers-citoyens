@@ -110,6 +110,7 @@ function matrixRuntime(
         },
       });
     }
+    if (url.includes("/relations/")) return Response.json({ chunk: [] });
     const fetched = /\/event\/%24(\w+)$/.exec(url)?.[1];
     if (fetched !== undefined) return Response.json(reportEvent(`$${fetched}`));
     return Response.json({ event_id: "$r" });
@@ -170,6 +171,29 @@ describe("runBotJob", () => {
       { value: "s2" },
     ]);
     expect(fake.ended).toBe(true);
+  });
+
+  it("relit le fil d'un message de modérateur sans mention, et se tait dans un signalement", async () => {
+    const runtime = matrixRuntime([
+      {
+        type: "m.room.message",
+        event_id: "$f",
+        sender: "@modo:matrix.test",
+        content: {
+          msgtype: "m.text",
+          body: "tu peux détailler ?",
+          "m.relates_to": { rel_type: "m.thread", event_id: "$signalement" },
+        },
+      },
+    ]);
+    fake.reply([["s1"]]);
+
+    await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
+
+    expect(runtime.urls.slice(3)).toEqual([
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/event/%24signalement",
+      "https://matrix.test/_matrix/client/v1/rooms/!equipe%3Amatrix.test/relations/%24signalement/m.thread",
+    ]);
   });
 
   it("applique par l'API du site les boutons cliqués par un modérateur", async () => {

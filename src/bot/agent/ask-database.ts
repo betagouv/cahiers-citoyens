@@ -15,6 +15,12 @@ export type AskOutcome =
   | { status: "answered"; answer: string; queries: string[] }
   | { status: "failed"; error: string; queries: string[] };
 
+// Un message déjà échangé dans le fil de la question.
+export interface ConversationTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
 export interface AskDatabaseDeps {
   model: LanguageModel;
   runQuery(sql: string): Promise<QueryResult>;
@@ -26,6 +32,7 @@ export interface AskDatabaseDeps {
 export async function askDatabase(
   question: string,
   { model, runQuery, onQuery }: AskDatabaseDeps,
+  history: readonly ConversationTurn[] = [],
 ): Promise<AskOutcome> {
   const queries: string[] = [];
   const queryDatabase = tool({
@@ -45,7 +52,10 @@ export async function askDatabase(
     const { text } = await generateText({
       model,
       instructions: askInstructions(),
-      prompt: question,
+      messages: [
+        ...history.map(({ role, text }) => ({ role, content: text })),
+        { role: "user", content: question },
+      ],
       tools: { [QUERY_TOOL]: queryDatabase },
       stopWhen: isStepCount(MAX_STEPS),
       prepareStep: ({ stepNumber }) =>

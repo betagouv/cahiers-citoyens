@@ -17,9 +17,10 @@ export function createBotAsk(
     return async () => ({ status: "unconfigured" });
   }
   const model = createAskModel(config, fetch);
-  return (question) =>
-    askDatabase(question, {
-      model,
-      runQuery: (sql) => runReadOnlyQuery(pool, sql),
-    });
+  return (question, history) =>
+    askDatabase(
+      question,
+      { model, runQuery: (sql) => runReadOnlyQuery(pool, sql) },
+      history,
+    );
 }

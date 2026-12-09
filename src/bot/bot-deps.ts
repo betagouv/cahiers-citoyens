@@ -4,7 +4,7 @@ import type {
 } from "../ingestion/page-visibility";
 import type { TchapMessageContent } from "../lib/tchap";
 import type { FetchedEvent } from "../lib/tchap-account";
-import type { AskOutcome } from "./agent/ask-database";
+import type { AskOutcome, ConversationTurn } from "./agent/ask-database";
 import type { AuditRow } from "./bot-audit";
 import type { SyncBatch } from "./matrix-sync";
 
@@ -42,7 +42,13 @@ export interface BotDeps {
   fetchEvent(roomId: string, eventId: string): Promise<FetchedEvent>;
   hidePage(notebookId: string, page: number): Promise<HidePageResult>;
   showPage(notebookId: string, page: number): Promise<ShowPageResult>;
-  ask(question: string): Promise<BotAskOutcome>;
+  // Les dernières réponses d'un fil, sans sa racine, de la plus ancienne à la
+  // plus récente.
+  fetchThread(roomId: string, rootId: string): Promise<FetchedEvent[]>;
+  ask(
+    question: string,
+    history: readonly ConversationTurn[],
+  ): Promise<BotAskOutcome>;
   readSyncToken(): Promise<string | undefined>;
   writeSyncToken(token: string): Promise<void>;
   recordAudit(row: AuditRow): Promise<void>;

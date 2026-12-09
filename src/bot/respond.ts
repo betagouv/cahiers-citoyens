@@ -31,6 +31,26 @@ export async function showTyping(
   );
 }
 
+// 👀 sur le message, l'indicateur d'écriture le temps de préparer la
+// réponse. Même identifiant à chaque passage : un lot rejoué ne double pas la
+// réaction.
+export async function acknowledged(
+  roomId: string,
+  eventId: string,
+  botUserId: string,
+  deps: BotDeps,
+  task: () => Promise<void>,
+): Promise<void> {
+  await bestEffort(
+    () => deps.react(roomId, eventId, "👀", `react-${eventId}`),
+    "bot.react-failed",
+    deps,
+  );
+  await showTyping(roomId, botUserId, true, deps);
+  await task();
+  await showTyping(roomId, botUserId, false, deps);
+}
+
 export type SendResult =
   { status: "sent"; eventId: string } | { status: "failed"; error: string };
 

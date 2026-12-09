@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import { ANSWER_KEY } from "../lib/tchap";
+import type { FetchedEvent } from "../lib/tchap-account";
+import { handleAsk, handleFollowUp } from "./handle-ask";
+import { threadReply } from "./page-action";
+import { BOT, ROOM, fakeDeps } from "./test-bot-deps";
+
+const MODERATOR = "@modo:matrix.test";
+
+const QUESTION: FetchedEvent = {
+  eventId: "$q",
+  sender: MODERATOR,
+  content: { msgtype: "m.text", body: `${BOT} combien de cahiers en ligne ?` },
+};
+const ANSWER: FetchedEvent = {
+  eventId: "$r",
+  sender: BOT,
+  content: {
+    msgtype: "m.text",
+    body: "Il y a 2 cahiers en ligne.",
+    [ANSWER_KEY]: true,
+  },
+};
+const REPORT: FetchedEvent = {
+  eventId: "$s",
+  sender: BOT,
+  content: { msgtype: "m.text", body: "Page signalée" },
+};
+
+const HISTORY = [
+  { role: "user", text: "combien de cahiers en ligne ?" },
+  { role: "assistant", text: "Il y a 2 cahiers en ligne." },
+];
+
+function action<K extends "ask" | "follow-up">(kind: K, root: string) {
+  return {
+    kind,
+    question: "tu peux détailler ?",
+    roomId: ROOM,
+    inReplyTo: "$f",
+    threadRootId: root,
+    sender: MODERATOR,
+  };
+}
+
+function answered(root: string, followUp: boolean) {
+  return [
+    [
+      "send",
+      ROOM,
+      { ...threadReply("12 cahiers.", root, "$f"), [ANSWER_KEY]: true },
+      "reply-$f",
+    ],
+    [
+      "audit",
+      {
+        matrixUser: MODERATOR,
+        room: ROOM,
+        tool: "ask",
+        params: {
+          eventId: "$f",
+          question: "tu peux détailler ?",
+          ...(followUp ? { followUp: "true" } : {}),
+          queries: "select 12",
+        },
+        outcome: "answered",
+      },
+    ],
+  ];
+}
+
+describe("handleFollowUp", () => {
+  it("répond à une relance dans le fil d'une question, avec l'échange", async () => {
+    const deps = fakeDeps("s1", [], { $q: QUESTION }, { $q: [ANSWER] });
+
+    await handleFollowUp(action("follow-up", "$q"), BOT, deps);
+
+    expect(deps.trace).toEqual([
+      ["fetch", ROOM, "$q"],
+      ["thread", ROOM, "$q"],
+      ["react", ROOM, "$f", "👀", "react-$f"],
+      ["typing", ROOM, BOT, true],
+      ["ask", "tu peux détailler ?", HISTORY],
+      ...answered("$q", true),
+      ["typing", ROOM, BOT, false],
+    ]);
+  });
+
+  it("se tait dans un fil de signalement", async () => {
+    const deps = fakeDeps("s1", [], { $s: REPORT }, { $s: [] });
+
+    await handleFollowUp(action("follow-up", "$s"), BOT, deps);
+
+    expect(deps.trace).toEqual([
+      ["fetch", ROOM, "$s"],
+      ["thread", ROOM, "$s"],
+    ]);
+  });
+
+  it("se tait quand le fil ne se relit pas", async () => {
+    const deps = fakeDeps("s1", [], { $q: QUESTION });
+
+    await handleFollowUp(action("follow-up", "$q"), BOT, deps);
+
+    expect(deps.trace).toEqual([
+      ["fetch", ROOM, "$q"],
+      ["thread", ROOM, "$q"],
+      ["log", { event: "bot.lookup-failed", error: "Tchap en 404" }],
+    ]);
+  });
+});
+
+describe("handleAsk, dans un fil", () => {
+  it("passe l'échange d'un fil de question", async () => {
+    const deps = fakeDeps("s1", [], { $q: QUESTION }, { $q: [ANSWER] });
+
+    await handleAsk(action("ask", "$q"), BOT, deps);
+
+    expect(deps.trace).toEqual([
+      ["fetch", ROOM, "$q"],
+      ["thread", ROOM, "$q"],
+      ["ask", "tu peux détailler ?", HISTORY],
+      ...answered("$q", false),
+    ]);
+  });
+
+  it("répond sans historique dans un autre fil", async () => {
+    const deps = fakeDeps("s1", [], { $s: REPORT }, { $s: [] });
+
+    await handleAsk(action("ask", "$s"), BOT, deps);
+
+    expect(deps.trace.slice(2)).toEqual([
+      ["ask", "tu peux détailler ?"],
+      ...answered("$s", false),
+    ]);
+  });
+
+  it("répond sans historique quand le fil ne se relit pas", async () => {
+    const deps = fakeDeps("s1", []);
+
+    await handleAsk(action("ask", "$q"), BOT, deps);
+
+    expect(deps.trace.slice(2)).toEqual([
+      ["log", { event: "bot.lookup-failed", error: "Tchap en 404" }],
+      ["ask", "tu peux détailler ?"],
+      ...answered("$q", false),
+    ]);
+  });
+});

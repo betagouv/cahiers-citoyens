@@ -3,7 +3,7 @@ import type { BotAction } from "./decide";
 import { handleAsk } from "./handle-ask";
 import { applyPageAction, threadReply } from "./page-action";
 import { type ReportMessage, parseReportRoot } from "./report-root";
-import { bestEffort, errorMessage, sendReply, showTyping } from "./respond";
+import { acknowledged, errorMessage, sendReply } from "./respond";
 
 type MentionAction = Extract<BotAction, { kind: "reply" | "command" | "ask" }>;
 type CommandAction = Extract<BotAction, { kind: "command" }>;
@@ -110,24 +110,14 @@ export async function handleMention(
   botUserId: string,
   deps: BotDeps,
 ): Promise<void> {
-  const { roomId, inReplyTo: eventId } = action;
-  // Même identifiant à chaque passage : un lot rejoué ne double pas la réaction.
-  await bestEffort(
-    () => deps.react(roomId, eventId, "👀", `react-${eventId}`),
-    "bot.react-failed",
-    deps,
-  );
-  await showTyping(roomId, botUserId, true, deps);
-  switch (action.kind) {
-    case "reply":
-      await replyText(action, action.text, "replied", {}, deps);
-      break;
-    case "command":
-      await runCommand(action, botUserId, deps);
-      break;
-    case "ask":
-      await handleAsk(action, deps);
-      break;
-  }
-  await showTyping(roomId, botUserId, false, deps);
+  await acknowledged(action.roomId, action.inReplyTo, botUserId, deps, () => {
+    switch (action.kind) {
+      case "reply":
+        return replyText(action, action.text, "replied", {}, deps);
+      case "command":
+        return runCommand(action, botUserId, deps);
+      case "ask":
+        return handleAsk(action, botUserId, deps);
+    }
+  });
 }

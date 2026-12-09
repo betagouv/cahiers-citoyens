@@ -4,6 +4,7 @@ import { parseDatabaseUrl } from "../ingestion/database-url";
 import { type Fetch, sendTchapMessage } from "../lib/tchap";
 import {
   fetchEvent,
+  fetchThread,
   joinRoom,
   reactTo,
   setTyping,
@@ -16,6 +17,7 @@ import { readSyncToken } from "./bot-state";
 import type { BotDeps, BotEvent } from "./bot-deps";
 import { syncOnce } from "./matrix-sync";
 import { runBot } from "./run-bot";
+import { MAX_HISTORY_TURNS } from "./thread-history";
 
 export type BotLogLine =
   | BotEvent
@@ -65,6 +67,8 @@ function botDeps(
       sendTchapMessage({ ...tchap, roomId }, content, { fetch, txnId }),
     fetchEvent: (roomId, eventId) =>
       fetchEvent(tchap, roomId, eventId, { fetch }),
+    fetchThread: (roomId, rootId) =>
+      fetchThread(tchap, roomId, rootId, MAX_HISTORY_TURNS, { fetch }),
     ...api,
     ask: createBotAsk(ask, db.$client, fetch, log),
     readSyncToken: () => readSyncToken(db),
