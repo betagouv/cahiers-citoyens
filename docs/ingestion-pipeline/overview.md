@@ -90,7 +90,7 @@ received → verifying → rejected            (dépôt invalide : rapport à Co
 8. [Côté public : pages en images, retraits, recherche](phase-8-public-surface.md)
 9. [Monitoring : rapports, alertes, tableau de bord](phase-9-monitoring.md)
 10. [Mise en service avec Condorcet](phase-10-onboarding.md)
-11. [Assistant Tchap : alertes, questions, retraits](phase-11-tchap-bot.md)
+11. [Assistant Tchap : alertes, questions, signalements, retraits](phase-11-tchap-bot.md)
 
 Les phases 2 et 3 peuvent avancer en parallèle. Pareil pour 8 et 9 une fois la 7 livrée. La partie questions de la phase 11 peut commencer tout de suite ; ses alertes et ses retraits attendent les phases 8 et 9. Tout le reste s'enchaîne.
 
