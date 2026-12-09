@@ -264,7 +264,7 @@ L'assistant tourne dans le `worker` de l'app du site. Mise en place :
    GRANT SELECT ON bot_state TO bot_reader;
    ```
 
-   Pour les questions sur la base, lui donner aussi la lecture des tables à interroger, par exemple toutes (tables et vues) : `GRANT SELECT ON ALL TABLES IN SCHEMA public TO bot_reader;`. Une table créée ensuite n'est pas couverte : relancer le `GRANT`, ou ajouter `ALTER DEFAULT PRIVILEGES … GRANT SELECT ON TABLES TO bot_reader`. Une table refusée donne au modèle l'erreur `permission denied`, et il le dit.
+   Pour les questions sur la base, lui donner aussi la lecture des tables à interroger, par exemple toutes celles qui existent (tables et vues) : `GRANT SELECT ON ALL TABLES IN SCHEMA public TO bot_reader;`. L'accès est fermé par défaut : on n'ajoute pas de `ALTER DEFAULT PRIVILEGES`, et une table créée ensuite reste illisible pour l'assistant tant qu'un `GRANT SELECT` ne la lui ouvre pas explicitement. Une table refusée donne au modèle l'erreur `permission denied`, et il le dit.
 
 2. Sur l'app du site, en plus des variables existantes : `DATABASE_READONLY_URL` (l'URL de la base du site avec l'utilisateur ci-dessus), `BOT_API_URL` (l'adresse publique du site), `BOT_API_TOKEN`, et `TCHAP_BOT_ROOM_IDS`, `TCHAP_MODERATOR_IDS`. Pour les questions : `ALBERT_API_KEY` (déjà là pour la recherche), et au besoin `BOT_CHAT_MODEL`.
 3. Formation : `worker: 1`.
