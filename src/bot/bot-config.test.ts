@@ -6,38 +6,57 @@ const ENV = {
   TCHAP_ACCESS_TOKEN: "jeton-fictif",
   TCHAP_BOT_ROOM_IDS: " !a:matrix.test, ,!b:matrix.test ",
   TCHAP_MODERATOR_IDS: "@alice:matrix.test,@bob:matrix.test",
+  DATABASE_READONLY_URL: " postgres://lecteur@base.test/app ",
+  BOT_API_URL: "https://site.test",
+  BOT_API_TOKEN: "jeton-api-fictif",
 };
 
 describe("parseBotConfig", () => {
-  it("lit le compte, les salons et les modérateurs, sans TCHAP_ROOM_ID", () => {
+  it("lit le compte, les salons, les modérateurs, la base en lecture et l'API, sans TCHAP_ROOM_ID ni DATABASE_URL", () => {
     expect(parseBotConfig(ENV)).toEqual({
-      tchap: {
-        homeserverUrl: "https://matrix.test",
-        accessToken: "jeton-fictif",
+      config: {
+        tchap: {
+          homeserverUrl: "https://matrix.test",
+          accessToken: "jeton-fictif",
+        },
+        roomIds: new Set(["!a:matrix.test", "!b:matrix.test"]),
+        moderatorIds: new Set(["@alice:matrix.test", "@bob:matrix.test"]),
+        readonlyDatabaseUrl: "postgres://lecteur@base.test/app",
+        api: { baseUrl: "https://site.test", token: "jeton-api-fictif" },
       },
-      roomIds: new Set(["!a:matrix.test", "!b:matrix.test"]),
-      moderatorIds: new Set(["@alice:matrix.test", "@bob:matrix.test"]),
     });
   });
 
   it("accepte une liste de modérateurs vide ou absente", () => {
-    expect(
-      parseBotConfig({ ...ENV, TCHAP_MODERATOR_IDS: undefined })?.moderatorIds,
-    ).toEqual(new Set());
+    const parsed = parseBotConfig({ ...ENV, TCHAP_MODERATOR_IDS: undefined });
+
+    expect("config" in parsed && parsed.config.moderatorIds).toEqual(new Set());
   });
 
   it.each([undefined, "", " , "])(
-    "renvoie undefined sans salon (%j)",
+    "nomme TCHAP_BOT_ROOM_IDS sans salon (%j)",
     (rooms) => {
-      expect(
-        parseBotConfig({ ...ENV, TCHAP_BOT_ROOM_IDS: rooms }),
-      ).toBeUndefined();
+      expect(parseBotConfig({ ...ENV, TCHAP_BOT_ROOM_IDS: rooms })).toEqual({
+        missing: ["TCHAP_BOT_ROOM_IDS"],
+      });
     },
   );
 
-  it("renvoie undefined sans compte", () => {
+  it("nomme toutes les variables absentes ou vides, sans valeur", () => {
     expect(
-      parseBotConfig({ ...ENV, TCHAP_ACCESS_TOKEN: undefined }),
-    ).toBeUndefined();
+      parseBotConfig({
+        TCHAP_ACCESS_TOKEN: "jeton-fictif",
+        TCHAP_BOT_ROOM_IDS: "!a:matrix.test",
+        BOT_API_URL: " ",
+        DATABASE_URL: "postgres://ecrivain@base.test/app",
+      }),
+    ).toEqual({
+      missing: [
+        "TCHAP_HOMESERVER_URL",
+        "DATABASE_READONLY_URL",
+        "BOT_API_URL",
+        "BOT_API_TOKEN",
+      ],
+    });
   });
 });

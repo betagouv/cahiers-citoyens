@@ -1,4 +1,5 @@
-import { type TchapAccount, parseTchapAccount } from "../lib/tchap";
+import type { TchapAccount } from "../lib/tchap";
+import type { BotApiConfig } from "./bot-api";
 
 export interface BotConfig {
   tchap: TchapAccount;
@@ -6,7 +7,27 @@ export interface BotConfig {
   roomIds: ReadonlySet<string>;
   // Comptes qui pourront confirmer une action.
   moderatorIds: ReadonlySet<string>;
+  // Utilisateur Postgres en lecture seule. L'assistant n'écrit jamais en base :
+  // ses écritures passent par l'API du site. Il ne lit pas `DATABASE_URL`.
+  readonlyDatabaseUrl: string;
+  api: BotApiConfig;
 }
+
+const REQUIRED_VARIABLES = [
+  "TCHAP_HOMESERVER_URL",
+  "TCHAP_ACCESS_TOKEN",
+  "TCHAP_BOT_ROOM_IDS",
+  "DATABASE_READONLY_URL",
+  "BOT_API_URL",
+  "BOT_API_TOKEN",
+] as const;
+
+export type BotVariable = (typeof REQUIRED_VARIABLES)[number];
+
+// Sans l'une des variables obligatoires, `missing` les nomme toutes, sans
+// leurs valeurs.
+export type BotConfigResult =
+  { config: BotConfig } | { missing: readonly BotVariable[] };
 
 function parseIdList(value: string | undefined): ReadonlySet<string> {
   return new Set(
@@ -17,16 +38,27 @@ function parseIdList(value: string | undefined): ReadonlySet<string> {
   );
 }
 
-// Sans compte ou sans salon, l'assistant n'est pas configuré.
 export function parseBotConfig(
   env: Record<string, string | undefined>,
-): BotConfig | undefined {
-  const tchap = parseTchapAccount(env);
+): BotConfigResult {
+  function read(name: BotVariable): string {
+    return env[name]?.trim() ?? "";
+  }
   const roomIds = parseIdList(env.TCHAP_BOT_ROOM_IDS);
-  if (!tchap || roomIds.size === 0) return undefined;
+  const missing = REQUIRED_VARIABLES.filter((name) =>
+    name === "TCHAP_BOT_ROOM_IDS" ? roomIds.size === 0 : read(name) === "",
+  );
+  if (missing.length > 0) return { missing };
   return {
-    tchap,
-    roomIds,
-    moderatorIds: parseIdList(env.TCHAP_MODERATOR_IDS),
+    config: {
+      tchap: {
+        homeserverUrl: read("TCHAP_HOMESERVER_URL"),
+        accessToken: read("TCHAP_ACCESS_TOKEN"),
+      },
+      roomIds,
+      moderatorIds: parseIdList(env.TCHAP_MODERATOR_IDS),
+      readonlyDatabaseUrl: read("DATABASE_READONLY_URL"),
+      api: { baseUrl: read("BOT_API_URL"), token: read("BOT_API_TOKEN") },
+    },
   };
 }

@@ -1,7 +1,6 @@
 import { setTimeout } from "node:timers/promises";
 import { type Database, createDatabase } from "../db/client";
 import { parseDatabaseUrl } from "../ingestion/database-url";
-import { hidePage, showPage } from "../ingestion/page-visibility";
 import { type Fetch, sendTchapMessage } from "../lib/tchap";
 import {
   fetchEvent,
@@ -10,16 +9,16 @@ import {
   setTyping,
   whoAmI,
 } from "../lib/tchap-account";
-import { recordAudit } from "./bot-audit";
-import { type BotConfig, parseBotConfig } from "./bot-config";
-import { readSyncToken, writeSyncToken } from "./bot-state";
+import { type BotApi, createBotApi } from "./bot-api";
+import { type BotConfig, type BotVariable, parseBotConfig } from "./bot-config";
+import { readSyncToken } from "./bot-state";
 import type { BotDeps, BotEvent } from "./bot-deps";
 import { syncOnce } from "./matrix-sync";
 import { runBot } from "./run-bot";
 
 export type BotLogLine =
   | BotEvent
-  | { event: "bot.unconfigured" }
+  | { event: "bot.unconfigured"; missing: readonly BotVariable[] }
   | { event: "bot.failed"; error: string };
 
 export interface BotRuntime {
@@ -44,9 +43,11 @@ export function nodeRuntime(): BotRuntime {
   };
 }
 
+// Lectures sur la base en lecture seule, écritures par l'API du site.
 function botDeps(
   { tchap }: BotConfig,
   db: Database,
+  api: BotApi,
   { fetch, log, sleep }: BotRuntime,
   shouldStop: () => boolean,
 ): BotDeps {
@@ -62,11 +63,8 @@ function botDeps(
       sendTchapMessage({ ...tchap, roomId }, content, { fetch, txnId }),
     fetchEvent: (roomId, eventId) =>
       fetchEvent(tchap, roomId, eventId, { fetch }),
-    hidePage: (notebookId, page) => hidePage(db, notebookId, page, new Date()),
-    showPage: (notebookId, page) => showPage(db, notebookId, page),
+    ...api,
     readSyncToken: () => readSyncToken(db),
-    writeSyncToken: (token) => writeSyncToken(db, token),
-    recordAudit: (row) => recordAudit(db, row),
     sleep,
     log,
     shouldStop,
@@ -75,9 +73,13 @@ function botDeps(
 
 async function runWithDatabase(
   config: BotConfig,
-  url: string,
   runtime: BotRuntime,
 ): Promise<number> {
+  const url = parseDatabaseUrl(
+    config.readonlyDatabaseUrl,
+    "DATABASE_READONLY_URL",
+  );
+  const api = createBotApi(config.api, { fetch: runtime.fetch });
   const db = createDatabase(url);
   let stopping = false;
   runtime.onStop(() => {
@@ -86,7 +88,7 @@ async function runWithDatabase(
   try {
     await runBot(
       { roomIds: config.roomIds, moderatorIds: config.moderatorIds },
-      botDeps(config, db, runtime, () => stopping),
+      botDeps(config, db, api, runtime, () => stopping),
     );
     return 0;
   } finally {
@@ -100,17 +102,13 @@ export async function runBotJob(
   env: Record<string, string | undefined>,
   runtime: BotRuntime,
 ): Promise<number> {
-  const config = parseBotConfig(env);
-  if (!config) {
-    runtime.log({ event: "bot.unconfigured" });
+  const parsed = parseBotConfig(env);
+  if ("missing" in parsed) {
+    runtime.log({ event: "bot.unconfigured", missing: parsed.missing });
     return 1;
   }
   try {
-    return await runWithDatabase(
-      config,
-      parseDatabaseUrl(env.DATABASE_URL),
-      runtime,
-    );
+    return await runWithDatabase(parsed.config, runtime);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     runtime.log({ event: "bot.failed", error: message });

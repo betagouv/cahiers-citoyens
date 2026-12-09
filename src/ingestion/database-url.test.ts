@@ -24,6 +24,12 @@ describe("parseDatabaseUrl", () => {
     );
   });
 
+  it("nomme la variable lue dans le message", () => {
+    expect(() => parseDatabaseUrl("", "DATABASE_READONLY_URL")).toThrow(
+      "DATABASE_READONLY_URL est obligatoire",
+    );
+  });
+
   it("refuse un autre schéma", () => {
     expect(() => parseDatabaseUrl("mysql://localhost/cahiers")).toThrow(
       "DATABASE_URL doit être une URL postgres (reçu : mysql:)",

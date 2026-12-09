@@ -3,8 +3,19 @@ import type { Database } from "../db/client";
 import { notebooks, pages } from "../db/schema";
 import { refreshSearchCounts } from "./search-counts";
 
-export type HidePageResult = "hidden" | "already-hidden" | "not-found";
-export type ShowPageResult = "shown" | "already-visible" | "not-found";
+export const HIDE_PAGE_RESULTS = [
+  "hidden",
+  "already-hidden",
+  "not-found",
+] as const;
+export const SHOW_PAGE_RESULTS = [
+  "shown",
+  "already-visible",
+  "not-found",
+] as const;
+
+export type HidePageResult = (typeof HIDE_PAGE_RESULTS)[number];
+export type ShowPageResult = (typeof SHOW_PAGE_RESULTS)[number];
 
 type VisibilityChange = "changed" | "unchanged" | "not-found";
 
