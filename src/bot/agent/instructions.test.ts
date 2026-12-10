@@ -36,6 +36,15 @@ describe("askInstructions", () => {
     );
   });
 
+  it("explique le dépôt d'un ZIP dans le salon", () => {
+    expect(instructions).toContain(
+      "Un modérateur dépose des cahiers en envoyant directement un fichier .zip dans ce salon",
+    );
+    expect(instructions).toContain(
+      "ne dis jamais que tu ne peux pas recevoir de ZIP",
+    );
+  });
+
   it("lie les pages citées à l'adresse du site", () => {
     expect(askInstructions("https://cahiers.test")).toContain(
       "[cahier <id>, page <n>](https://cahiers.test/notebooks/<id>#page-<n>)",
