@@ -1,5 +1,5 @@
-import type { Database } from "../db/client";
-import { botAudit } from "../db/schema";
+import type { Database } from "../../db/client";
+import { botAudit } from "../../db/schema";
 
 export interface AuditRow {
   matrixUser: string;

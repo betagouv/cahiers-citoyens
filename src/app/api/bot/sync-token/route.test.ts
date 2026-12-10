@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { writeSyncToken } from "@/bot/bot-state";
+import { writeSyncToken } from "@/lib/bot-api/sync-token-store";
 import { PUT } from "./route";
 
 vi.mock("@/db/client", () => ({ getDatabase: vi.fn(() => "db") }));
-vi.mock("@/bot/bot-state", () => ({ writeSyncToken: vi.fn(async () => {}) }));
+vi.mock("@/lib/bot-api/sync-token-store", () => ({ writeSyncToken: vi.fn(async () => {}) }));
 
 const TOKEN = "jeton-api-fictif-0123456789";
 

@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
-import type { Database } from "../db/client";
-import { botState } from "../db/schema";
+import type { Database } from "../../db/client";
+import { botState } from "../../db/schema";
 
 const SYNC_TOKEN_KEY = "sync.next_batch";
 

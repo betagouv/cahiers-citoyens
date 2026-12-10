@@ -35,6 +35,29 @@ const eslintConfig = defineConfig([
     rules: {
       "func-style": ["error", "declaration"],
       "import/no-default-export": "error",
+      "import/no-restricted-paths": [
+        "error",
+        {
+          zones: [
+            {
+              target: [
+                "./src/app",
+                "./src/db",
+                "./src/dsfr-bootstrap",
+                "./src/geography",
+                "./src/ingestion",
+                "./src/lib",
+                "./src/proxy.ts",
+                "./src/test",
+                "./scripts",
+              ],
+              from: "./src/bot",
+              message:
+                "Le site ne dépend pas du worker de l'assistant : placer le code partagé sous `src/lib` (le stockage de l'API de l'assistant vit dans `src/lib/bot-api`).",
+            },
+          ],
+        },
+      ],
       "no-restricted-syntax": [
         "error",
         {

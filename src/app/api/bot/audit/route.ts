@@ -1,4 +1,4 @@
-import { recordAudit } from "@/bot/bot-audit";
+import { recordAudit } from "@/lib/bot-api/audit-store";
 import { getDatabase } from "@/db/client";
 import { botNoContent, handleBotRequest } from "@/lib/bot-api/bot-route";
 import { parseAuditRow } from "@/lib/bot-api/contract";

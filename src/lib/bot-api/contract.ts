@@ -1,4 +1,4 @@
-import type { AuditRow } from "../../bot/bot-audit";
+import type { AuditRow } from "./audit-store";
 import {
   type HandledReportStatus,
   type ReportTarget,

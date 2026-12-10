@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { recordAudit } from "@/bot/bot-audit";
+import { recordAudit } from "@/lib/bot-api/audit-store";
 import { POST } from "./route";
 
 vi.mock("@/db/client", () => ({ getDatabase: vi.fn(() => "db") }));
-vi.mock("@/bot/bot-audit", () => ({ recordAudit: vi.fn(async () => {}) }));
+vi.mock("@/lib/bot-api/audit-store", () => ({ recordAudit: vi.fn(async () => {}) }));
 
 const TOKEN = "jeton-api-fictif-0123456789";
 
