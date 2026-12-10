@@ -5,6 +5,7 @@ import {
 import { BOT_API_PATHS } from "../lib/bot-api/contract";
 import type { RequestOptions } from "../lib/tchap";
 import type { BotDeps, ReportStatusResult } from "./bot-deps";
+import type { DeliveryOffer } from "./delivery-transfer";
 
 // Client des routes `/api/bot/*` du site, qui font les écritures de
 // l'assistant. Le jeton ne doit jamais apparaître dans un log ni une erreur :
@@ -17,7 +18,13 @@ export interface BotApiConfig {
 
 export type BotApi = Pick<
   BotDeps,
-  "hidePage" | "showPage" | "setReportStatus" | "recordAudit" | "writeSyncToken"
+  | "hidePage"
+  | "showPage"
+  | "setReportStatus"
+  | "recordAudit"
+  | "writeSyncToken"
+  | "offerDelivery"
+  | "notifyDelivery"
 >;
 
 const INVALID_BASE_URL = "BOT_API_URL doit être une URL http(s)";
@@ -57,6 +64,35 @@ function parseStatusResult(json: unknown): ReportStatusResult {
   return { result, handledAt: new Date(handledAt) };
 }
 
+function isHttpUrl(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    URL.canParse(value) &&
+    ["https:", "http:"].includes(new URL(value).protocol)
+  );
+}
+
+function parseOffer(json: unknown): DeliveryOffer {
+  if (
+    typeof json === "object" &&
+    json !== null &&
+    "delivery" in json &&
+    typeof json.delivery === "string" &&
+    "upload_url" in json &&
+    isHttpUrl(json.upload_url) &&
+    "report_url" in json &&
+    isHttpUrl(json.report_url)
+  ) {
+    return {
+      kind: "offered",
+      delivery: json.delivery,
+      uploadUrl: json.upload_url,
+      reportUrl: json.report_url,
+    };
+  }
+  throw new Error("API du site : réponse inattendue");
+}
+
 export function createBotApi(
   config: BotApiConfig,
   { fetch, timeoutMs = 10_000 }: RequestOptions,
@@ -67,6 +103,8 @@ export function createBotApi(
     method: "POST" | "PUT",
     path: string,
     body: unknown,
+    // Statuts hors 2xx que l'appelant lit lui-même.
+    expected: readonly number[] = [],
   ): Promise<Response> {
     const response = await fetch(new URL(path, baseUrl).href, {
       method,
@@ -77,7 +115,9 @@ export function createBotApi(
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response.ok) throw new Error(`API du site en ${response.status}`);
+    if (!response.ok && !expected.includes(response.status)) {
+      throw new Error(`API du site en ${response.status}`);
+    }
     return response;
   }
 
@@ -105,6 +145,14 @@ export function createBotApi(
     },
     async writeSyncToken(value) {
       await call("PUT", BOT_API_PATHS.syncToken, { value });
+    },
+    async offerDelivery() {
+      const response = await call("POST", BOT_API_PATHS.deliveries, {}, [409]);
+      if (response.status === 409) return { kind: "taken" };
+      return parseOffer(await response.json());
+    },
+    async notifyDelivery() {
+      await call("POST", BOT_API_PATHS.deliveryNotify, {});
     },
   };
 }

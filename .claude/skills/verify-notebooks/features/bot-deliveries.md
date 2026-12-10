@@ -1,0 +1,39 @@
+# Assistant Tchap : dépôt de cahiers
+
+Un modérateur (compte de `TCHAP_MODERATOR_IDS`) envoie un fichier `.zip` dans un salon de `TCHAP_BOT_ROOM_IDS`. L'assistant pose 👀 sur le fichier, le télécharge depuis Tchap, demande au site les URL signées du dépôt de la minute (`POST /api/bot/deliveries`), dépose le ZIP dans `incoming/` par le PUT signé, puis lance l'ingestion (`POST /api/bot/deliveries/notify`). Il répond dans le fil du fichier, puis y poste le rapport du dépôt dès que le job l'a écrit. Pas d'interface web : la vérification passe par Tchap, avec un vrai bucket S3 derrière le site.
+
+## Sub-features
+
+- `bot-delivery-received` : un ZIP d'un modérateur reçoit dans son fil `Dépôt reçu : <nom du fichier> est enregistré sous delivery-AAAA-MM-JJ-HHMM.zip. Je publie le rapport ici dès qu’il est prêt (quelques minutes).` Le ZIP apparaît dans `incoming/` sous ce nom, puis passe dans `deliveries/`. La ligne `bot_audit` porte `tool = 'delivery'`, `outcome = 'received'` et, dans `params`, `eventId`, `filename` et `delivery`.
+- `bot-delivery-applied` : quelques minutes plus tard, dans le même fil : `✅ <delivery> publié : <n> nouveau(x) cahier(s), <n> remplacé(s), <n> inchangé(s).` Une seconde ligne `bot_audit` porte `outcome = 'applied'`.
+- `bot-delivery-rejected` : un ZIP défectueux donne `❌ <delivery> refusé, rien n’est publié. <n> erreur(s) :`, puis une ligne par erreur (`- <cahier>, page <n> : <message>`), 20 au plus, puis `… et <k> autre(s).` Le message est en texte brut : un nom de fichier qui contient du HTML s'affiche tel quel. `outcome = 'rejected'`.
+- `bot-delivery-failed-report` : un dépôt que le job n'a pas pu traiter donne `⚠️ <delivery> n’a pas pu être traité de notre côté. L’équipe est prévenue ; rien à renvoyer.` `outcome = 'failed'`.
+- `bot-delivery-no-report` : sans rapport 75 min après la réception, `Pas encore de rapport pour <delivery> après 75 min. L’équipe est prévenue par les alertes de l’ingestion.` `outcome = 'no-report'`.
+- `bot-delivery-taken` : deux ZIP dans la même minute : le second reçoit `Un dépôt vient déjà d’être reçu cette minute. Renvoyez le fichier dans une minute.` et une ligne `{"event":"bot.delivery-failed","step":"offer",…}`. `outcome = 'taken'`.
+- `bot-delivery-not-moderator` : un ZIP d'un autre compte reçoit `Seul un modérateur peut déposer des cahiers.` (ligne `bot_audit` `tool = 'mention'`). Rien n'est déposé.
+- `bot-delivery-not-zip` : un autre fichier (`.pdf`, `.txt`) est ignoré, sans 👀 ni réponse. L'extension compte sans tenir compte de la casse (`.ZIP` passe).
+- `bot-delivery-error` : site injoignable, `LOCAL_BUCKET_DIR` sur le site (`503`), ou envoi refusé par le stockage : `Je n’ai pas pu déposer ce fichier : <raison>.`, sans URL ni jeton, et une ligne `bot.delivery-failed` avec l'étape (`download`, `offer` ou `upload`).
+- `bot-delivery-help` : une mention seule reçoit l'aide, qui cite le dépôt d'un fichier .zip.
+
+## How to get to it (user POV)
+
+Dans Tchap, avec un compte modérateur, joindre un fichier `.zip` dans un salon de `TCHAP_BOT_ROOM_IDS` (trombone, puis le fichier).
+
+## Driving it with agent-browser
+
+Pas de page : agent-browser ne sert pas ici.
+
+- **Prérequis.** Le site doit signer des URL vers un vrai bucket compatible S3 (README, `POST /api/deliveries/upload-url`, par exemple MinIO en local) avec `BOT_API_TOKEN`, et l'assistant doit tourner avec le même jeton et `BOT_API_URL` vers ce site (README, « Assistant Tchap »). Avec `LOCAL_BUCKET_DIR`, seul `bot-delivery-error` se vérifie.
+- **Faux dépôts.** `bun scripts/fake-data/deliver.ts --count 5 --seed 7 --out data/deliveries` donne un dépôt sain ; `bun scripts/fake-data/deliver.ts --count 5 --seed 7 --defect missing-image --defect invalid-json --out data/deliveries-ko` un dépôt refusé. Seules des données fictives.
+- **Dépôt sain.** Envoyer le premier ZIP : lire la réponse `Dépôt reçu…`, puis, après le passage du job, `✅ … publié : 5 nouveau(x) cahier(s), 0 remplacé(s), 0 inchangé(s).` Les cahiers sortent dans `/notebooks`. Renvoyer le même ZIP une minute plus tard : `0 nouveau(x) cahier(s), 0 remplacé(s), 5 inchangé(s).`
+- **Dépôt refusé.** Envoyer le second ZIP : `❌ … refusé, rien n’est publié. <n> erreur(s) :`, avec au moins une ligne pour l'image manquante et une pour le JSON tronqué, chacune préfixée du cahier visé. Aucun cahier nouveau dans `/notebooks`.
+- **Même minute.** Envoyer deux ZIP coup sur coup : le second reçoit le message `bot-delivery-taken`.
+- **Contrôles.** Envoyer le ZIP depuis un compte non modérateur, puis un `.pdf` depuis le compte modérateur. Lire les lignes `bot_audit` où `tool = 'delivery'`, et la sortie d'erreur de l'assistant : aucune URL signée ni jeton n'y figure.
+- **Routes.** `curl -s -o /dev/null -w "%{http_code}\n" -X POST "$NOTEBOOKS_BASE_URL/api/bot/deliveries"` : `401` sans jeton (`503` si le site n'a pas de `BOT_API_TOKEN`). Avec `-H "Authorization: Bearer $BOT_API_TOKEN"` : la même réponse que `/api/deliveries/upload-url`. `POST /api/bot/deliveries/notify` avec le jeton : `202 {"status":"accepted"}`.
+
+## Gotchas
+
+- La liste des rapports attendus vit en mémoire : après un redémarrage de l'assistant, le rapport d'un dépôt déjà reçu n'est pas posté. Le lire alors dans `reports/` ou par `bot_audit`.
+- L'assistant relit les rapports après chaque lot de `/sync`, soit toutes les 30 s environ quand le salon est calme.
+- Les deux routes de notification (Condorcet et l'assistant) partagent une limite de 30 s par conteneur : un dépôt arrivé juste après un autre attend le passage en cours ou le cron horaire, d'où le délai de 75 min.
+- Un fichier chiffré (salon chiffré) n'a pas d'adresse `mxc://` lisible : il est ignoré. Seuls les salons non chiffrés sont pris en charge.

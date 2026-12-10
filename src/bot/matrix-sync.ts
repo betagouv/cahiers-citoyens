@@ -22,7 +22,19 @@ export interface RoomReaction {
   key: string;
 }
 
-export type RoomEvent = RoomMessage | RoomReaction;
+// Fichier posté dans un salon, à télécharger par son adresse `mxc://`.
+export interface RoomFile {
+  kind: "file";
+  roomId: string;
+  eventId: string;
+  sender: string;
+  // Nom du fichier tel que posté, à défaut le texte du message.
+  filename: string;
+  mxcUrl: string;
+  threadRootId: string | undefined;
+}
+
+export type RoomEvent = RoomMessage | RoomReaction | RoomFile;
 
 export interface SyncBatch {
   nextBatch: string;
@@ -65,7 +77,57 @@ function isEdit(relation: unknown): boolean {
   return isRecord(relation) && relation.rel_type === "m.replace";
 }
 
-function parseMessage(roomId: string, event: unknown): RoomMessage[] {
+function parseText(
+  roomId: string,
+  eventId: string,
+  sender: string,
+  content: Record<string, unknown>,
+): RoomMessage[] {
+  if (!isString(content.body)) return [];
+  const relation = content["m.relates_to"];
+  return [
+    {
+      kind: "message",
+      roomId,
+      eventId,
+      sender,
+      body: content.body,
+      formattedBody: isString(content.formatted_body)
+        ? content.formatted_body
+        : undefined,
+      mentionedUserIds: mentionedUserIds(content["m.mentions"]),
+      threadRootId: threadRootId(relation),
+    },
+  ];
+}
+
+// Un fichier chiffré porte `file` au lieu de `url` : il est ignoré, comme
+// les salons chiffrés.
+function parseFile(
+  roomId: string,
+  eventId: string,
+  sender: string,
+  content: Record<string, unknown>,
+): RoomFile[] {
+  const filename = isString(content.filename) ? content.filename : content.body;
+  if (!isString(content.url) || !isString(filename)) return [];
+  return [
+    {
+      kind: "file",
+      roomId,
+      eventId,
+      sender,
+      filename,
+      mxcUrl: content.url,
+      threadRootId: threadRootId(content["m.relates_to"]),
+    },
+  ];
+}
+
+function parseMessage(
+  roomId: string,
+  event: unknown,
+): (RoomMessage | RoomFile)[] {
   if (
     !isRecord(event) ||
     event.type !== "m.room.message" ||
@@ -76,23 +138,15 @@ function parseMessage(roomId: string, event: unknown): RoomMessage[] {
     return [];
   }
   const { content } = event;
-  if (content.msgtype !== "m.text" || !isString(content.body)) return [];
-  const relation = content["m.relates_to"];
-  if (isEdit(relation)) return [];
-  return [
-    {
-      kind: "message",
-      roomId,
-      eventId: event.event_id,
-      sender: event.sender,
-      body: content.body,
-      formattedBody: isString(content.formatted_body)
-        ? content.formatted_body
-        : undefined,
-      mentionedUserIds: mentionedUserIds(content["m.mentions"]),
-      threadRootId: threadRootId(relation),
-    },
-  ];
+  if (isEdit(content["m.relates_to"])) return [];
+  switch (content.msgtype) {
+    case "m.text":
+      return parseText(roomId, event.event_id, event.sender, content);
+    case "m.file":
+      return parseFile(roomId, event.event_id, event.sender, content);
+    default:
+      return [];
+  }
 }
 
 function parseReaction(roomId: string, event: unknown): RoomReaction[] {

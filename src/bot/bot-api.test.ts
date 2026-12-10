@@ -133,6 +133,72 @@ describe("createBotApi", () => {
     });
   });
 
+  it("demande les URL signées d'un dépôt par POST", async () => {
+    const fetch = fakeFetch(() =>
+      Response.json({
+        delivery: "delivery-2026-12-10-0931.zip",
+        upload_url: "https://s3.example.test/put",
+        report_url: "https://s3.example.test/get",
+        expires_at: "2026-12-10T09:46:00.000Z",
+      }),
+    );
+
+    await expect(
+      createBotApi(CONFIG, { fetch }).offerDelivery(),
+    ).resolves.toEqual({
+      kind: "offered",
+      delivery: "delivery-2026-12-10-0931.zip",
+      uploadUrl: "https://s3.example.test/put",
+      reportUrl: "https://s3.example.test/get",
+    });
+    expect(sentRequest(fetch)).toMatchObject({
+      url: "https://site.test/api/bot/deliveries",
+      method: "POST",
+      body: {},
+    });
+  });
+
+  it("lit un 409 comme un dépôt de la minute déjà pris", async () => {
+    const fetch = fakeFetch(() =>
+      Response.json({ error: "déjà pris" }, { status: 409 }),
+    );
+
+    await expect(
+      createBotApi(CONFIG, { fetch }).offerDelivery(),
+    ).resolves.toEqual({ kind: "taken" });
+  });
+
+  it.each([
+    {
+      delivery: "d.zip",
+      upload_url: "ftp://s3.test/put",
+      report_url: "https://s3.test/get",
+    },
+    { delivery: "d.zip", upload_url: "https://s3.test/put" },
+    { upload_url: "https://s3.test/put", report_url: "https://s3.test/get" },
+    null,
+  ])("refuse une offre de dépôt inattendue (%j)", async (json) => {
+    const fetch = fakeFetch(() => Response.json(json));
+
+    await expect(
+      createBotApi(CONFIG, { fetch }).offerDelivery(),
+    ).rejects.toThrow("API du site : réponse inattendue");
+  });
+
+  it("signale un dépôt par POST", async () => {
+    const fetch = fakeFetch(() =>
+      Response.json({ status: "accepted" }, { status: 202 }),
+    );
+
+    await createBotApi(CONFIG, { fetch }).notifyDelivery();
+
+    expect(sentRequest(fetch)).toMatchObject({
+      url: "https://site.test/api/bot/deliveries/notify",
+      method: "POST",
+      body: {},
+    });
+  });
+
   it("échoue avec le statut seul, sans le jeton ni la réponse", async () => {
     const fetch = fakeFetch(
       () => new Response("détail interne jeton-api-fictif", { status: 503 }),

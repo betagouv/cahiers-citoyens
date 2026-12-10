@@ -4,7 +4,12 @@ import {
   type PageActionKind,
 } from "../lib/tchap";
 import { parseMention } from "./commands";
-import type { RoomEvent, RoomMessage, RoomReaction } from "./matrix-sync";
+import type {
+  RoomEvent,
+  RoomFile,
+  RoomMessage,
+  RoomReaction,
+} from "./matrix-sync";
 import { mentionText } from "./mention-text";
 
 interface MentionReply {
@@ -23,7 +28,8 @@ export type BotAction =
         | "room-not-allowed"
         | "not-mentioned"
         | "not-a-button"
-        | "not-a-moderator";
+        | "not-a-moderator"
+        | "not-a-delivery";
     }
   | ({ kind: "reply"; text: string } & MentionReply)
   // Commande d'un modérateur dans un fil : la racine, à relire, doit être un
@@ -34,6 +40,8 @@ export type BotAction =
   // Message d'un modérateur dans un fil, sans mention : une relance si le
   // fil, à relire, porte une réponse de l'assistant à une question.
   | ({ kind: "follow-up"; question: string } & MentionReply)
+  // ZIP posté par un modérateur : un dépôt de cahiers à transmettre au site.
+  | ({ kind: "delivery"; filename: string; mxcUrl: string } & MentionReply)
   // Clic d'un modérateur sur un bouton : le message visé, à relire, doit
   // porter une page.
   | {
@@ -52,7 +60,7 @@ export interface DecideContext {
   moderatorIds: ReadonlySet<string>;
 }
 
-export const HELP_REPLY = `Bonjour, je suis l’assistant des cahiers citoyens. Sous un signalement, un modérateur clique sur la réaction « ${PAGE_BUTTONS.hide} » pour masquer la page, puis sur « ${PAGE_BUTTONS.show} » pour annuler, ou sur « ${PAGE_BUTTONS.keep} » si elle ne pose pas de problème. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ». Un modérateur peut aussi me poser une question sur les cahiers, par exemple « combien de cahiers sont publiés ? ».`;
+export const HELP_REPLY = `Bonjour, je suis l’assistant des cahiers citoyens. Sous un signalement, un modérateur clique sur la réaction « ${PAGE_BUTTONS.hide} » pour masquer la page, puis sur « ${PAGE_BUTTONS.show} » pour annuler, ou sur « ${PAGE_BUTTONS.keep} » si elle ne pose pas de problème. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ». Un modérateur peut aussi me poser une question sur les cahiers, par exemple « combien de cahiers sont publiés ? », ou déposer des cahiers en envoyant un fichier .zip dans ce salon.`;
 
 export const OUTSIDE_THREAD_REPLY =
   "Utilisez cette commande dans le fil d’un signalement.";
@@ -62,6 +70,9 @@ export const NOT_A_MODERATOR_REPLY =
 
 export const NOT_A_MODERATOR_ASK_REPLY =
   "Seul un modérateur peut me poser des questions sur les cahiers.";
+
+export const NOT_A_MODERATOR_DELIVERY_REPLY =
+  "Seul un modérateur peut déposer des cahiers.";
 
 // Selon le client, la mention arrive par `m.mentions`, par un lien
 // `matrix.to` dans le HTML, ou par l'identifiant tapé dans le texte.
@@ -155,6 +166,31 @@ function decideReaction(
   };
 }
 
+// Seul un `.zip` est un dépôt : les autres fichiers sont ignorés sans réponse.
+function decideFile(
+  file: RoomFile,
+  { moderatorIds }: DecideContext,
+): BotAction {
+  if (!file.filename.toLowerCase().endsWith(".zip")) {
+    return { kind: "ignore", reason: "not-a-delivery" };
+  }
+  const reply = {
+    roomId: file.roomId,
+    inReplyTo: file.eventId,
+    threadRootId: file.threadRootId ?? file.eventId,
+    sender: file.sender,
+  };
+  if (!moderatorIds.has(file.sender)) {
+    return { kind: "reply", text: NOT_A_MODERATOR_DELIVERY_REPLY, ...reply };
+  }
+  return {
+    kind: "delivery",
+    filename: file.filename,
+    mxcUrl: file.mxcUrl,
+    ...reply,
+  };
+}
+
 export function decide(event: RoomEvent, context: DecideContext): BotAction {
   if (event.sender === context.botUserId) {
     return { kind: "ignore", reason: "own-event" };
@@ -167,5 +203,7 @@ export function decide(event: RoomEvent, context: DecideContext): BotAction {
       return decideMessage(event, context);
     case "reaction":
       return decideReaction(event, context);
+    case "file":
+      return decideFile(event, context);
   }
 }

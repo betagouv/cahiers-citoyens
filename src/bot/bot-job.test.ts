@@ -146,6 +146,54 @@ describe("runBotJob", () => {
     );
   });
 
+  it("dépose le ZIP d'un modérateur par les URL signées, puis poste son rapport", async () => {
+    const runtime = matrixRuntime([
+      {
+        type: "m.room.message",
+        event_id: "$z",
+        sender: "@modo:matrix.test",
+        content: {
+          msgtype: "m.file",
+          body: "cahiers.zip",
+          url: "mxc://matrix.test/AbC123",
+        },
+      },
+    ]);
+    fake.reply([["s1"]]);
+
+    await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
+
+    expect(runtime.urls).toContain(
+      "https://matrix.test/_matrix/client/v1/media/download/matrix.test/AbC123",
+    );
+    expect(runtime.stored).toEqual([
+      "PUT https://s3.example.test/put/incoming/delivery-2026-12-10-0931.zip",
+      "GET https://s3.example.test/get/reports/delivery-2026-12-10-0931.json",
+    ]);
+    expect(
+      runtime.api.map(({ method, path, body }) => [method, path, body]),
+    ).toEqual([
+      ["POST", "/api/bot/deliveries", {}],
+      ["POST", "/api/bot/deliveries/notify", {}],
+      [
+        "POST",
+        "/api/bot/audit",
+        expect.objectContaining({ tool: "delivery", outcome: "received" }),
+      ],
+      ["PUT", "/api/bot/sync-token", { value: "s2" }],
+      [
+        "POST",
+        "/api/bot/audit",
+        expect.objectContaining({ tool: "delivery", outcome: "applied" }),
+      ],
+    ]);
+    expect(runtime.urls.filter((url) => url.includes("/send/"))).toEqual([
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.reaction/react-%24z",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/delivery-%24z",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/delivery-report-%24z",
+    ]);
+  });
+
   it("sans configuration, nomme les variables absentes et sort en échec", async () => {
     const runtime = matrixRuntime();
 

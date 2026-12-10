@@ -70,8 +70,11 @@ interface ApiCall {
   body: unknown;
 }
 
+const STORAGE_URL = "https://s3.example.test";
+
 // Les routes `/api/bot/*` du site : un masquage réussit, une remise en ligne
-// ne trouve pas la page, les autres écritures répondent 204.
+// ne trouve pas la page, un dépôt reçoit ses URL signées, les autres
+// écritures répondent 204.
 function siteApi(url: string, init: RequestInit, calls: ApiCall[]): Response {
   const { pathname } = new URL(url);
   calls.push({
@@ -86,6 +89,17 @@ function siteApi(url: string, init: RequestInit, calls: ApiCall[]): Response {
   if (pathname === "/api/bot/pages/show") {
     return Response.json({ result: "not-found" });
   }
+  if (pathname === "/api/bot/deliveries") {
+    return Response.json({
+      delivery: "delivery-2026-12-10-0931.zip",
+      upload_url: `${STORAGE_URL}/put/incoming/delivery-2026-12-10-0931.zip`,
+      report_url: `${STORAGE_URL}/get/reports/delivery-2026-12-10-0931.json`,
+      expires_at: "2026-12-10T09:46:00.000Z",
+    });
+  }
+  if (pathname === "/api/bot/deliveries/notify") {
+    return Response.json({ status: "accepted" }, { status: 202 });
+  }
   if (pathname === "/api/bot/reports/status") {
     return Response.json({
       result: "updated",
@@ -95,18 +109,35 @@ function siteApi(url: string, init: RequestInit, calls: ApiCall[]): Response {
   return new Response(null, { status: 204 });
 }
 
+// Le stockage, par les URL signées : le dépôt est accepté, et son rapport
+// déjà écrit.
+function storage(url: string, init: RequestInit, calls: string[]): Response {
+  calls.push(`${init.method} ${url}`);
+  if (init.method === "PUT") return new Response(null, { status: 200 });
+  return Response.json({
+    status: "applied",
+    notebooks: { published: 5, replaced: 0, unchanged: 0 },
+    errors: [],
+  });
+}
+
 // Un serveur Matrix factice : whoami, un lot avec une invitation et les
 // événements donnés, puis les réponses aux appels suivants. Le signal d'arrêt
 // arrive pendant la synchronisation.
-export function matrixRuntime(
-  events: unknown[] = [MENTION],
-): BotRuntime & { lines: unknown[]; urls: string[]; api: ApiCall[] } {
+export function matrixRuntime(events: unknown[] = [MENTION]): BotRuntime & {
+  lines: unknown[];
+  urls: string[];
+  api: ApiCall[];
+  stored: string[];
+} {
   const lines: unknown[] = [];
   const urls: string[] = [];
   const api: ApiCall[] = [];
+  const stored: string[] = [];
   let stop: (() => void) | undefined;
   const fetch = vi.fn<Fetch>(async (url, init) => {
     if (url.startsWith(ENV.BOT_API_URL)) return siteApi(url, init, api);
+    if (url.startsWith(STORAGE_URL)) return storage(url, init, stored);
     urls.push(url.replace(/\?.*/, ""));
     if (url.endsWith("/whoami")) {
       return Response.json({ user_id: "@bot:matrix.test" });
@@ -122,6 +153,7 @@ export function matrixRuntime(
       });
     }
     if (url.includes("/relations/")) return Response.json({ chunk: [] });
+    if (url.includes("/media/download/")) return new Response("PK");
     if (url.endsWith("/displayname")) {
       return Response.json({ displayname: "Camille Martin" });
     }
@@ -133,6 +165,7 @@ export function matrixRuntime(
     lines,
     urls,
     api,
+    stored,
     fetch,
     log: (line) => lines.push(line),
     onStop: (listener) => {

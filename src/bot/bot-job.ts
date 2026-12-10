@@ -10,12 +10,14 @@ import {
   setTyping,
   whoAmI,
 } from "../lib/tchap-account";
+import { downloadTchapMedia } from "../lib/tchap-media";
 import { fetchDisplayName } from "../lib/tchap-profile";
 import { createBotAsk } from "./agent/bot-ask";
 import { type BotApi, createBotApi } from "./bot-api";
 import { type BotConfig, type BotVariable, parseBotConfig } from "./bot-config";
 import { readSyncToken } from "./bot-state";
 import type { BotDeps, BotEvent } from "./bot-deps";
+import { fetchDeliveryReport, uploadDelivery } from "./delivery-transfer";
 import { syncOnce } from "./matrix-sync";
 import { runBot } from "./run-bot";
 import { MAX_HISTORY_TURNS } from "./thread-history";
@@ -48,7 +50,7 @@ export function nodeRuntime(): BotRuntime {
 }
 
 // Lectures sur la base en lecture seule, écritures par l'API du site,
-// questions par Albert.
+// questions par Albert, dépôts par les URL signées que donne le site.
 function botDeps(
   { tchap, ask }: BotConfig,
   db: Database,
@@ -72,6 +74,12 @@ function botDeps(
     fetchThread: (roomId, rootId) =>
       fetchThread(tchap, roomId, rootId, MAX_HISTORY_TURNS, { fetch }),
     ...api,
+    downloadMedia: (mxcUrl) => downloadTchapMedia(tchap, mxcUrl, { fetch }),
+    uploadDelivery: (uploadUrl, bytes) =>
+      uploadDelivery(uploadUrl, bytes, { fetch }),
+    fetchDeliveryReport: (reportUrl) =>
+      fetchDeliveryReport(reportUrl, { fetch }),
+    now: () => Date.now(),
     ask: createBotAsk(ask, db.$client, fetch, log),
     readSyncToken: () => readSyncToken(db),
     sleep,

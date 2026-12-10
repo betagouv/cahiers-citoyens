@@ -60,6 +60,52 @@ function fakeReportDeps(
   };
 }
 
+// L'heure du faux environnement, que `now` renvoie.
+export const NOW = Date.parse("2026-12-10T09:31:00Z");
+
+// Un dépôt qui passe : fichier téléchargé, URL signées du dépôt de la
+// minute, envoi accepté, rapport pas encore écrit.
+function fakeDeliveryDeps(
+  trace: unknown[],
+): Pick<
+  BotDeps,
+  | "downloadMedia"
+  | "offerDelivery"
+  | "uploadDelivery"
+  | "notifyDelivery"
+  | "fetchDeliveryReport"
+  | "now"
+> {
+  return {
+    downloadMedia: vi.fn(async (mxcUrl: string) => {
+      trace.push(["download", mxcUrl]);
+      return new TextEncoder().encode("PK");
+    }),
+    offerDelivery: vi.fn<BotDeps["offerDelivery"]>(async () => {
+      trace.push(["offer"]);
+      return {
+        kind: "offered",
+        delivery: "delivery-2026-12-10-0931.zip",
+        uploadUrl: "https://s3.example.test/put",
+        reportUrl: "https://s3.example.test/get",
+      };
+    }),
+    uploadDelivery: vi.fn(async (uploadUrl: string, bytes: Uint8Array) => {
+      trace.push(["upload", uploadUrl, new TextDecoder().decode(bytes)]);
+    }),
+    notifyDelivery: vi.fn(async () => {
+      trace.push(["notify"]);
+    }),
+    fetchDeliveryReport: vi.fn<BotDeps["fetchDeliveryReport"]>(
+      async (reportUrl) => {
+        trace.push(["report", reportUrl]);
+        return undefined;
+      },
+    ),
+    now: vi.fn(() => NOW),
+  };
+}
+
 export function batch(
   nextBatch: string,
   overrides: Partial<SyncBatch> = {},
@@ -111,6 +157,7 @@ export function fakeDeps(
       return "shown";
     }),
     ...fakeReportDeps(trace),
+    ...fakeDeliveryDeps(trace),
     ask: fakeAsk(trace),
     readSyncToken: async () => token,
     writeSyncToken: vi.fn(async (value: string) => {

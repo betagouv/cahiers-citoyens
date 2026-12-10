@@ -2,8 +2,10 @@ import type { BotDeps } from "./bot-deps";
 import { type DecideContext, decide } from "./decide";
 import { handleFollowUp } from "./handle-ask";
 import { handleButton } from "./handle-button";
+import { type PendingDelivery, handleDelivery } from "./handle-delivery";
 import { handleMention } from "./handle-mention";
 import type { SyncBatch } from "./matrix-sync";
+import { checkPendingDeliveries } from "./pending-deliveries";
 import { errorMessage } from "./respond";
 
 export type BotSettings = Omit<DecideContext, "botUserId">;
@@ -30,6 +32,7 @@ async function joinInvited(
 async function handleBatch(
   batch: SyncBatch,
   context: DecideContext,
+  pending: PendingDelivery[],
   deps: BotDeps,
 ): Promise<string> {
   await joinInvited(batch, context.roomIds, deps);
@@ -49,6 +52,9 @@ async function handleBatch(
       case "button":
         await handleButton(action, context.botUserId, deps);
         break;
+      case "delivery":
+        await handleDelivery(action, context.botUserId, pending, deps);
+        break;
     }
   }
   // Le jeton n'avance qu'une fois le lot traité : un arrêt en cours de lot le
@@ -63,7 +69,7 @@ async function firstSync(
   deps: BotDeps,
 ): Promise<string> {
   const batch = await deps.sync(undefined);
-  return handleBatch({ ...batch, events: [] }, context, deps);
+  return handleBatch({ ...batch, events: [] }, context, [], deps);
 }
 
 export async function runBot(
@@ -75,9 +81,12 @@ export async function runBot(
   const context = { ...settings, botUserId };
   let token = (await deps.readSyncToken()) ?? (await firstSync(context, deps));
   let backoffMs = MIN_BACKOFF_MS;
+  // Dépôts reçus dont le rapport est attendu, relus après chaque lot.
+  const pending: PendingDelivery[] = [];
   while (!deps.shouldStop()) {
     try {
-      token = await handleBatch(await deps.sync(token), context, deps);
+      token = await handleBatch(await deps.sync(token), context, pending, deps);
+      await checkPendingDeliveries(pending, deps);
       backoffMs = MIN_BACKOFF_MS;
     } catch (error) {
       deps.log({ event: "bot.cycle-failed", error: errorMessage(error) });
