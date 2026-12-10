@@ -110,7 +110,7 @@ describe("runBot", () => {
     ]);
   });
 
-  it("relit le fil d'une relance de modérateur, et s'y tait hors d'un fil de question", async () => {
+  it("relit le fil d'une relance de modérateur, et s'y tait si l'assistant n'y a pas écrit", async () => {
     const deps = fakeDeps(
       "s1",
       [
@@ -129,8 +129,8 @@ describe("runBot", () => {
       {
         $signalement: {
           eventId: "$signalement",
-          sender: BOT,
-          content: { msgtype: "m.text", body: "Page signalée" },
+          sender: "@modo:matrix.test",
+          content: { msgtype: "m.text", body: "On en parle ?" },
         },
       },
       { $signalement: [] },

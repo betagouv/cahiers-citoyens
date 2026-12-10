@@ -1,4 +1,3 @@
-import { ANSWER_KEY } from "../lib/tchap";
 import type { FetchedEvent } from "../lib/tchap-account";
 import type { ConversationTurn } from "./agent/ask-database";
 import type { BotAskOutcome, BotDeps } from "./bot-deps";
@@ -82,7 +81,6 @@ async function answer(
       ...threadReply(reply.body, action.threadRootId, eventId),
       ...reply,
       "m.mentions": {},
-      [ANSWER_KEY]: true,
     },
     `reply-${eventId}`,
     deps,
@@ -135,8 +133,8 @@ export async function handleAsk(
   await answer(action, history ?? [], deps);
 }
 
-// Un message sans mention dans un fil : l'assistant ne répond que si le fil
-// porte déjà une de ses réponses à une question. Ailleurs, il se tait.
+// Un message sans mention dans un fil : l'assistant répond dès qu'il a déjà
+// écrit dans ce fil. Dans un fil entre modérateurs seuls, il se tait.
 export async function handleFollowUp(
   action: FollowUpAction,
   botUserId: string,

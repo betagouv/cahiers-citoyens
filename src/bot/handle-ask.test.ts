@@ -8,7 +8,6 @@ import {
 } from "./handle-ask";
 import { handleMention } from "./handle-mention";
 import type { FormattedText } from "./markdown-message";
-import { ANSWER_KEY } from "../lib/tchap";
 import { threadReply } from "./page-action";
 import { BOT, ROOM, fakeDeps } from "./test-bot-deps";
 
@@ -17,7 +16,6 @@ function fixedReply(message: FormattedText) {
     ...threadReply(message.body, "$q", "$q"),
     ...message,
     "m.mentions": {},
-    [ANSWER_KEY]: true,
   };
 }
 

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { ANSWER_KEY } from "../lib/tchap";
 import type { FetchedEvent } from "../lib/tchap-account";
 import { MAX_HISTORY_TURNS, questionHistory } from "./thread-history";
 
@@ -22,7 +21,6 @@ const QUESTION = event("$q", MODERATOR, {
 const ANSWER = event("$r", BOT, {
   msgtype: "m.text",
   body: "Il y a 2 cahiers en ligne.",
-  [ANSWER_KEY]: true,
 });
 const FOLLOW_UP = event("$f", MODERATOR, {
   msgtype: "m.text",
@@ -37,16 +35,21 @@ describe("questionHistory", () => {
     ]);
   });
 
-  it("ignore un fil sans réponse de l'assistant à une question", () => {
+  it("rend l'échange de tout fil où l'assistant a écrit", () => {
     const report = event("$s", BOT, { msgtype: "m.text", body: "Signalement" });
+
+    expect(questionHistory([report, FOLLOW_UP], BOT, "$f")).toEqual([
+      { role: "assistant", text: "Signalement" },
+    ]);
+  });
+
+  it("ignore un fil où l'assistant n'a jamais écrit", () => {
     const chat = event("$c", MODERATOR, {
       msgtype: "m.text",
       body: "Je regarde",
     });
 
-    expect(questionHistory([report, chat, FOLLOW_UP], BOT, "$f")).toBe(
-      undefined,
-    );
+    expect(questionHistory([chat, FOLLOW_UP], BOT, "$f")).toBe(undefined);
   });
 
   it("garde les derniers messages, coupés, et saute ceux sans texte", () => {
