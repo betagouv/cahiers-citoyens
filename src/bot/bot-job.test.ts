@@ -29,6 +29,7 @@ describe("runBotJob", () => {
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/join",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.reaction/react-%24q",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
+      "https://matrix.test/_matrix/client/v3/profile/%40alice%3Amatrix.test/displayname",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/reply-%24q",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
     ]);

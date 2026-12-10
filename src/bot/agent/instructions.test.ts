@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { askInstructions } from "./instructions";
+import soul from "./soul.md";
 
 describe("askInstructions", () => {
   const instructions = askInstructions();
@@ -20,6 +21,29 @@ describe("askInstructions", () => {
     );
   });
 
+  it("demande des messages aérés, jamais de pavé", () => {
+    expect(instructions).toContain("Jamais de pavé de texte.");
+    expect(instructions).toContain(
+      "D’abord la réponse directe, en une phrase. Puis une ligne vide avant les détails",
+    );
+    expect(instructions).toContain(
+      "Phrases courtes, une idée par ligne. Au plus 3 lignes par paragraphe.",
+    );
+    expect(instructions).toContain(
+      "Dès qu’il y a 2 éléments ou plus, fais une liste à puces",
+    );
+    expect(instructions).toContain(
+      "Mets en gras les chiffres et les éléments clés.",
+    );
+  });
+
+  it("donne le prénom de qui pose la question, après le caractère de Doli", () => {
+    const named = askInstructions(undefined, "Camille");
+
+    expect(named).toContain(`${soul}\n\nTu parles à Camille.`);
+    expect(instructions).not.toContain("Tu parles à");
+  });
+
   it("demande du Markdown court, des mots et des dates de Paris", () => {
     expect(instructions).toContain("en Markdown court");
     expect(instructions).toContain("Pas de titre (#), pas de tableau");
@@ -36,13 +60,10 @@ describe("askInstructions", () => {
     );
   });
 
-  it("explique le dépôt d'un ZIP dans le salon", () => {
-    expect(instructions).toContain(
-      "Un modérateur dépose des cahiers en envoyant directement un fichier .zip dans ce salon",
-    );
-    expect(instructions).toContain(
-      "ne dis jamais que tu ne peux pas recevoir de ZIP",
-    );
+  it("commence par le caractère de Doli, tiré de soul.md", () => {
+    expect(instructions.startsWith(soul)).toBe(true);
+    expect(soul).toContain("Tu t’appelles Doli");
+    expect(soul).toContain("Ne dis jamais que tu ne peux pas recevoir de ZIP");
   });
 
   it("lie les pages citées à l'adresse du site", () => {

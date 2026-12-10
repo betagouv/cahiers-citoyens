@@ -49,7 +49,7 @@ describe("decide, pour un fichier", () => {
   it("répond à un membre qui n'est pas modérateur qu'il ne peut pas déposer", () => {
     expect(decide(file({ sender: "@alice:matrix.test" }), CONTEXT)).toEqual({
       kind: "reply",
-      text: "Seul un modérateur peut déposer des cahiers.",
+      reply: "not-a-moderator-delivery",
       roomId: "!equipe:matrix.test",
       inReplyTo: "$fichier",
       threadRootId: "$fichier",

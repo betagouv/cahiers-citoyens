@@ -61,9 +61,11 @@ export interface BotDeps {
   // Les dernières réponses d'un fil, sans sa racine, de la plus ancienne à la
   // plus récente.
   fetchThread(roomId: string, rootId: string): Promise<FetchedEvent[]>;
+  // `firstName` : le prénom de qui pose la question, s'il est connu.
   ask(
     question: string,
     history: readonly ConversationTurn[],
+    firstName: string | undefined,
   ): Promise<BotAskOutcome>;
   readSyncToken(): Promise<string | undefined>;
   writeSyncToken(token: string): Promise<void>;

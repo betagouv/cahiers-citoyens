@@ -6,8 +6,10 @@ import {
   failedReply,
   receivedReply,
 } from "./delivery-messages";
+import type { FormattedText } from "./markdown-message";
 import { threadReply } from "./page-action";
 import { acknowledged, errorMessage, sendReply } from "./respond";
+import { senderFirstName } from "./sender-name";
 import { truncate } from "./truncate";
 
 type DeliveryAction = Extract<BotAction, { kind: "delivery" }>;
@@ -42,12 +44,12 @@ type Deposit =
   | { status: "taken" }
   | { status: "failed"; step: DepositFailure; error: string };
 
-// Une réponse en texte brut dans le fil du fichier, puis le journal. Le nom
-// du fichier et les messages du rapport viennent du ZIP : `m.mentions` vide,
-// un identifiant cité ne notifie personne.
+// Une réponse dans le fil du fichier, puis le journal. Le nom du fichier et
+// les messages du rapport viennent du ZIP : `m.mentions` vide, un
+// identifiant cité ne notifie personne.
 export async function postDeliveryReply(
   thread: DeliveryThread,
-  reply: { text: string; txnId: string; outcome: string },
+  reply: { message: FormattedText; txnId: string; outcome: string },
   params: Record<string, string>,
   deps: BotDeps,
 ): Promise<void> {
@@ -55,7 +57,8 @@ export async function postDeliveryReply(
   await sendReply(
     roomId,
     {
-      ...threadReply(reply.text, thread.threadRootId, eventId),
+      ...threadReply(reply.message.body, thread.threadRootId, eventId),
+      ...reply.message,
       "m.mentions": {},
     },
     reply.txnId,
@@ -109,21 +112,27 @@ async function notify(deps: BotDeps): Promise<void> {
   }
 }
 
-function replyOf(
+// Seul un dépôt reçu remercie par le prénom : inutile de le chercher sinon.
+async function replyOf(
   result: Deposit,
-  filename: string,
-): { text: string; params: Record<string, string> } {
+  { filename, sender }: DeliveryAction,
+  deps: BotDeps,
+): Promise<{ message: FormattedText; params: Record<string, string> }> {
   switch (result.status) {
     case "received":
       return {
-        text: receivedReply(filename, result.delivery),
+        message: receivedReply(
+          filename,
+          result.delivery,
+          await senderFirstName(sender, deps),
+        ),
         params: { delivery: result.delivery },
       };
     case "taken":
-      return { text: DELIVERY_TAKEN_REPLY, params: {} };
+      return { message: DELIVERY_TAKEN_REPLY, params: {} };
     case "failed":
       return {
-        text: failedReply(result.step),
+        message: failedReply(result.step),
         params: { error: truncate(result.error, MAX_PARAM_LENGTH) },
       };
   }
@@ -168,10 +177,10 @@ async function receive(
       });
       break;
   }
-  const { text, params } = replyOf(result, action.filename);
+  const { message, params } = await replyOf(result, action, deps);
   await postDeliveryReply(
     thread,
-    { text, txnId: `delivery-${thread.eventId}`, outcome: result.status },
+    { message, txnId: `delivery-${thread.eventId}`, outcome: result.status },
     params,
     deps,
   );

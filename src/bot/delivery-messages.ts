@@ -1,13 +1,19 @@
 import type { DeliveryStep } from "./bot-deps";
 import type { DeliveryReport, DeliveryReportError } from "./delivery-transfer";
+import type { FormattedText } from "./markdown-message";
+import { richMessage } from "./rich-message";
 import { truncate } from "./truncate";
 
-// Assez court pour se lire dans Tchap.
-const MAX_REPLY_LENGTH = 3000;
+// Assez court pour se lire dans Tchap : au plus 20 erreurs de 150
+// caractères, et un nom de fichier de 200.
 const MAX_LISTED_ERRORS = 20;
+const MAX_ERROR_LENGTH = 150;
+const MAX_FILENAME_LENGTH = 200;
 
-export const DELIVERY_TAKEN_REPLY =
-  "Un dépôt vient déjà d’être reçu cette minute. Renvoyez le fichier dans une minute.";
+export const DELIVERY_TAKEN_REPLY = richMessage(
+  ["Un dépôt vient déjà d’être reçu cette minute."],
+  ["Renvoyez le fichier dans une minute."],
+);
 
 // Les étapes où un dépôt peut échouer avant d'être reçu.
 export type DepositFailure = Extract<
@@ -16,21 +22,44 @@ export type DepositFailure = Extract<
 >;
 
 const FAILURE_REASONS: Record<DepositFailure, string> = {
-  download: "je n’arrive pas à le télécharger depuis Tchap",
-  offer: "le site ne me donne pas de lien d’envoi",
-  upload: "l’envoi vers le stockage a échoué",
+  download: "Je n’arrive pas à le télécharger depuis Tchap.",
+  offer: "Le site ne me donne pas de lien d’envoi.",
+  upload: "L’envoi vers le stockage a échoué.",
 };
 
-export function receivedReply(filename: string, delivery: string): string {
-  return `Dépôt reçu : ${filename} est enregistré sous ${delivery}. Je publie le rapport ici dès qu’il est prêt (quelques minutes).`;
+// Le nom du fichier, celui du dépôt et les messages d'erreur viennent du ZIP
+// ou de son auteur : `richMessage` les échappe, ils ne sont jamais lus comme
+// du HTML ou du Markdown. « Merci Camille, … », ou « Merci, … » sans prénom.
+export function receivedReply(
+  filename: string,
+  delivery: string,
+  firstName: string | undefined,
+): FormattedText {
+  const thanks = firstName === undefined ? "Merci" : `Merci ${firstName}`;
+  return richMessage(
+    [`${thanks}, dépôt bien reçu.`],
+    {
+      list: [
+        ["Fichier : ", truncate(filename, MAX_FILENAME_LENGTH)],
+        ["Enregistré sous : ", { strong: delivery }],
+      ],
+    },
+    ["Je publie le rapport ici dès qu’il est prêt, d’ici quelques minutes."],
+  );
 }
 
-export function failedReply(step: DepositFailure): string {
-  return `Je n’ai pas pu déposer ce fichier : ${FAILURE_REASONS[step]}.`;
+export function failedReply(step: DepositFailure): FormattedText {
+  return richMessage(
+    ["Je n’ai pas pu déposer ce fichier."],
+    [FAILURE_REASONS[step]],
+  );
 }
 
-export function noReportReply(delivery: string): string {
-  return `Pas encore de rapport pour ${delivery} après 75 min. L’équipe est prévenue par les alertes de l’ingestion.`;
+export function noReportReply(delivery: string): FormattedText {
+  return richMessage(
+    ["Toujours pas de rapport pour ", { strong: delivery }, " après 75 min."],
+    ["L’équipe est prévenue par les alertes de l’ingestion."],
+  );
 }
 
 // `CC_A, page 3 : message`, sans les parties absentes.
@@ -38,32 +67,51 @@ function errorLine({ message, notebook, page }: DeliveryReportError): string {
   const place = [notebook, page === undefined ? undefined : `page ${page}`]
     .filter((part) => part !== undefined)
     .join(", ");
-  return place === "" ? `- ${message}` : `- ${place} : ${message}`;
+  const line = place === "" ? message : `${place} : ${message}`;
+  return truncate(line, MAX_ERROR_LENGTH);
 }
 
 function rejectedReply(
   delivery: string,
   errors: readonly DeliveryReportError[],
-): string {
+): FormattedText {
   const hidden = errors.length - MAX_LISTED_ERRORS;
-  return [
-    `❌ ${delivery} refusé, rien n’est publié. ${errors.length} erreur(s) :`,
-    ...errors.slice(0, MAX_LISTED_ERRORS).map(errorLine),
-    ...(hidden > 0 ? [`… et ${hidden} autre(s).`] : []),
-  ].join("\n");
+  return richMessage(
+    ["❌ ", { strong: delivery }, " est refusé, rien n’est publié."],
+    [`${errors.length} erreur(s) :`],
+    {
+      list: errors
+        .slice(0, MAX_LISTED_ERRORS)
+        .map((error) => [errorLine(error)]),
+    },
+    ...(hidden > 0 ? [[`… et ${hidden} autre(s).`]] : []),
+  );
 }
 
-// Texte brut : les messages d'erreur viennent du contenu du ZIP et ne
-// doivent jamais être lus comme du HTML.
-export function reportReply(delivery: string, report: DeliveryReport): string {
+export function reportReply(
+  delivery: string,
+  report: DeliveryReport,
+): FormattedText {
   switch (report.status) {
     case "applied": {
       const { published, replaced, unchanged } = report.notebooks;
-      return `✅ ${delivery} publié : ${published} nouveau(x) cahier(s), ${replaced} remplacé(s), ${unchanged} inchangé(s).`;
+      return richMessage(
+        ["✅ ", { strong: delivery }, " est publié. Cahiers :"],
+        {
+          list: [
+            ["Nouveaux : ", { strong: String(published) }],
+            ["Remplacés : ", { strong: String(replaced) }],
+            ["Inchangés : ", { strong: String(unchanged) }],
+          ],
+        },
+      );
     }
     case "rejected":
-      return truncate(rejectedReply(delivery, report.errors), MAX_REPLY_LENGTH);
+      return rejectedReply(delivery, report.errors);
     case "failed":
-      return `⚠️ ${delivery} n’a pas pu être traité de notre côté. L’équipe est prévenue ; rien à renvoyer.`;
+      return richMessage(
+        ["⚠️ ", { strong: delivery }, " n’a pas pu être traité de notre côté."],
+        ["L’équipe est prévenue, vous n’avez rien à renvoyer."],
+      );
   }
 }

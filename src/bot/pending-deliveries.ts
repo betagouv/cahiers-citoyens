@@ -25,13 +25,13 @@ async function readReport(
 async function settle(item: PendingDelivery, deps: BotDeps): Promise<boolean> {
   const report = await readReport(item, deps);
   if (report === undefined && deps.now() < item.deadline) return false;
-  const [text, outcome] =
+  const [message, outcome] =
     report === undefined
       ? [noReportReply(item.delivery), "no-report"]
       : [reportReply(item.delivery, report), report.status];
   await postDeliveryReply(
     item,
-    { text, txnId: `delivery-report-${item.eventId}`, outcome },
+    { message, txnId: `delivery-report-${item.eventId}`, outcome },
     { delivery: item.delivery },
     deps,
   );

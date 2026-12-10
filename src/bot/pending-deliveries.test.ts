@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { noReportReply, reportReply } from "./delivery-messages";
 import type { DeliveryReport } from "./delivery-transfer";
 import type { PendingDelivery } from "./handle-delivery";
+import type { FormattedText } from "./markdown-message";
 import { threadReply } from "./page-action";
 import { checkPendingDeliveries } from "./pending-deliveries";
 import { NOW, ROOM, fakeDeps } from "./test-bot-deps";
@@ -31,11 +33,17 @@ function reportDeps(reports: Record<string, DeliveryReport | Error>) {
   return deps;
 }
 
-function sent(eventId: string, text: string) {
+const DELIVERY = "delivery-2026-12-10-0931.zip";
+
+function sent(eventId: string, message: FormattedText) {
   return [
     "send",
     ROOM,
-    { ...threadReply(text, eventId, eventId), "m.mentions": {} },
+    {
+      ...threadReply(message.body, eventId, eventId),
+      ...message,
+      "m.mentions": {},
+    },
     `delivery-report-${eventId}`,
   ];
 }
@@ -73,14 +81,17 @@ describe("checkPendingDeliveries", () => {
       ["report", "https://s3.example.test/get/$a"],
       sent(
         "$a",
-        "✅ delivery-2026-12-10-0931.zip publié : 5 nouveau(x) cahier(s), 0 remplacé(s), 0 inchangé(s).",
+        reportReply(DELIVERY, {
+          status: "applied",
+          notebooks: { published: 5, replaced: 0, unchanged: 0 },
+        }),
       ),
       audit("$a", "applied"),
     ]);
     expect(pending).toEqual([]);
   });
 
-  it("liste 20 erreurs d'un dépôt refusé et compte les autres", async () => {
+  it("poste les erreurs d'un dépôt refusé", async () => {
     const errors = Array.from({ length: 22 }, (_, index) => ({
       notebook: `CC_${index + 1}`,
       page: 1,
@@ -93,16 +104,7 @@ describe("checkPendingDeliveries", () => {
     await checkPendingDeliveries([pendingDelivery("$r")], deps);
 
     expect(deps.trace[1]).toEqual(
-      sent(
-        "$r",
-        [
-          "❌ delivery-2026-12-10-0931.zip refusé, rien n’est publié. 22 erreur(s) :",
-          ...errors
-            .slice(0, 20)
-            .map(({ notebook }) => `- ${notebook}, page 1 : Image absente`),
-          "… et 2 autre(s).",
-        ].join("\n"),
-      ),
+      sent("$r", reportReply(DELIVERY, { status: "rejected", errors })),
     );
     expect(deps.trace[2]).toEqual(audit("$r", "rejected"));
   });
@@ -137,10 +139,7 @@ describe("checkPendingDeliveries", () => {
     await checkPendingDeliveries(pending, deps);
 
     expect(deps.trace.slice(2)).toEqual([
-      sent(
-        "$t",
-        "Pas encore de rapport pour delivery-2026-12-10-0931.zip après 75 min. L’équipe est prévenue par les alertes de l’ingestion.",
-      ),
+      sent("$t", noReportReply(DELIVERY)),
       audit("$t", "no-report"),
     ]);
     expect(pending.map(({ eventId }) => eventId)).toEqual(["$m"]);

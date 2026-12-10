@@ -28,10 +28,17 @@ export type MentionRequest =
 const QUESTION_START =
   /^(combien|quel|quelle|quels|quelles|qui|quoi|ou|comment|pourquoi|quand|est-ce|y a-t-il|liste|donne|montre)\b/;
 
+// Une simple salutation (« Hello », « Bonjour Doli ! ») appelle l'aide, pas
+// le modèle : elle n'est pas une question sur la base.
+const GREETING =
+  /^(hello|hi|hey|salut|coucou|bonjour|bonsoir|yo)( doli)?[\s!.,]*$/;
+
 export function parseMention(text: string): MentionRequest {
   const question = text.trim();
   const normalized = normalize(question);
-  if (!/[a-z0-9]/.test(normalized)) return { kind: "empty" };
+  if (!/[a-z0-9]/.test(normalized) || GREETING.test(normalized.trim())) {
+    return { kind: "empty" };
+  }
   const command = parseCommand(question);
   if (
     command === undefined ||

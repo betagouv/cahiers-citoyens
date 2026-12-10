@@ -35,7 +35,9 @@ describe("createBotAsk", () => {
     expect(log).toHaveBeenCalledExactlyOnceWith({
       event: "bot.ask-unconfigured",
     });
-    expect(await ask("Combien ?", [])).toEqual({ status: "unconfigured" });
+    expect(await ask("Combien ?", [], undefined)).toEqual({
+      status: "unconfigured",
+    });
     expect(reserve).not.toHaveBeenCalled();
   });
 
@@ -81,7 +83,7 @@ describe("createBotAsk", () => {
 
     const ask = createBotAsk(CONFIG, pool, fakeFetch, vi.fn());
 
-    expect(await ask("Combien de cahiers ?", [])).toEqual({
+    expect(await ask("Combien de cahiers ?", [], "Camille")).toEqual({
       status: "answered",
       answer: "3 cahiers.",
       queries: ["select count(*) as total from notebooks"],

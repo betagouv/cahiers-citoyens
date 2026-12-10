@@ -6,6 +6,8 @@ import tseslint from "typescript-eslint";
 const NEXT_DEFAULT_EXPORT_FILES = [
   "src/**/{page,layout,template,default,loading,error,global-error,not-found,forbidden,unauthorized}.tsx",
   "src/**/{opengraph-image,twitter-image,icon,apple-icon,sitemap,robots,manifest}.{ts,tsx}",
+  // Un .md importé n'a qu'un export, son texte (`src/bot/agent/markdown.d.ts`).
+  "src/**/markdown.d.ts",
 ];
 
 const eslintConfig = defineConfig([

@@ -20,6 +20,7 @@ import type { BotDeps, BotEvent } from "./bot-deps";
 import { fetchDeliveryReport, uploadDelivery } from "./delivery-transfer";
 import { syncOnce } from "./matrix-sync";
 import { runBot } from "./run-bot";
+import { cacheDisplayNames } from "./sender-name";
 import { MAX_HISTORY_TURNS } from "./thread-history";
 
 export type BotLogLine =
@@ -70,7 +71,9 @@ function botDeps(
       sendTchapMessage({ ...tchap, roomId }, content, { fetch, txnId }),
     fetchEvent: (roomId, eventId) =>
       fetchEvent(tchap, roomId, eventId, { fetch }),
-    displayName: (userId) => fetchDisplayName(tchap, userId, { fetch }),
+    displayName: cacheDisplayNames((userId) =>
+      fetchDisplayName(tchap, userId, { fetch }),
+    ),
     fetchThread: (roomId, rootId) =>
       fetchThread(tchap, roomId, rootId, MAX_HISTORY_TURNS, { fetch }),
     ...api,
