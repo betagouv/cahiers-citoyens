@@ -14,6 +14,7 @@ Un modérateur (compte de `TCHAP_MODERATOR_IDS`) envoie un fichier `.zip` dans u
 - `bot-delivery-not-zip` : un autre fichier (`.pdf`, `.txt`) est ignoré, sans 👀 ni réponse. L'extension compte sans tenir compte de la casse (`.ZIP` passe).
 - `bot-delivery-error` : site injoignable, `LOCAL_BUCKET_DIR` sur le site (`503`), ou envoi refusé par le stockage : `Je n’ai pas pu déposer ce fichier : <raison>.`, sans URL ni jeton, et une ligne `bot.delivery-failed` avec l'étape (`download`, `offer` ou `upload`).
 - `bot-delivery-help` : une mention seule reçoit l'aide, qui cite le dépôt d'un fichier .zip.
+- `bot-delivery-question` : une mention qui annonce un ZIP (« je t'envoie un zip ») ou demande comment déposer reçoit une réponse de l'assistant qui explique d'envoyer le fichier .zip directement dans le salon, jamais « je ne peux pas recevoir de fichiers ZIP ».
 
 ## How to get to it (user POV)
 
@@ -33,6 +34,7 @@ Pas de page : agent-browser ne sert pas ici.
 
 ## Gotchas
 
+- Pendant un redéploiement, l'ancien et le nouveau worker tournent ensemble environ deux minutes et partagent le jeton de `/sync` : un ZIP posté à ce moment peut être lu par l'ancienne version et ignoré. Attendre la fin du déploiement avant de tester.
 - La liste des rapports attendus vit en mémoire : après un redémarrage de l'assistant, le rapport d'un dépôt déjà reçu n'est pas posté. Le lire alors dans `reports/` ou par `bot_audit`.
 - L'assistant relit les rapports après chaque lot de `/sync`, soit toutes les 30 s environ quand le salon est calme.
 - Les deux routes de notification (Condorcet et l'assistant) partagent une limite de 30 s par conteneur : un dépôt arrivé juste après un autre attend le passage en cours ou le cron horaire, d'où le délai de 75 min.
