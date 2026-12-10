@@ -10,6 +10,7 @@ Chaque page porte le gabarit de l'État : liens d'évitement, en-tête avec le b
 - `layout-footer` affiche le pied de page DSFR : description du site (DITP, DINUM, Campus Condorcet), liens institutionnels, puis, dans l'ordre de la maquette, `Accessibilité : non conforme` (`/accessibility`), `Mentions légales` (`/legal-notice`), `Données personnelles` (`/personal-data`), `Plan du site` (`/site-map`), `Paramètres d'affichage`, et la licence. Ces pages sont provisoires, comme celles de la navigation, sauf le plan du site, qui liste les vraies pages.
 - `layout-skip-links` propose « Accéder au contenu » et « Accéder au pied de page ».
 - `layout-title` donne à l'onglet le titre `Cahiers citoyens`.
+- `layout-analytics` : mesure d'audience Matomo, sans cookie, chargée par `src/instrumentation-client.ts` si `NEXT_PUBLIC_MATOMO_URL` et `NEXT_PUBLIC_MATOMO_SITE_ID` étaient posées au build. Elle compte la page d'arrivée, chaque navigation côté client (titre de la page d'arrivée, provenance) et le retour arrière ; une ancre de la même page ne compte pas. La logique vit dans `src/lib/matomo.ts`.
 
 ## How to get to it (user POV)
 
@@ -27,9 +28,13 @@ Préconditions : serveur lancé, aucune.
 - **Évitement.** La `navigation "Accès rapide"` contient `Accéder au contenu` et `Accéder au pied de page`. Leurs cibles existent : `agent-browser eval 'Boolean(document.getElementById("content") && document.getElementById("footer"))'` renvoie `true`.
 - **Titre.** `agent-browser get title` renvoie `Cahiers citoyens`.
 - **Preuve.** `notebooks-verify shot layout`.
+- **Mesure d'audience.** Ne jamais viser le vrai Matomo depuis un poste local : ses chiffres sont ceux de la production. Servir le `matomo.js` de l'instance depuis un faux serveur local qui journalise les appels à `matomo.php` (paramètres `url`, `action_name`, `urlref`, en GET ou en POST), puis `launch --prod` avec `NEXT_PUBLIC_MATOMO_URL=http://127.0.0.1:<port>/` et `NEXT_PUBLIC_MATOMO_SITE_ID` exportées. Ouvrir `/`, cliquer `Questions fréquentes`, un département, un cahier, une ancre `#page-<n>`, puis `agent-browser back`. Le journal reçoit une ligne par page, avec le titre de la page d'arrivée (y compris `Cahiers de Aisne (02) | Cahiers citoyens` et `<commune> : cahier citoyen | Cahiers citoyens`, titres qui arrivent en flux) et la page précédente en `urlref` ; rien pour l'ancre. `agent-browser eval 'document.cookie'` renvoie `""`.
 
 ## Gotchas
 
+- Une fois chargé, `matomo.js` remplace `window._paq` par son propre objet : un envoi fait sur la file gardée en variable n'arrive jamais. `src/instrumentation-client.ts` relit `window._paq` à chaque envoi. Constaté le 2026-12-10.
+- Au retour arrière, l'adresse a déjà changé quand `onRouterTransitionStart` part : la provenance est la dernière page comptée, pas `location.href`. Constaté le 2026-12-10.
+- Les variables `NEXT_PUBLIC_MATOMO_*` sont figées au build : un `launch` qui réutilise un build fait sans elles ne charge pas Matomo.
 - `Accessibilité : non conforme` est voulu : aucun audit RGAA n'a été fait. Le passer à `partially compliant` ou `fully compliant` demande un audit, pas un changement de code.
 - La modale « Paramètres d'affichage » du DSFR est dans le DOM avec un `h1` caché : elle ne compte pas comme titre de page.
 - Le thème par défaut est clair (`src/dsfr-bootstrap/defaultColorScheme.ts`) : un `set media dark` ne change rien, c'est attendu. Le choix fait dans la modale est gardé dans `localStorage` (`scheme`) : repartir d'une session neuve pour une capture en thème clair.

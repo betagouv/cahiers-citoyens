@@ -325,6 +325,12 @@ Déploiement : `git push scalingo main`, avec le remote `scalingo` ajouté depui
 - `Procfile` : `web: npm start`, qui lance `node .next/standalone/server.js` sur `0.0.0.0:$PORT`.
 - `Procfile` : `worker: node dist/jobs/tchap-bot.mjs`, l'assistant Tchap (voir « Assistant Tchap »). Il tourne dans l'app de l'assistant, à 1 conteneur ; l'app du site le garde à 0.
 
+### Mesure d'audience
+
+Le site mesure sa fréquentation avec Matomo. `src/instrumentation-client.ts` charge le traceur avant l'hydratation et compte chaque page : la page d'arrivée, puis chaque navigation côté client (`onRouterTransitionStart`). Il attend que l'adresse change et que le titre de la nouvelle page cesse de bouger (au plus 3 s), car le titre des pages à métadonnées dynamiques arrive en flux. Une ancre de la même page (`#page-3`) ne compte pas. Le traceur ne dépose aucun cookie (`disableCookies`), ce qui exempte la mesure de consentement : le site n'a pas de bandeau.
+
+Deux variables, lues au build car préfixées `NEXT_PUBLIC_` : `NEXT_PUBLIC_MATOMO_URL` (l'adresse de l'instance Matomo) et `NEXT_PUBLIC_MATOMO_SITE_ID`. Sans l'une d'elles, rien n'est chargé ni mesuré : ne les poser que sur l'app de production, pour que la recette et les review apps ne faussent pas les chiffres. Les changer demande un nouveau build.
+
 ### Tâches planifiées
 
 Il n'y a pas de Bun sur Scalingo. Les jobs sont donc écrits en TypeScript sous `src/`, puis compilés au build en un seul fichier JavaScript lancé par Node. La fin du script `build` lance `scripts/build-jobs.mjs`, qui appelle esbuild : `src/ingestion/job.ts` et toutes ses dépendances (`src/db`, `drizzle-orm`, `postgres`) sont regroupés dans `dist/jobs/ingest.mjs`. De même, `scripts/load-geography.ts` devient `dist/jobs/load-geography.mjs`, et `src/bot/main.ts` devient `dist/jobs/tchap-bot.mjs`. Le fichier se suffit à lui-même : il tourne sans `node_modules`, donc après le retrait des `devDependencies`. `scripts/build-jobs.test.ts` le vérifie en lançant le job compilé depuis un dossier temporaire. `dist/` est ignoré par git.
