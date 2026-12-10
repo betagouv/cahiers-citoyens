@@ -80,10 +80,16 @@ describe("parseAuditRow", () => {
 });
 
 describe("parseCryptoState", () => {
-  const STATE = { token: "s2", deviceId: "BOTDEVICE", store: "c3RvY2s=" };
+  const STATE = {
+    epoch: 3,
+    token: "s2",
+    deviceId: "BOTDEVICE",
+    store: "c3RvY2s=",
+  };
 
-  it("lit le jeton et l'appareil", () => {
+  it("lit la génération, le jeton et l'appareil", () => {
     expect(parseCryptoState(STATE)).toEqual({
+      epoch: 3,
       token: "s2",
       device: { deviceId: "BOTDEVICE", store: "c3RvY2s=" },
     });
@@ -92,6 +98,10 @@ describe("parseCryptoState", () => {
   it.each([
     null,
     { value: "s2" },
+    { ...STATE, epoch: undefined },
+    { ...STATE, epoch: 0 },
+    { ...STATE, epoch: 1.5 },
+    { ...STATE, epoch: "3" },
     { ...STATE, token: "" },
     { ...STATE, deviceId: 2 },
     { ...STATE, store: undefined },

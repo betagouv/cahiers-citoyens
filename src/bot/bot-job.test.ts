@@ -55,12 +55,14 @@ describe("runBotJob", () => {
         authorization,
       ]),
     ).toEqual([
+      ["POST", "/api/bot/epoch", "Bearer jeton-api-fictif"],
       ["POST", "/api/bot/audit", "Bearer jeton-api-fictif"],
       ["PUT", "/api/bot/crypto-state", "Bearer jeton-api-fictif"],
     ]);
     expect(runtime.api.map(({ body }) => body)).toMatchObject([
+      {},
       { tool: "mention" },
-      { token: "s2", deviceId: "BOTDEVICE" },
+      { epoch: 1, token: "s2", deviceId: "BOTDEVICE" },
     ]);
     expect(fake.ended).toBe(true);
   });
@@ -110,6 +112,7 @@ describe("runBotJob", () => {
     expect(
       runtime.api.map(({ method, path, body }) => [method, path, body]),
     ).toEqual([
+      ["POST", "/api/bot/epoch", {}],
       ["POST", "/api/bot/pages/hide", { notebookId: "CC_A", page: 3 }],
       [
         "POST",
@@ -142,6 +145,7 @@ describe("runBotJob", () => {
     expect(
       runtime.api.map(({ method, path, body }) => [method, path, body]),
     ).toEqual([
+      ["POST", "/api/bot/epoch", {}],
       [
         "POST",
         "/api/bot/audit",
@@ -198,6 +202,7 @@ describe("runBotJob", () => {
     expect(
       runtime.api.map(({ method, path, body }) => [method, path, body]),
     ).toEqual([
+      ["POST", "/api/bot/epoch", {}],
       ["POST", "/api/bot/deliveries", {}],
       ["POST", "/api/bot/deliveries/notify", {}],
       [

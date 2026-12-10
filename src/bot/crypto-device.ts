@@ -2,19 +2,28 @@
 // fake-indexeddb le fournit en mémoire, et l'instantané le sauve en base.
 import "fake-indexeddb/auto";
 import {
+  DecryptionErrorCode,
+  DecryptionSettings,
   DeviceId,
   DeviceLists,
   KeysClaimRequest,
   KeysQueryRequest,
   KeysUploadRequest,
+  MegolmDecryptionError,
   OlmMachine,
+  RoomId,
   SignatureUploadRequest,
   StoreHandle,
   ToDeviceRequest,
+  TrustRequirement,
   UserId,
 } from "@matrix-org/matrix-sdk-crypto-wasm";
 import type { DeviceSnapshot } from "../lib/bot-api/crypto-state-store";
-import type { TchapIdentity } from "../lib/tchap-account";
+import type {
+  EventDecryptor,
+  MatrixEvent,
+  TchapIdentity,
+} from "../lib/tchap-account";
 import type { KeysRequest } from "../lib/tchap-keys";
 import type { BotEvent } from "./bot-deps";
 import { dumpIndexedDb, restoreIndexedDb } from "./indexed-db-snapshot";
@@ -22,7 +31,9 @@ import type { SyncCryptoChanges } from "./matrix-sync";
 import { errorMessage } from "./respond";
 
 // L'appareil Matrix de l'assistant, qui détient ses clés de chiffrement.
-export interface BotDevice {
+// Il rend en clair un événement chiffré quand il a reçu sa clé de salon ;
+// sinon il le journalise (`bot.decrypt-failed`) et rend `undefined`.
+export interface BotDevice extends EventDecryptor {
   // Clé publique d'identité (curve25519) : la même d'un démarrage à l'autre
   // tant que l'appareil retrouve son stockage.
   identityKey: string;
@@ -100,6 +111,42 @@ export async function sendOutgoingRequests(
   }
 }
 
+// Doli ne vérifie pas les appareils des membres : l'expéditeur reste celui
+// qu'affirme le serveur, comme dans un salon en clair.
+const DECRYPTION = new DecryptionSettings(TrustRequirement.Untrusted);
+
+function decryptionFailure(error: unknown): string {
+  return error instanceof MegolmDecryptionError
+    ? DecryptionErrorCode[error.code]
+    : errorMessage(error);
+}
+
+// L'événement entier, son type et son contenu en clair.
+async function decryptRoomEvent(
+  machine: OlmMachine,
+  roomId: string,
+  event: MatrixEvent,
+  log: DeviceDeps["log"],
+): Promise<unknown> {
+  if (event.type !== "m.room.encrypted") return event;
+  try {
+    const decrypted = await machine.decryptRoomEvent(
+      JSON.stringify(event),
+      new RoomId(roomId),
+      DECRYPTION,
+    );
+    return JSON.parse(decrypted.event);
+  } catch (error) {
+    log({
+      event: "bot.decrypt-failed",
+      room: roomId,
+      eventId: String(event.event_id),
+      reason: decryptionFailure(error),
+    });
+    return undefined;
+  }
+}
+
 function userIds(ids: string[]): UserId[] {
   return ids.map((id) => new UserId(id));
 }
@@ -136,6 +183,8 @@ export async function openBotDevice(
       );
       await sendOutgoingRequests(machine, deps);
     },
+    decryptEvent: (roomId, event) =>
+      decryptRoomEvent(machine, roomId, event, deps.log),
     async snapshot() {
       const bytes = await dumpIndexedDb();
       return {

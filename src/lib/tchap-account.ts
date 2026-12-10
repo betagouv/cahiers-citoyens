@@ -126,6 +126,17 @@ export interface FetchedEvent {
   content: Record<string, unknown>;
 }
 
+// Un événement de salon tel que le serveur l'envoie.
+export type MatrixEvent = Record<string, unknown>;
+
+// L'appareil de chiffrement, vu des lectures : il rend un événement chiffré en
+// clair, un événement en clair tel quel, et `undefined` pour un événement
+// qu'il ne sait pas déchiffrer. Le clair se valide ensuite comme un événement
+// reçu en clair.
+export interface EventDecryptor {
+  decryptEvent(roomId: string, event: MatrixEvent): Promise<unknown>;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -150,6 +161,7 @@ export async function fetchEvent(
   account: TchapAccount,
   roomId: string,
   eventId: string,
+  decryptor: EventDecryptor,
   { fetch, timeoutMs = 10_000 }: RequestOptions,
 ): Promise<FetchedEvent> {
   const room = encodeURIComponent(roomId);
@@ -163,15 +175,32 @@ export async function fetchEvent(
     },
   );
   if (!response.ok) throw new Error(`Tchap en ${response.status}`);
-  return parseEvent(await response.json());
+  const json: unknown = await response.json();
+  const plain = isRecord(json)
+    ? await decryptor.decryptEvent(roomId, json)
+    : json;
+  if (plain === undefined) throw new Error("Tchap : événement indéchiffrable");
+  return parseEvent(plain);
 }
 
-function parseChunk(json: unknown): FetchedEvent[] {
-  if (isRecord(json) && Array.isArray(json.chunk)) {
-    const chunk: unknown[] = json.chunk;
-    return chunk.map(parseEvent);
+// Une réponse indéchiffrable est écartée du fil.
+async function parseChunk(
+  json: unknown,
+  roomId: string,
+  decryptor: EventDecryptor,
+): Promise<FetchedEvent[]> {
+  if (!isRecord(json) || !Array.isArray(json.chunk)) {
+    throw new Error("Tchap : fil invalide");
   }
-  throw new Error("Tchap : fil invalide");
+  const events: FetchedEvent[] = [];
+  const chunk: unknown[] = json.chunk;
+  for (const event of chunk) {
+    const plain = isRecord(event)
+      ? await decryptor.decryptEvent(roomId, event)
+      : event;
+    if (plain !== undefined) events.push(parseEvent(plain));
+  }
+  return events;
 }
 
 // Les dernières réponses d'un fil, sans sa racine, de la plus ancienne à la
@@ -181,6 +210,7 @@ export async function fetchThread(
   roomId: string,
   rootId: string,
   limit: number,
+  decryptor: EventDecryptor,
   { fetch, timeoutMs = 10_000 }: RequestOptions,
 ): Promise<FetchedEvent[]> {
   const room = encodeURIComponent(roomId);
@@ -194,5 +224,6 @@ export async function fetchThread(
     },
   );
   if (!response.ok) throw new Error(`Tchap en ${response.status}`);
-  return parseChunk(await response.json()).reverse();
+  const events = await parseChunk(await response.json(), roomId, decryptor);
+  return events.reverse();
 }

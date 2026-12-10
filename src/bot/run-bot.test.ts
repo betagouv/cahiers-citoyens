@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { mentionReply } from "./mention-replies";
 import type { RoomMessage } from "./matrix-sync";
 import { runBot } from "./run-bot";
-import { BOT, ROOM, batch, fakeDeps } from "./test-bot-deps";
+import { BOT, EPOCH, ROOM, batch, fakeDeps } from "./test-bot-deps";
 
 const SETTINGS = {
   roomIds: new Set([ROOM]),
@@ -42,6 +42,7 @@ describe("runBot", () => {
           device: "BOTDEVICE",
           identityKey: "cle-identite",
           restored: false,
+          epoch: EPOCH,
         },
       ],
       ["sync", undefined],

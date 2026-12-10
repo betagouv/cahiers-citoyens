@@ -1,4 +1,4 @@
-import type { BotDeps } from "./bot-deps";
+import type { BotDeps, StartDeps } from "./bot-deps";
 import type { BotDevice } from "./crypto-device";
 import { type DecideContext, decide } from "./decide";
 import { handleFollowUp } from "./handle-ask";
@@ -8,11 +8,13 @@ import { handleMention } from "./handle-mention";
 import type { SyncBatch } from "./matrix-sync";
 import { checkPendingDeliveries } from "./pending-deliveries";
 import { errorMessage } from "./respond";
+import type { CryptoWriteResult } from "../lib/bot-api/crypto-state-store";
 
 export type BotSettings = Omit<DecideContext, "botUserId">;
 
 const MIN_BACKOFF_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
+const SUPERSEDED_IDLE_MS = 5_000;
 
 // Un échec est journalisé sans faire échouer le cycle, qui ne doit pas rester
 // bloqué sur une invitation : le salon se rejoint alors par une nouvelle invitation.
@@ -30,20 +32,20 @@ async function joinInvited(
   }
 }
 
-// L'assistant en marche : ses réglages, son compte et son appareil.
+// L'assistant en marche : ses réglages, son compte, sa génération, son
+// appareil et les lectures qui passent par lui.
 interface Session {
   context: DecideContext;
+  epoch: number;
   device: BotDevice;
+  deps: BotDeps;
 }
 
 async function handleBatch(
   batch: SyncBatch,
-  { context, device }: Session,
+  { context, epoch, device, deps }: Session,
   pending: PendingDelivery[],
-  deps: BotDeps,
-): Promise<string> {
-  // Avant les événements : les clés d'un salon arrivent par `to_device`.
-  await device.receiveSync(batch.crypto);
+): Promise<CryptoWriteResult> {
   await joinInvited(batch, context.roomIds, deps);
   for (const event of batch.events) {
     const action = decide(event, context);
@@ -67,63 +69,77 @@ async function handleBatch(
     }
   }
   // Le jeton n'avance qu'une fois le lot traité, et avec l'appareil tel qu'il
-  // est après ce lot : un arrêt en cours de lot le fait rejouer, sans perdre
-  // d'événement ni de clé.
-  await deps.writeCryptoState({
+  // est après ce lot, clés reçues comprises : un arrêt en cours de lot le fait
+  // rejouer, sans perdre d'événement ni de clé.
+  return deps.writeCryptoState({
+    epoch,
     token: batch.nextBatch,
     device: await device.snapshot(),
   });
-  return batch.nextBatch;
 }
 
-// Premier démarrage : on prend le jeton courant sans répondre à l'historique.
-async function firstSync(session: Session, deps: BotDeps): Promise<string> {
-  const batch = await deps.sync(undefined);
-  return handleBatch({ ...batch, events: [] }, session, [], deps);
-}
-
-// Un instantané d'un autre appareil ne sert plus : on repart d'un stockage
-// vide, avec le jeton de synchronisation.
+// La génération est prise avant de relire l'état : toute écriture d'un worker
+// précédent est alors soit déjà visible, soit refusée.
 async function startSession(
   settings: BotSettings,
-  deps: BotDeps,
+  start: StartDeps,
 ): Promise<{ session: Session; token: string | undefined }> {
-  const identity = await deps.whoAmI();
-  const saved = await deps.readCryptoState();
+  const identity = await start.whoAmI();
+  const epoch = await start.claimEpoch();
+  const saved = await start.readCryptoState();
   const previous = saved.device?.deviceId;
   if (previous !== undefined && previous !== identity.deviceId) {
-    deps.log({
+    start.log({
       event: "bot.device-changed",
       previous,
       current: identity.deviceId,
     });
   }
+  // Un instantané d'un autre appareil ne sert plus : on repart d'un stockage
+  // vide, avec le jeton de synchronisation.
   const store =
     previous === identity.deviceId ? saved.device?.store : undefined;
-  const device = await deps.openDevice(identity, store);
-  deps.log({
+  const { device, reads } = await start.openDevice(identity, store);
+  start.log({
     event: "bot.started",
     user: identity.userId,
     device: identity.deviceId,
     identityKey: device.identityKey,
     restored: store !== undefined,
+    epoch,
   });
   const context = { ...settings, botUserId: identity.userId };
-  return { session: { context, device }, token: saved.token };
+  const { sync, fetchEvent, fetchThread } = reads;
+  const deps = { ...start, sync, fetchEvent, fetchThread };
+  return { session: { context, epoch, device, deps }, token: saved.token };
 }
 
-export async function runBot(
-  settings: BotSettings,
-  deps: BotDeps,
-): Promise<void> {
-  const { session, token: saved } = await startSession(settings, deps);
-  let token = saved ?? (await firstSync(session, deps));
+type Resumed = { result: "written"; token: string } | { result: "superseded" };
+
+// Premier démarrage : on prend le jeton courant sans répondre à l'historique.
+async function firstSync(session: Session): Promise<Resumed> {
+  const batch = await session.deps.sync(undefined);
+  const result = await handleBatch({ ...batch, events: [] }, session, []);
+  return result === "written" ? { result, token: batch.nextBatch } : { result };
+}
+
+// Jusqu'au signal d'arrêt, ou jusqu'à ce qu'un worker plus récent prenne la
+// main.
+async function syncLoop(
+  session: Session,
+  token: string,
+): Promise<"stopped" | "superseded"> {
+  const { deps } = session;
   let backoffMs = MIN_BACKOFF_MS;
   // Dépôts reçus dont le rapport est attendu, relus après chaque lot.
   const pending: PendingDelivery[] = [];
   while (!deps.shouldStop()) {
     try {
-      token = await handleBatch(await deps.sync(token), session, pending, deps);
+      const batch = await deps.sync(token);
+      if ((await handleBatch(batch, session, pending)) === "superseded") {
+        return "superseded";
+      }
+      token = batch.nextBatch;
       await checkPendingDeliveries(pending, deps);
       backoffMs = MIN_BACKOFF_MS;
     } catch (error) {
@@ -132,4 +148,27 @@ export async function runBot(
       backoffMs = Math.min(backoffMs * 2, MAX_BACKOFF_MS);
     }
   }
+  return "stopped";
+}
+
+export async function runBot(
+  settings: BotSettings,
+  start: StartDeps,
+): Promise<void> {
+  const { session, token } = await startSession(settings, start);
+  const resumed: Resumed =
+    token === undefined
+      ? await firstSync(session)
+      : { result: "written", token };
+  const end =
+    resumed.result === "written"
+      ? await syncLoop(session, resumed.token)
+      : resumed.result;
+  if (end === "stopped") return;
+  // Remplacé, le worker ne lit ni n'écrit plus rien, et attend le signal
+  // d'arrêt : un processus qui sortirait seul serait relancé par l'hébergeur
+  // et reprendrait la main au worker qui vient de la prendre.
+  const { deps, epoch } = session;
+  deps.log({ event: "bot.superseded", epoch });
+  while (!deps.shouldStop()) await deps.sleep(SUPERSEDED_IDLE_MS);
 }

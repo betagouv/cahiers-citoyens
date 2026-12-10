@@ -14,6 +14,7 @@ export const BOT_API_PATHS = {
   showPage: "/api/bot/pages/show",
   audit: "/api/bot/audit",
   cryptoState: "/api/bot/crypto-state",
+  epoch: "/api/bot/epoch",
   reportStatus: "/api/bot/reports/status",
   deliveries: "/api/bot/deliveries",
   deliveryNotify: "/api/bot/deliveries/notify",
@@ -92,15 +93,26 @@ function isBase64(value: unknown): value is string {
   );
 }
 
-// `{token, deviceId, store}` : le jeton de synchronisation Matrix d'un lot et
-// l'appareil de chiffrement après ce lot, son stockage en base64.
+// Une génération de worker, rendue par `/api/bot/epoch`.
+export function isEpoch(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+// `{epoch, token, deviceId, store}` : la génération du worker qui écrit, le
+// jeton de synchronisation Matrix d'un lot et l'appareil de chiffrement après
+// ce lot, son stockage en base64.
 export function parseCryptoState(body: unknown): CryptoState | undefined {
   if (!isRecord(body)) return undefined;
-  const { token, deviceId, store } = body;
-  if (!isText(token) || !isText(deviceId) || !isBase64(store)) {
+  const { epoch, token, deviceId, store } = body;
+  if (
+    !isEpoch(epoch) ||
+    !isText(token) ||
+    !isText(deviceId) ||
+    !isBase64(store)
+  ) {
     return undefined;
   }
-  return { token, device: { deviceId, store } };
+  return { epoch, token, device: { deviceId, store } };
 }
 
 // `{reportId, status, handledBy}` : la décision d'un modérateur sur un

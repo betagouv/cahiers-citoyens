@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Fetch } from "../lib/tchap";
 import { parseSyncResponse, syncOnce } from "./matrix-sync";
-import { NO_CRYPTO_CHANGES } from "./test-bot-deps";
+import { fakeDevice } from "./test-bot-deps";
 
 const ACCOUNT = {
   homeserverUrl: "https://matrix.test/",
@@ -62,7 +62,6 @@ describe("parseSyncResponse", () => {
         },
       ],
       invitedRoomIds: ["!nouveau:matrix.test"],
-      crypto: NO_CRYPTO_CHANGES,
     });
   });
 
@@ -263,19 +262,19 @@ describe("parseSyncResponse", () => {
 });
 
 describe("syncOnce", () => {
-  it("reprend après le jeton, en attente longue", async () => {
+  it("reprend après le jeton, en attente longue, et lit un salon en clair comme avant", async () => {
     const timeout = vi.spyOn(AbortSignal, "timeout");
     const fetch = vi.fn<Fetch>(() =>
-      Promise.resolve(Response.json({ next_batch: "s3" })),
+      Promise.resolve(
+        Response.json({ ...withEvents([textEvent({})]), next_batch: "s3" }),
+      ),
     );
 
     await expect(
-      syncOnce(ACCOUNT, "s2", { fetch, timeoutMs: 30_000 }),
-    ).resolves.toEqual({
+      syncOnce(ACCOUNT, "s2", fakeDevice(), { fetch, timeoutMs: 30_000 }),
+    ).resolves.toMatchObject({
       nextBatch: "s3",
-      events: [],
-      invitedRoomIds: [],
-      crypto: NO_CRYPTO_CHANGES,
+      events: [{ eventId: "$1", body: "Bonjour" }],
     });
 
     const [[url, init]] = fetch.mock.calls;
@@ -296,7 +295,10 @@ describe("syncOnce", () => {
       Promise.resolve(Response.json({ next_batch: "s1" })),
     );
 
-    await syncOnce(ACCOUNT, undefined, { fetch, timeoutMs: 30_000 });
+    await syncOnce(ACCOUNT, undefined, fakeDevice(), {
+      fetch,
+      timeoutMs: 30_000,
+    });
 
     const [[url]] = fetch.mock.calls;
     const query = new URL(url).searchParams;
@@ -314,7 +316,7 @@ describe("syncOnce", () => {
     );
 
     await expect(
-      syncOnce(ACCOUNT, "s2", { fetch, timeoutMs: 30_000 }),
+      syncOnce(ACCOUNT, "s2", fakeDevice(), { fetch, timeoutMs: 30_000 }),
     ).rejects.toThrow(/^Tchap en 502$/);
   });
 });

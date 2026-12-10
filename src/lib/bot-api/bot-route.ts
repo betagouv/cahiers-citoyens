@@ -41,7 +41,7 @@ export async function handleBotRequest<T>(
   return act(input);
 }
 
-export function botJson(body: Record<string, string>): Response {
+export function botJson(body: Record<string, string | number>): Response {
   return Response.json(body, { headers: { "cache-control": "no-store" } });
 }
 
