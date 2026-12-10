@@ -2,14 +2,14 @@ import { Suspense } from "react";
 import { fr } from "@codegouvfr/react-dsfr";
 import { HomeSearchForm } from "@/app/_components/home-search-form";
 import type { ResolvedPlace } from "@/lib/page-search/find-place";
-import { listMunicipalityNotebooks } from "@/lib/page-search/municipality-notebooks";
+import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
 import { formatPlaceCodes } from "@/lib/page-search/place-codes";
 import {
   type DepartmentCrumb,
   searchBreadcrumb,
 } from "@/lib/page-search/search-breadcrumb";
 import type { PageSearch } from "@/lib/page-search/search-params";
-import { MunicipalityResults } from "./municipality-results";
+import { PlaceResults } from "./place-results";
 import { PageResults } from "./page-results";
 import { resolvePlaceForRequest } from "./resolve-place";
 import { SearchBanner } from "./search-banner";
@@ -21,7 +21,7 @@ async function municipalityDepartment(
   keyword: string,
 ): Promise<DepartmentCrumb | undefined> {
   if (place?.codes.kind !== "municipality") return undefined;
-  const [first] = await listMunicipalityNotebooks(place.codes, keyword);
+  const [first] = await listPlaceNotebooks(place.codes, keyword);
   if (
     first === undefined ||
     first.departmentName === null ||
@@ -39,11 +39,10 @@ function Results({
   place: ResolvedPlace | undefined;
   search: PageSearch;
 }) {
-  if (place?.codes.kind === "municipality") {
+  if (place !== undefined) {
     return (
-      <MunicipalityResults
+      <PlaceResults
         place={place}
-        codes={place.codes}
         keyword={search.keyword}
         pageIndex={search.pageIndex}
         notebookId={search.notebookId}
@@ -61,7 +60,7 @@ function Results({
 }
 
 // Recherche par lieu et mot-clé : le bandeau et son formulaire prérempli,
-// puis les pages, une par écran pour une commune, en liste sinon.
+// puis les pages d'un lieu dans le lecteur, en liste sans lieu.
 export async function PageSearchSection({ search }: { search: PageSearch }) {
   const resolution = await resolvePlaceForRequest(search.place);
   const place = resolution.status === "found" ? resolution.place : undefined;

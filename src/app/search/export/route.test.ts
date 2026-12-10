@@ -1,15 +1,15 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { findPlace } from "@/lib/page-search/find-place";
-import { listMunicipalityNotebooks } from "@/lib/page-search/municipality-notebooks";
+import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
 import { listReaderPages } from "@/lib/page-search/reader-pages";
 import { GET } from "./route";
 
 vi.mock("@/lib/page-search/find-place", () => ({ findPlace: vi.fn() }));
-vi.mock("@/lib/page-search/municipality-notebooks", async (importOriginal) => ({
+vi.mock("@/lib/page-search/place-notebooks", async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import("@/lib/page-search/municipality-notebooks")
+    typeof import("@/lib/page-search/place-notebooks")
   >()),
-  listMunicipalityNotebooks: vi.fn(),
+  listPlaceNotebooks: vi.fn(),
 }));
 vi.mock("@/lib/page-search/reader-pages", () => ({ listReaderPages: vi.fn() }));
 
@@ -23,7 +23,7 @@ beforeEach(() => {
     displayName: "Pontarlier (25)",
     pageCount: 24,
   });
-  vi.mocked(listMunicipalityNotebooks).mockResolvedValue([
+  vi.mocked(listPlaceNotebooks).mockResolvedValue([
     {
       id: "CC_A",
       label: "Cahier 1",
@@ -45,10 +45,7 @@ function get(query: string) {
 it("télécharge les pages de la commune en texte", async () => {
   const response = await get("place=25462&q=retraite&notebook=CC_A");
 
-  expect(listMunicipalityNotebooks).toHaveBeenCalledWith(
-    pontarlier,
-    "retraite",
-  );
+  expect(listPlaceNotebooks).toHaveBeenCalledWith(pontarlier, "retraite");
   expect(listReaderPages).toHaveBeenCalledWith({
     place: pontarlier,
     keyword: "retraite",
@@ -76,13 +73,33 @@ it("ignore un cahier qui n'est pas de la commune", async () => {
   });
 });
 
-it("refuse autre chose qu'une commune", async () => {
-  expect((await get("place=25")).status).toBe(400);
+it("télécharge les pages d'un département", async () => {
+  const creuse = { kind: "departments", codes: ["23"] } as const;
+  vi.mocked(findPlace).mockResolvedValue({
+    codes: creuse,
+    label: "Creuse (23)",
+    displayName: "Creuse (23)",
+    pageCount: 28,
+  });
+
+  const response = await get("place=23");
+
+  expect(listReaderPages).toHaveBeenCalledWith({
+    place: creuse,
+    keyword: "",
+    notebookId: "",
+  });
+  expect(response.headers.get("content-disposition")).toBe(
+    'attachment; filename="cahiers-citoyens-23.txt"',
+  );
+});
+
+it("refuse un lieu illisible", async () => {
   expect((await get("place=nulle-part")).status).toBe(400);
   expect(findPlace).not.toHaveBeenCalled();
 });
 
-it("répond 404 pour une commune inconnue", async () => {
+it("répond 404 pour un lieu inconnu", async () => {
   vi.mocked(findPlace).mockResolvedValue(undefined);
 
   const response = await get("place=99999");

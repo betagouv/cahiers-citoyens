@@ -2,15 +2,15 @@ import { Children, type ReactNode, isValidElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToHtml } from "@/test/render";
 import { PageSearchSection } from "./page-search-section";
-import { listMunicipalityNotebooks } from "@/lib/page-search/municipality-notebooks";
+import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
 import { resolvePlaceForRequest } from "./resolve-place";
 
 vi.mock("./resolve-place", () => ({ resolvePlaceForRequest: vi.fn() }));
-vi.mock("@/lib/page-search/municipality-notebooks", () => ({
-  listMunicipalityNotebooks: vi.fn(),
+vi.mock("@/lib/page-search/place-notebooks", () => ({
+  listPlaceNotebooks: vi.fn(),
 }));
-vi.mock("./municipality-results", () => ({
-  MunicipalityResults: ({
+vi.mock("./place-results", () => ({
+  PlaceResults: ({
     notebookId,
     display,
     pageIndex,
@@ -40,11 +40,11 @@ vi.mock("./page-results", () => ({
 
 beforeEach(() => {
   vi.mocked(resolvePlaceForRequest).mockReset();
-  vi.mocked(listMunicipalityNotebooks).mockReset();
+  vi.mocked(listPlaceNotebooks).mockReset();
 });
 
 describe("PageSearchSection", () => {
-  it("préremplit le formulaire avec le lieu reconnu et montre les pages", async () => {
+  it("préremplit le formulaire avec le lieu reconnu et ouvre ses pages dans le lecteur", async () => {
     vi.mocked(resolvePlaceForRequest).mockResolvedValue({
       status: "found",
       place: {
@@ -71,9 +71,9 @@ describe("PageSearchSection", () => {
     expect(html).toMatch(
       /<input[^>]*name="place"[^>]*value="Guadeloupe, Martinique"/,
     );
-    expect(html).toContain("Résultats  2");
+    expect(html).toContain("Commune  single 2");
     expect(html).toContain('aria-current="page">Guadeloupe, Martinique</a>');
-    expect(listMunicipalityNotebooks).not.toHaveBeenCalled();
+    expect(listPlaceNotebooks).not.toHaveBeenCalled();
   });
 
   const pontarlier = {
@@ -88,7 +88,7 @@ describe("PageSearchSection", () => {
       status: "found",
       place: pontarlier,
     });
-    vi.mocked(listMunicipalityNotebooks).mockResolvedValue([
+    vi.mocked(listPlaceNotebooks).mockResolvedValue([
       {
         id: "CC_A",
         label: "Cahier 1",
@@ -110,10 +110,7 @@ describe("PageSearchSection", () => {
       />,
     );
 
-    expect(listMunicipalityNotebooks).toHaveBeenCalledWith(
-      pontarlier.codes,
-      "",
-    );
+    expect(listPlaceNotebooks).toHaveBeenCalledWith(pontarlier.codes, "");
     expect(html).toMatch(/href="\/search\?place=25"[^>]*>Doubs \(25\)<\/a>/);
     expect(html).toContain('aria-current="page">Pontarlier</a>');
     expect(html).toContain("Commune CC_A continuous 3");
@@ -146,7 +143,7 @@ describe("PageSearchSection", () => {
         },
       ],
     ]) {
-      vi.mocked(listMunicipalityNotebooks).mockResolvedValue(notebooks);
+      vi.mocked(listPlaceNotebooks).mockResolvedValue(notebooks);
 
       const html = await renderToHtml(
         <PageSearchSection

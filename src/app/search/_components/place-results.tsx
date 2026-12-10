@@ -3,11 +3,14 @@ import { fr } from "@codegouvfr/react-dsfr";
 import { Pagination } from "@codegouvfr/react-dsfr/Pagination";
 import type { ResolvedPlace } from "@/lib/page-search/find-place";
 import {
-  type MunicipalityNotebook,
-  listMunicipalityNotebooks,
+  type PlaceNotebook,
+  listPlaceNotebooks,
   selectedNotebookId,
-} from "@/lib/page-search/municipality-notebooks";
-import type { PlaceCodes } from "@/lib/page-search/place-codes";
+} from "@/lib/page-search/place-notebooks";
+import {
+  type PlaceCodes,
+  formatPlaceCodes,
+} from "@/lib/page-search/place-codes";
 import { findReaderPages } from "@/lib/page-search/reader-pages";
 import { resultsSummary } from "@/lib/page-search/results-summary";
 import {
@@ -19,17 +22,14 @@ import { NotAWord } from "./not-a-word";
 import { ReaderPageCard } from "./reader-page-card";
 import { ResultsFilter, ResultsHeader } from "./results-toolbar";
 
-type Municipality = Extract<PlaceCodes, { kind: "municipality" }>;
-
 // Pages lues par écran : une, ou dix à la suite.
 export const PAGES_PER_SCREEN: Record<ReaderDisplay, number> = {
   single: 1,
   continuous: 10,
 };
 
-interface MunicipalityResultsProps {
+interface PlaceResultsProps {
   place: ResolvedPlace;
-  codes: Municipality;
   keyword: string;
   pageIndex: number;
   notebookId: string;
@@ -57,10 +57,10 @@ function ReadingNotice() {
 }
 
 interface ReaderProps {
-  codes: Municipality;
+  codes: PlaceCodes;
   keyword: string;
   pageIndex: number;
-  notebooks: readonly MunicipalityNotebook[];
+  notebooks: readonly PlaceNotebook[];
   notebookId: string;
   display: ReaderDisplay;
   pageHref: (page: number) => string;
@@ -108,10 +108,10 @@ async function Reader({
 }
 
 interface ReaderSectionProps {
-  codes: Municipality;
+  codes: PlaceCodes;
   keyword: string;
   pageIndex: number;
-  notebooks: readonly MunicipalityNotebook[];
+  notebooks: readonly PlaceNotebook[];
   notebookId: string;
   display: ReaderDisplay;
   title: string;
@@ -133,21 +133,22 @@ function ReaderSection({
     notebooks.find((item) => item.id === selected)?.pageCount ??
     notebooks.reduce((sum, item) => sum + item.pageCount, 0);
   const screens = Math.ceil(shown / PAGES_PER_SCREEN[display]);
+  const placeCode = formatPlaceCodes(codes);
   function pageHref(page: number): string {
-    return pageSearchHref(codes.code, keyword, page, selected, display);
+    return pageSearchHref(placeCode, keyword, page, selected, display);
   }
   return (
     <>
       <ResultsHeader
         title={title}
-        placeCode={codes.code}
+        placeCode={placeCode}
         keyword={keyword}
         selected={selected}
       />
       <ResultsFilter
         notebooks={notebooks}
         selected={selected}
-        placeCode={codes.code}
+        placeCode={placeCode}
         keyword={keyword}
         display={display}
       />
@@ -177,23 +178,23 @@ function ReaderSection({
   );
 }
 
-// Les pages d'une commune, une par écran ou à la suite, sous leur titre. Un
-// mot-clé absent de la commune passe la main à `NotAWord`.
-export async function MunicipalityResults({
+// Les pages d'une commune ou d'un département, une par écran ou à la suite,
+// sous leur titre. Un mot-clé absent du lieu passe la main à `NotAWord`.
+export async function PlaceResults({
   place,
-  codes,
   keyword,
   pageIndex,
   notebookId,
   display,
-}: MunicipalityResultsProps) {
-  const notebooks = await listMunicipalityNotebooks(codes, keyword);
+}: PlaceResultsProps) {
+  const { codes } = place;
+  const notebooks = await listPlaceNotebooks(codes, keyword);
   const total = notebooks.reduce((sum, item) => sum + item.pageCount, 0);
   if (total === 0 && keyword !== "") {
     return (
       <NotAWord
         place={place}
-        placeCode={codes.code}
+        placeCode={formatPlaceCodes(codes)}
         keyword={keyword}
         pageIndex={pageIndex}
       />
