@@ -38,6 +38,20 @@ describe("parseMention", () => {
     expect(parseMention(text)).toEqual({ kind: "empty" });
   });
 
+  it.each(["Hello", "bonjour !", "Salut Doli", "coucou", "Bonsoir."])(
+    "répond par l'aide à la salutation « %s »",
+    (text) => {
+      expect(parseMention(text)).toEqual({ kind: "empty" });
+    },
+  );
+
+  it("garde une question qui commence par une salutation", () => {
+    expect(parseMention("Bonjour, combien de cahiers ?")).toEqual({
+      kind: "question",
+      question: "Bonjour, combien de cahiers ?",
+    });
+  });
+
   it("lit une commande", () => {
     expect(parseMention("masque cette page")).toEqual({
       kind: "command",
@@ -49,7 +63,7 @@ describe("parseMention", () => {
     "quelles communes ont le plus de pages masquées",
     "Combien de pages masquées",
     "des pages masquées hier ?",
-    "Bonjour",
+    "Bonjour, des pages masquées ?",
   ])("lit « %s » comme une question", (text) => {
     expect(parseMention(` ${text} `)).toEqual({
       kind: "question",
