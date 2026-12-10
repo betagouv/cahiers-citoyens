@@ -1,4 +1,4 @@
-import { writeSyncToken } from "@/bot/bot-state";
+import { writeSyncToken } from "@/lib/bot-api/sync-token-store";
 import { getDatabase } from "@/db/client";
 import { botNoContent, handleBotRequest } from "@/lib/bot-api/bot-route";
 import { parseSyncToken } from "@/lib/bot-api/contract";

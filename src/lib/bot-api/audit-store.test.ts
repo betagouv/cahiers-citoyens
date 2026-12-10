@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createDatabase } from "../db/client";
-import { recordAudit } from "./bot-audit";
+import { createDatabase } from "../../db/client";
+import { recordAudit } from "./audit-store";
 
 const fake = await vi.hoisted(async () => {
-  const { createFakePostgres } = await import("../test/fake-postgres");
+  const { createFakePostgres } = await import("../../test/fake-postgres");
   return createFakePostgres();
 });
 vi.mock("postgres", () => ({ default: fake.connect }));

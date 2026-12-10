@@ -6,7 +6,7 @@ import type { ReportStatusChange } from "../lib/page-report/report-store";
 import type { TchapOutgoingContent } from "../lib/tchap";
 import type { FetchedEvent } from "../lib/tchap-account";
 import type { AskOutcome, ConversationTurn } from "./agent/ask-database";
-import type { AuditRow } from "./bot-audit";
+import type { AuditRow } from "../lib/bot-api/audit-store";
 import type { DeliveryOffer, DeliveryReport } from "./delivery-transfer";
 import type { SyncBatch } from "./matrix-sync";
 

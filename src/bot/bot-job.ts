@@ -15,7 +15,7 @@ import { fetchDisplayName } from "../lib/tchap-profile";
 import { createBotAsk } from "./agent/bot-ask";
 import { type BotApi, createBotApi } from "./bot-api";
 import { type BotConfig, type BotVariable, parseBotConfig } from "./bot-config";
-import { readSyncToken } from "./bot-state";
+import { readSyncToken } from "../lib/bot-api/sync-token-store";
 import type { BotDeps, BotEvent } from "./bot-deps";
 import { fetchDeliveryReport, uploadDelivery } from "./delivery-transfer";
 import { syncOnce } from "./matrix-sync";
