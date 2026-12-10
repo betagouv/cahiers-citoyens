@@ -34,7 +34,7 @@ Sous Node, le stockage de `OlmMachine` passe par IndexedDB, que fournit `fake-in
 
 Le jeton n'avance donc jamais sans les clés reçues dans le même lot. Si Doli s'arrête avant l'écriture, il rejoue le lot avec l'instantané précédent.
 
-Les valeurs du stockage sont chiffrées par `OlmMachine` avec une phrase secrète, `BOT_CRYPTO_PASSPHRASE`. La base ne contient donc pas de clé en clair. Le site partage l'environnement du worker et peut lire cette variable : la phrase protège une copie de la base, pas un accès au site.
+Les valeurs du stockage sont chiffrées par `OlmMachine` avec une phrase secrète, `BOT_CRYPTO_PASSPHRASE`. Cette variable n'existe que dans l'application du worker, pas dans celle du site. Ni la base ni le site ne peuvent donc lire les clés de Doli : l'API stocke un bloc opaque.
 
 L'instantané est lié au `device_id` du jeton d'accès de Doli (`/whoami`). Un nouveau jeton donne un nouvel appareil : Doli repart alors d'un stockage vide, et l'ancien appareil est à supprimer dans Tchap.
 
