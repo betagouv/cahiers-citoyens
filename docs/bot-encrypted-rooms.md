@@ -45,7 +45,7 @@ Avec la version 19.2.0 sous Node 26 (le worker tourne sous Node 22, à revérifi
 - `OlmMachine` s'ouvre sur `fake-indexeddb` et demande de publier ses clés ;
 - après sérialisation puis restauration dans un nouveau processus, la clé d'identité est la même ;
 - l'instantané d'un appareil neuf pèse 22 Ko ;
-- esbuild doit garder le paquet hors du bundle (`external`) : sinon le fichier `.wasm` n'est pas trouvé au lancement. Le paquet n'a pas de `postinstall`.
+- le paquet cherche son fichier `.wasm` dans `./pkg/`, à côté du module : `scripts/build-jobs.mjs` le copie dans `dist/jobs/pkg/`, pour que les jobs tournent toujours sans `node_modules`. Le paquet n'a pas de `postinstall`.
 
 ## Découpage
 
