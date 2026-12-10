@@ -14,7 +14,7 @@ export default function Page() {
         },
         {
           title: "Données de navigation",
-          body: "Les traitements liés à la navigation sur le site seront décrits ici.",
+          body: "Le site mesure sa fréquentation avec Matomo, sans déposer de cookie. Ces statistiques servent seulement à améliorer le site.",
         },
         {
           title: "Vos droits",
