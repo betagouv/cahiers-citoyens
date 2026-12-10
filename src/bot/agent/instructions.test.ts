@@ -36,6 +36,12 @@ describe("askInstructions", () => {
     );
   });
 
+  it("donne à Doli un ton chaleureux mais sobre", () => {
+    expect(instructions).toContain("tu t’appelles Doli");
+    expect(instructions).toContain("jamais plus d’un par réponse");
+    expect(instructions).toContain("tu ne minimises jamais un problème");
+  });
+
   it("explique le dépôt d'un ZIP dans le salon", () => {
     expect(instructions).toContain(
       "Un modérateur dépose des cahiers en envoyant directement un fichier .zip dans ce salon",
