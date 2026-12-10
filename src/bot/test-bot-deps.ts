@@ -14,10 +14,13 @@ const ANSWER: BotAskOutcome = {
 };
 
 function fakeAsk(trace: unknown[]): BotDeps["ask"] {
-  return vi.fn<BotDeps["ask"]>(async (question, history) => {
-    trace.push(
-      history.length === 0 ? ["ask", question] : ["ask", question, history],
-    );
+  return vi.fn<BotDeps["ask"]>(async (question, history, firstName) => {
+    trace.push([
+      "ask",
+      question,
+      ...(history.length === 0 ? [] : [history]),
+      ...(firstName === undefined ? [] : [{ firstName }]),
+    ]);
     return ANSWER;
   });
 }

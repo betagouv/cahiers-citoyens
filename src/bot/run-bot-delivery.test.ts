@@ -48,6 +48,7 @@ it("dépose le ZIP d'un modérateur, puis poste le rapport après un lot suivant
     "offer",
     "upload",
     "notify",
+    "name",
     "delivery-$z",
     "audit",
     "typing",

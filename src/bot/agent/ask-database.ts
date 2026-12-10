@@ -35,6 +35,7 @@ export async function askDatabase(
   question: string,
   { model, runQuery, onQuery, siteUrl }: AskDatabaseDeps,
   history: readonly ConversationTurn[] = [],
+  firstName?: string,
 ): Promise<AskOutcome> {
   const queries: string[] = [];
   const queryDatabase = tool({
@@ -53,7 +54,7 @@ export async function askDatabase(
   try {
     const { text } = await generateText({
       model,
-      instructions: askInstructions(siteUrl),
+      instructions: askInstructions(siteUrl, firstName),
       messages: [
         ...history.map(({ role, text }) => ({ role, content: text })),
         { role: "user", content: question },

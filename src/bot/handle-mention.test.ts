@@ -5,6 +5,8 @@ import {
   NOT_A_REPORT_REPLY,
   handleMention,
 } from "./handle-mention";
+import type { FormattedText } from "./markdown-message";
+import { mentionReply } from "./mention-replies";
 import { threadReply } from "./page-action";
 import { BOT, ROOM, fakeDeps } from "./test-bot-deps";
 
@@ -31,12 +33,16 @@ const REPORT = root({
   "fr.gouv.cahiers-citoyens.report": { notebook_id: "CC_A", page: 3 },
 });
 
+function fixedReply(message: FormattedText) {
+  return { ...threadReply(message.body, "$racine", "$q"), ...message };
+}
+
 describe("handleMention", () => {
-  it("répond à une mention sans commande dans le fil", async () => {
+  it("donne l'aide en saluant par le prénom, dans le fil", async () => {
     const deps = fakeDeps("s1", []);
 
     await handleMention(
-      { ...COMMAND, kind: "reply", text: "Bonjour" },
+      { ...COMMAND, kind: "reply", reply: "help" },
       BOT,
       deps,
     );
@@ -44,7 +50,8 @@ describe("handleMention", () => {
     expect(deps.trace).toEqual([
       ["react", ROOM, "$q", "👀", "react-$q"],
       ["typing", ROOM, BOT, true],
-      ["send", ROOM, threadReply("Bonjour", "$racine", "$q"), "reply-$q"],
+      ["name", MODERATOR],
+      ["send", ROOM, fixedReply(mentionReply("help", "Camille")), "reply-$q"],
       [
         "audit",
         {
@@ -125,10 +132,10 @@ describe("handleMention", () => {
 
     expect(deps.send).toHaveBeenCalledWith(
       ROOM,
-      threadReply(NOT_A_REPORT_REPLY, "$racine", "$q"),
+      fixedReply(NOT_A_REPORT_REPLY),
       "reply-$q",
     );
-    expect(NOT_A_REPORT_REPLY).toBe(
+    expect(NOT_A_REPORT_REPLY.body).toBe(
       "Je ne trouve pas de signalement en tête de ce fil.",
     );
     expect(deps.hidePage).not.toHaveBeenCalled();
@@ -148,12 +155,7 @@ describe("handleMention", () => {
 
     expect(deps.trace.slice(3)).toEqual([
       ["log", { event: "bot.lookup-failed", error: "Tchap en 404" }],
-      [
-        "send",
-        ROOM,
-        threadReply(LOOKUP_FAILED_REPLY, "$racine", "$q"),
-        "reply-$q",
-      ],
+      ["send", ROOM, fixedReply(LOOKUP_FAILED_REPLY), "reply-$q"],
       [
         "audit",
         expect.objectContaining({
@@ -162,6 +164,44 @@ describe("handleMention", () => {
         }),
       ],
       ["typing", ROOM, BOT, false],
+    ]);
+    expect(LOOKUP_FAILED_REPLY.body).toBe(
+      "Je n’arrive pas à relire le signalement en tête de ce fil.\n\nRéessayez dans un moment.",
+    );
+  });
+
+  it("donne l'aide sans prénom si le nom affiché ne se lit pas", async () => {
+    const deps = fakeDeps("s1", []);
+    deps.displayName = async () => {
+      throw new Error("Tchap en 404");
+    };
+
+    await handleMention(
+      { ...COMMAND, kind: "reply", reply: "help" },
+      BOT,
+      deps,
+    );
+
+    expect(deps.trace.slice(2, 4)).toEqual([
+      ["log", { event: "bot.lookup-failed", error: "Tchap en 404" }],
+      ["send", ROOM, fixedReply(mentionReply("help", undefined)), "reply-$q"],
+    ]);
+  });
+
+  it("ne cherche pas le prénom pour une autre réponse fixe", async () => {
+    const deps = fakeDeps("s1", []);
+
+    await handleMention(
+      { ...COMMAND, kind: "reply", reply: "not-a-moderator" },
+      BOT,
+      deps,
+    );
+
+    expect(deps.trace[2]).toEqual([
+      "send",
+      ROOM,
+      fixedReply(mentionReply("not-a-moderator", undefined)),
+      "reply-$q",
     ]);
   });
 
@@ -172,7 +212,7 @@ describe("handleMention", () => {
     };
 
     await handleMention(
-      { ...COMMAND, kind: "reply", text: "Bonjour" },
+      { ...COMMAND, kind: "reply", reply: "outside-thread" },
       BOT,
       deps,
     );

@@ -66,6 +66,23 @@ describe("askDatabase", () => {
     ]);
   });
 
+  it("donne au modèle le prénom de qui pose la question, et lui seul", async () => {
+    const model = scriptedModel([{ text: "12 cahiers." }]);
+
+    await askDatabase(
+      "Combien ?",
+      { model, runQuery: async () => ROWS },
+      [],
+      "Camille",
+    );
+
+    const [{ prompt }] = model.doGenerateCalls;
+    expect(JSON.stringify(prompt[0])).toContain("Tu parles à Camille.");
+    expect(prompt.slice(1)).toEqual([
+      { role: "user", content: [{ type: "text", text: "Combien ?" }] },
+    ]);
+  });
+
   it("force une réponse sans outil au dernier appel", async () => {
     const model = scriptedModel([
       ...Array.from({ length: MAX_STEPS - 1 }, (_, index) => ({

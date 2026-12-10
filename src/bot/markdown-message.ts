@@ -1,4 +1,5 @@
 import { type MarkedToken, type Token, type Tokens, lexer } from "marked";
+import { escapeHtml } from "../lib/page-report/page-report";
 
 // Un message Matrix mis en page : `body` pour les clients sans HTML,
 // `formatted_body` pour Tchap.
@@ -43,15 +44,6 @@ const MARKED_TYPES: Record<MarkedToken["type"], true> = {
 
 function isMarkedToken(token: Token): token is MarkedToken {
   return Object.hasOwn(MARKED_TYPES, token.type);
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 // Un identifiant Matrix (@nom:serveur), hors adresse e-mail et sans le point

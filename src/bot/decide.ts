@@ -4,6 +4,7 @@ import {
   type PageActionKind,
 } from "../lib/tchap";
 import { parseMention } from "./commands";
+import type { MentionReply } from "./mention-replies";
 import type {
   RoomEvent,
   RoomFile,
@@ -12,7 +13,7 @@ import type {
 } from "./matrix-sync";
 import { mentionText } from "./mention-text";
 
-interface MentionReply {
+interface ReplyTarget {
   roomId: string;
   inReplyTo: string;
   // Le fil du message, ou un nouveau fil dont il devient la racine.
@@ -31,17 +32,17 @@ export type BotAction =
         | "not-a-moderator"
         | "not-a-delivery";
     }
-  | ({ kind: "reply"; text: string } & MentionReply)
+  | ({ kind: "reply"; reply: MentionReply } & ReplyTarget)
   // Commande d'un modérateur dans un fil : la racine, à relire, doit être un
   // signalement.
-  | ({ kind: "command"; command: PageActionKind } & MentionReply)
+  | ({ kind: "command"; command: PageActionKind } & ReplyTarget)
   // Question d'un modérateur sur la base, dans un fil ou hors fil.
-  | ({ kind: "ask"; question: string } & MentionReply)
+  | ({ kind: "ask"; question: string } & ReplyTarget)
   // Message d'un modérateur dans un fil, sans mention : une relance si le
   // fil, à relire, porte une réponse de l'assistant à une question.
-  | ({ kind: "follow-up"; question: string } & MentionReply)
+  | ({ kind: "follow-up"; question: string } & ReplyTarget)
   // ZIP posté par un modérateur : un dépôt de cahiers à transmettre au site.
-  | ({ kind: "delivery"; filename: string; mxcUrl: string } & MentionReply)
+  | ({ kind: "delivery"; filename: string; mxcUrl: string } & ReplyTarget)
   // Clic d'un modérateur sur un bouton : le message visé, à relire, doit
   // porter une page.
   | {
@@ -59,20 +60,6 @@ export interface DecideContext {
   // Comptes qui peuvent masquer une page ou la remettre en ligne.
   moderatorIds: ReadonlySet<string>;
 }
-
-export const HELP_REPLY = `Bonjour, je suis l’assistant des cahiers citoyens. Sous un signalement, un modérateur clique sur la réaction « ${PAGE_BUTTONS.hide} » pour masquer la page, puis sur « ${PAGE_BUTTONS.show} » pour annuler, ou sur « ${PAGE_BUTTONS.keep} » si elle ne pose pas de problème. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ». Un modérateur peut aussi me poser une question sur les cahiers, par exemple « combien de cahiers sont publiés ? », ou déposer des cahiers en envoyant un fichier .zip dans ce salon.`;
-
-export const OUTSIDE_THREAD_REPLY =
-  "Utilisez cette commande dans le fil d’un signalement.";
-
-export const NOT_A_MODERATOR_REPLY =
-  "Seul un modérateur peut masquer une page ou la remettre en ligne.";
-
-export const NOT_A_MODERATOR_ASK_REPLY =
-  "Seul un modérateur peut me poser des questions sur les cahiers.";
-
-export const NOT_A_MODERATOR_DELIVERY_REPLY =
-  "Seul un modérateur peut déposer des cahiers.";
 
 // Selon le client, la mention arrive par `m.mentions`, par un lien
 // `matrix.to` dans le HTML, ou par l'identifiant tapé dans le texte.
@@ -115,7 +102,7 @@ function decideMessage(
   if (!mentions(message, botUserId)) {
     return decideUnmentioned(message, moderatorIds);
   }
-  const reply = {
+  const target = {
     roomId: message.roomId,
     inReplyTo: message.eventId,
     threadRootId: message.threadRootId ?? message.eventId,
@@ -125,18 +112,18 @@ function decideMessage(
   const moderator = moderatorIds.has(message.sender);
   switch (request.kind) {
     case "empty":
-      return { kind: "reply", text: HELP_REPLY, ...reply };
+      return { kind: "reply", reply: "help", ...target };
     case "question":
       return moderator
-        ? { kind: "ask", question: request.question, ...reply }
-        : { kind: "reply", text: NOT_A_MODERATOR_ASK_REPLY, ...reply };
+        ? { kind: "ask", question: request.question, ...target }
+        : { kind: "reply", reply: "not-a-moderator-ask", ...target };
     case "command":
       if (message.threadRootId === undefined) {
-        return { kind: "reply", text: OUTSIDE_THREAD_REPLY, ...reply };
+        return { kind: "reply", reply: "outside-thread", ...target };
       }
       return moderator
-        ? { kind: "command", command: request.command, ...reply }
-        : { kind: "reply", text: NOT_A_MODERATOR_REPLY, ...reply };
+        ? { kind: "command", command: request.command, ...target }
+        : { kind: "reply", reply: "not-a-moderator", ...target };
   }
 }
 
@@ -174,20 +161,20 @@ function decideFile(
   if (!file.filename.toLowerCase().endsWith(".zip")) {
     return { kind: "ignore", reason: "not-a-delivery" };
   }
-  const reply = {
+  const target = {
     roomId: file.roomId,
     inReplyTo: file.eventId,
     threadRootId: file.threadRootId ?? file.eventId,
     sender: file.sender,
   };
   if (!moderatorIds.has(file.sender)) {
-    return { kind: "reply", text: NOT_A_MODERATOR_DELIVERY_REPLY, ...reply };
+    return { kind: "reply", reply: "not-a-moderator-delivery", ...target };
   }
   return {
     kind: "delivery",
     filename: file.filename,
     mxcUrl: file.mxcUrl,
-    ...reply,
+    ...target,
   };
 }
 

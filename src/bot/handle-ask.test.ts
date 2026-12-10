@@ -7,24 +7,26 @@ import {
   handleAsk,
 } from "./handle-ask";
 import { handleMention } from "./handle-mention";
+import type { FormattedText } from "./markdown-message";
 import { ANSWER_KEY } from "../lib/tchap";
 import { threadReply } from "./page-action";
 import { BOT, ROOM, fakeDeps } from "./test-bot-deps";
 
-function fixedReply(text: string) {
+function fixedReply(message: FormattedText) {
   return {
-    ...threadReply(text, "$q", "$q"),
+    ...threadReply(message.body, "$q", "$q"),
+    ...message,
     "m.mentions": {},
     [ANSWER_KEY]: true,
   };
 }
 
 function answerReply(body: string, html = `<p>${body}</p>`) {
-  return {
-    ...fixedReply(body),
+  return fixedReply({
+    body,
     format: "org.matrix.custom.html",
     formatted_body: html,
-  };
+  });
 }
 
 const MODERATOR = "@modo:matrix.test";
@@ -64,11 +66,21 @@ describe("handleAsk", () => {
     expect(deps.trace).toEqual([
       ["react", ROOM, "$q", "👀", "react-$q"],
       ["typing", ROOM, BOT, true],
-      ["ask", "Combien de cahiers sont publiés ?"],
+      ["name", MODERATOR],
+      ["ask", "Combien de cahiers sont publiés ?", { firstName: "Camille" }],
       ["send", ROOM, answerReply("12 cahiers."), "reply-$q"],
       audit({ queries: "select 12" }, "answered"),
       ["typing", ROOM, BOT, false],
     ]);
+  });
+
+  it("pose la question sans prénom si le nom affiché ne se lit pas", async () => {
+    const deps = fakeDeps("s1", []);
+    deps.displayName = async () => "[DINUM]";
+
+    await handleAsk(ASK, BOT, deps);
+
+    expect(deps.trace[0]).toEqual(["ask", "Combien de cahiers sont publiés ?"]);
   });
 
   it("met en page le Markdown sans notifier le modérateur cité", async () => {
@@ -81,7 +93,7 @@ describe("handleAsk", () => {
 
     await handleAsk(ASK, BOT, deps);
 
-    expect(deps.trace[0]).toEqual([
+    expect(deps.trace[1]).toEqual([
       "send",
       ROOM,
       answerReply(
@@ -102,7 +114,7 @@ describe("handleAsk", () => {
 
     await handleAsk(ASK, BOT, deps);
 
-    expect(deps.trace[0]).toEqual([
+    expect(deps.trace[1]).toEqual([
       "send",
       ROOM,
       answerReply(`${"a".repeat(MAX_ANSWER_LENGTH - 1)}…`),
@@ -121,6 +133,7 @@ describe("handleAsk", () => {
     await handleAsk(ASK, BOT, deps);
 
     expect(deps.trace).toEqual([
+      ["name", MODERATOR],
       ["log", { event: "bot.ask-failed", error: "Albert en 503" }],
       ["send", ROOM, fixedReply(ASK_FAILED_REPLY), "reply-$q"],
       audit(
@@ -137,6 +150,7 @@ describe("handleAsk", () => {
     await handleAsk(ASK, BOT, deps);
 
     expect(deps.trace).toEqual([
+      ["name", MODERATOR],
       ["send", ROOM, fixedReply(ASK_UNCONFIGURED_REPLY), "reply-$q"],
       audit({ queries: "" }, "unconfigured"),
     ]);
@@ -150,7 +164,7 @@ describe("handleAsk", () => {
 
     await handleAsk(ASK, BOT, deps);
 
-    expect(deps.trace.slice(1)).toEqual([
+    expect(deps.trace.slice(2)).toEqual([
       ["log", { event: "bot.reply-failed", error: "Tchap en 500" }],
       audit({ queries: "select 12", error: "Tchap en 500" }, "failed"),
     ]);

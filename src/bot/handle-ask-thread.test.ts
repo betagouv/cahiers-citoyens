@@ -86,7 +86,8 @@ describe("handleFollowUp", () => {
       ["thread", ROOM, "$q"],
       ["react", ROOM, "$f", "👀", "react-$f"],
       ["typing", ROOM, BOT, true],
-      ["ask", "tu peux détailler ?", HISTORY],
+      ["name", MODERATOR],
+      ["ask", "tu peux détailler ?", HISTORY, { firstName: "Camille" }],
       ...answered("$q", true),
       ["typing", ROOM, BOT, false],
     ]);
@@ -125,7 +126,8 @@ describe("handleAsk, dans un fil", () => {
     expect(deps.trace).toEqual([
       ["fetch", ROOM, "$q"],
       ["thread", ROOM, "$q"],
-      ["ask", "tu peux détailler ?", HISTORY],
+      ["name", MODERATOR],
+      ["ask", "tu peux détailler ?", HISTORY, { firstName: "Camille" }],
       ...answered("$q", false),
     ]);
   });
@@ -136,7 +138,8 @@ describe("handleAsk, dans un fil", () => {
     await handleAsk(action("ask", "$s"), BOT, deps);
 
     expect(deps.trace.slice(2)).toEqual([
-      ["ask", "tu peux détailler ?"],
+      ["name", MODERATOR],
+      ["ask", "tu peux détailler ?", { firstName: "Camille" }],
       ...answered("$s", false),
     ]);
   });
@@ -148,7 +151,8 @@ describe("handleAsk, dans un fil", () => {
 
     expect(deps.trace.slice(2)).toEqual([
       ["log", { event: "bot.lookup-failed", error: "Tchap en 404" }],
-      ["ask", "tu peux détailler ?"],
+      ["name", MODERATOR],
+      ["ask", "tu peux détailler ?", { firstName: "Camille" }],
       ...answered("$q", false),
     ]);
   });
