@@ -17,5 +17,8 @@ await build({
   banner: {
     js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);',
   },
+  // Les consignes de l'assistant (`src/bot/agent/soul.md`) sont intégrées
+  // comme texte.
+  loader: { ".md": "text" },
   logLevel: "warning",
 });
