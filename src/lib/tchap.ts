@@ -47,8 +47,6 @@ export function parseTchapConfig(
 // Clés propres à l'application dans le contenu d'un message : Matrix les
 // transmet telles quelles, les clients les ignorent, l'assistant les relit.
 export const REPORT_KEY = "fr.gouv.cahiers-citoyens.report";
-// Réponse de l'assistant à une question : son fil accepte les relances.
-export const ANSWER_KEY = "fr.gouv.cahiers-citoyens.answer";
 
 // Contenu de `REPORT_KEY`. `report_id` : la ligne de `reports` d'un signalement
 // du formulaire, absente des avis d'ingestion et des signalements plus anciens.
@@ -89,7 +87,6 @@ export interface TchapTextContent {
   // des comptes : les clients n'y cherchent plus de nom.
   "m.mentions"?: { user_ids?: string[] };
   [REPORT_KEY]?: ReportKeyContent;
-  [ANSWER_KEY]?: true;
 }
 
 export interface TchapImageContent {

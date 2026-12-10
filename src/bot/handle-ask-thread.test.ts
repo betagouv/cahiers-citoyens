@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { ANSWER_KEY } from "../lib/tchap";
 import type { FetchedEvent } from "../lib/tchap-account";
 import { handleAsk, handleFollowUp } from "./handle-ask";
 import { threadReply } from "./page-action";
@@ -18,7 +17,6 @@ const ANSWER: FetchedEvent = {
   content: {
     msgtype: "m.text",
     body: "Il y a 2 cahiers en ligne.",
-    [ANSWER_KEY]: true,
   },
 };
 const REPORT: FetchedEvent = {
@@ -53,7 +51,6 @@ function answered(root: string, followUp: boolean) {
         format: "org.matrix.custom.html",
         formatted_body: "<p>12 cahiers.</p>",
         "m.mentions": {},
-        [ANSWER_KEY]: true,
       },
       "reply-$f",
     ],
@@ -93,14 +90,27 @@ describe("handleFollowUp", () => {
     ]);
   });
 
-  it("se tait dans un fil de signalement", async () => {
+  it("répond dans tout fil où l'assistant a écrit, signalement compris", async () => {
     const deps = fakeDeps("s1", [], { $s: REPORT }, { $s: [] });
 
     await handleFollowUp(action("follow-up", "$s"), BOT, deps);
 
+    expect(deps.trace).toContainEqual([
+      "ask",
+      "tu peux détailler ?",
+      [{ role: "assistant", text: "Page signalée" }],
+      { firstName: "Camille" },
+    ]);
+  });
+
+  it("se tait dans un fil où l'assistant n'a jamais écrit", async () => {
+    const deps = fakeDeps("s1", [], { $q: QUESTION }, { $q: [] });
+
+    await handleFollowUp(action("follow-up", "$q"), BOT, deps);
+
     expect(deps.trace).toEqual([
-      ["fetch", ROOM, "$s"],
-      ["thread", ROOM, "$s"],
+      ["fetch", ROOM, "$q"],
+      ["thread", ROOM, "$q"],
     ]);
   });
 
@@ -132,15 +142,15 @@ describe("handleAsk, dans un fil", () => {
     ]);
   });
 
-  it("répond sans historique dans un autre fil", async () => {
-    const deps = fakeDeps("s1", [], { $s: REPORT }, { $s: [] });
+  it("répond sans historique dans un fil où l'assistant n'a pas écrit", async () => {
+    const deps = fakeDeps("s1", [], { $q: QUESTION }, { $q: [] });
 
-    await handleAsk(action("ask", "$s"), BOT, deps);
+    await handleAsk(action("ask", "$q"), BOT, deps);
 
     expect(deps.trace.slice(2)).toEqual([
       ["name", MODERATOR],
       ["ask", "tu peux détailler ?", { firstName: "Camille" }],
-      ...answered("$s", false),
+      ...answered("$q", false),
     ]);
   });
 

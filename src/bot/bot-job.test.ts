@@ -54,7 +54,7 @@ describe("runBotJob", () => {
     expect(fake.ended).toBe(true);
   });
 
-  it("relit le fil d'un message de modérateur sans mention, et se tait dans un signalement", async () => {
+  it("répond à un modérateur sans mention dans un fil où l'assistant a écrit", async () => {
     const runtime = matrixRuntime([
       {
         type: "m.room.message",
@@ -74,6 +74,11 @@ describe("runBotJob", () => {
     expect(runtime.urls.slice(3)).toEqual([
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/event/%24signalement",
       "https://matrix.test/_matrix/client/v1/rooms/!equipe%3Amatrix.test/relations/%24signalement/m.thread",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.reaction/react-%24f",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
+      "https://matrix.test/_matrix/client/v3/profile/%40modo%3Amatrix.test/displayname",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/reply-%24f",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
     ]);
   });
 
