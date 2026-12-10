@@ -62,7 +62,11 @@ describe("listPlaceNotebooks", () => {
 });
 
 describe("labelNotebooks", () => {
-  function row(id: string, municipalityName: string | null, inseeCode: string) {
+  function row(
+    id: string,
+    municipalityName: string | null,
+    inseeCode: string | null,
+  ) {
     return {
       id,
       pageCount: 1,
@@ -79,6 +83,7 @@ describe("labelNotebooks", () => {
       row("CC_B", "Aubusson", "23008"),
       row("CC_C", "Guéret", "23096"),
       row("CC_D", null, "23200"),
+      row("CC_E", "Sans code", null),
     ]).map((notebook) => notebook.label);
 
     expect(labels).toEqual([
@@ -86,6 +91,7 @@ describe("labelNotebooks", () => {
       "Aubusson, cahier 2",
       "Guéret, cahier 1",
       "Cahier 1",
+      "Sans code, cahier 1",
     ]);
   });
 
