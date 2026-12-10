@@ -4,6 +4,9 @@ import type { BotAskOutcome, BotDeps } from "./bot-deps";
 import type { BotDevice } from "./crypto-device";
 import type { SyncBatch, SyncCryptoChanges } from "./matrix-sync";
 
+// La génération que prend le faux worker au démarrage.
+export const EPOCH = 7;
+
 export const BOT = "@bot:matrix.test";
 export const DEVICE = "BOTDEVICE";
 export const ROOM = "!equipe:matrix.test";
@@ -127,16 +130,35 @@ export function batch(
     nextBatch,
     events: [],
     invitedRoomIds: [],
-    crypto: NO_CRYPTO_CHANGES,
     ...overrides,
   };
 }
 
-// Un appareil qui accepte chaque lot ; son instantané est `instantané`.
+// Le worker prend la génération `EPOCH`, relit `token` sans appareil, et
+// chaque écriture de l'état réussit.
+function fakeStateDeps(
+  trace: unknown[],
+  token: string | undefined,
+): Pick<BotDeps, "claimEpoch" | "readCryptoState" | "writeCryptoState"> {
+  return {
+    claimEpoch: vi.fn(async () => EPOCH),
+    readCryptoState: async () => ({ token, device: undefined }),
+    writeCryptoState: vi.fn<BotDeps["writeCryptoState"]>(async (state) => {
+      trace.push(["state", state.token]);
+      return "written";
+    }),
+  };
+}
+
+// Un appareil qui accepte chaque lot et rend chaque événement tel quel ; son
+// instantané est `instantané`.
 export function fakeDevice(): BotDevice {
   return {
     identityKey: "cle-identite",
     receiveSync: vi.fn(async () => {}),
+    decryptEvent: vi.fn<BotDevice["decryptEvent"]>(
+      async (_roomId, event) => event,
+    ),
     snapshot: vi.fn(async () => ({ deviceId: DEVICE, store: "instantané" })),
   };
 }
@@ -152,10 +174,13 @@ export function fakeDeps(
   threads: Record<string, FetchedEvent[]> = {},
 ): BotDeps & { trace: unknown[] } {
   const trace: unknown[] = [];
-  return {
+  const deps: BotDeps & { trace: unknown[] } = {
     trace,
     whoAmI: async () => ({ userId: BOT, deviceId: DEVICE }),
-    openDevice: vi.fn(async () => fakeDevice()),
+    ...fakeStateDeps(trace, token),
+    // Les lectures restent celles de ce faux environnement, relues à l'appel :
+    // un test peut les remplacer après coup.
+    openDevice: vi.fn(async () => ({ device: fakeDevice(), reads: deps })),
     sync: vi.fn(async (since: string | undefined) => {
       trace.push(["sync", since]);
       // `shouldStop` arrête la boucle avant que la liste soit vide.
@@ -188,10 +213,7 @@ export function fakeDeps(
     ...fakeReportDeps(trace),
     ...fakeDeliveryDeps(trace),
     ask: fakeAsk(trace),
-    readCryptoState: async () => ({ token, device: undefined }),
-    writeCryptoState: vi.fn<BotDeps["writeCryptoState"]>(async (state) => {
-      trace.push(["state", state.token]);
-    }),
+
     recordAudit: vi.fn(async (row) => {
       trace.push(["audit", row]);
     }),
@@ -203,4 +225,5 @@ export function fakeDeps(
     }),
     shouldStop: () => syncs.length === 0,
   };
+  return deps;
 }

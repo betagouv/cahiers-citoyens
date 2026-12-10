@@ -8,6 +8,10 @@ const KEYS = {
   store: "crypto.store",
 } as const;
 
+// La génération du worker qui a la main sur l'état : un entier en texte,
+// augmenté à chaque démarrage.
+const EPOCH_KEY = "worker.epoch";
+
 // L'appareil de chiffrement de l'assistant : son identifiant Matrix et la
 // copie de son stockage en base64, chiffrée par `BOT_CRYPTO_PASSPHRASE` que
 // seule l'app de l'assistant détient. Ni la base ni le site ne peuvent la lire.
@@ -16,11 +20,16 @@ export interface DeviceSnapshot {
   store: string;
 }
 
-// Le jeton `next_batch` d'un lot de `/sync` et l'appareil après ce lot.
+// Le jeton `next_batch` d'un lot de `/sync` et l'appareil après ce lot, écrits
+// par le worker de la génération `epoch`.
 export interface CryptoState {
+  epoch: number;
   token: string;
   device: DeviceSnapshot;
 }
+
+// `superseded` : une génération plus récente a pris la main, rien n'est écrit.
+export type CryptoWriteResult = "written" | "superseded";
 
 // Au premier démarrage, rien. Un jeton gardé avant l'appareil se relit seul.
 export interface SavedCryptoState {
@@ -47,21 +56,45 @@ export async function readCryptoState(db: Database): Promise<SavedCryptoState> {
   };
 }
 
-// Une seule requête, donc une seule transaction : le jeton n'avance jamais
-// sans les clés reçues dans le même lot.
-export async function writeCryptoState(
-  db: Database,
-  { token, device }: CryptoState,
-): Promise<void> {
-  await db
+// Rend la nouvelle génération, 1 au tout premier démarrage.
+export async function claimEpoch(db: Database): Promise<number> {
+  const rows = await db
     .insert(botState)
-    .values([
-      { key: KEYS.token, value: token },
-      { key: KEYS.deviceId, value: device.deviceId },
-      { key: KEYS.store, value: device.store },
-    ])
+    .values({ key: EPOCH_KEY, value: "1" })
     .onConflictDoUpdate({
       target: botState.key,
-      set: { value: sql`excluded.value`, updatedAt: sql`now()` },
-    });
+      set: {
+        value: sql`(${botState.value}::bigint + 1)::text`,
+        updatedAt: sql`now()`,
+      },
+    })
+    .returning({ value: botState.value });
+  return Number(rows[0]?.value);
+}
+
+// Une seule requête, donc une seule transaction : le jeton n'avance jamais
+// sans les clés reçues dans le même lot. L'`update` verrouille la ligne de la
+// génération : une prise de main concurrente attend la fin de l'écriture, ou
+// l'écriture relit la génération après elle et ne touche à rien.
+export async function writeCryptoState(
+  db: Database,
+  { epoch, token, device }: CryptoState,
+): Promise<CryptoWriteResult> {
+  const written = await db.execute(sql`
+    with fence as (
+      update ${botState} set updated_at = now()
+      where ${botState.key} = ${EPOCH_KEY} and ${botState.value} = ${String(epoch)}
+      returning 1
+    )
+    insert into ${botState} (key, value)
+    select state.key, state.value
+    from (values
+      (${KEYS.token}, ${token}),
+      (${KEYS.deviceId}, ${device.deviceId}),
+      (${KEYS.store}, ${device.store})
+    ) as state (key, value)
+    where exists (select 1 from fence)
+    on conflict (key) do update set value = excluded.value, updated_at = now()
+    returning key`);
+  return written.length > 0 ? "written" : "superseded";
 }

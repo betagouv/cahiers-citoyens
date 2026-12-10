@@ -9,6 +9,7 @@ import type { AskOutcome, ConversationTurn } from "./agent/ask-database";
 import type { AuditRow } from "../lib/bot-api/audit-store";
 import type {
   CryptoState,
+  CryptoWriteResult,
   SavedCryptoState,
 } from "../lib/bot-api/crypto-state-store";
 import type { BotDevice } from "./crypto-device";
@@ -28,6 +29,8 @@ export type BotEvent =
       device: string;
       identityKey: string;
       restored: boolean;
+      // La génération prise au démarrage (`/api/bot/epoch`).
+      epoch: number;
     }
   // Le jeton désigne un autre appareil que l'instantané : les clés de
   // l'ancien sont perdues, il reste à le supprimer dans Tchap.
@@ -38,6 +41,15 @@ export type BotEvent =
       error: string;
     }
   | { event: "bot.crypto-request-skipped"; request: string }
+  // Un événement chiffré illisible, écarté : jamais son contenu.
+  | {
+      event: "bot.decrypt-failed";
+      room: string;
+      eventId: string;
+      reason: string;
+    }
+  // Une génération plus récente écrit l'état : ce worker s'arrête.
+  | { event: "bot.superseded"; epoch: number }
   | { event: "bot.cycle-failed"; error: string }
   | { event: "bot.join-failed"; error: string }
   | { event: "bot.reply-failed"; error: string }
@@ -58,14 +70,32 @@ export type ReportStatusResult =
 // Sans accès au modèle, une question reçoit `unconfigured`.
 export type BotAskOutcome = AskOutcome | { status: "unconfigured" };
 
-export interface BotDeps {
+// Les lectures d'événements Matrix, liées à l'appareil ouvert : un événement
+// chiffré en sort en clair, un événement illisible en est écarté.
+export interface MatrixReads {
+  sync(since: string | undefined): Promise<SyncBatch>;
+  fetchEvent(roomId: string, eventId: string): Promise<FetchedEvent>;
+  // Les dernières réponses d'un fil, sans sa racine, de la plus ancienne à la
+  // plus récente.
+  fetchThread(roomId: string, rootId: string): Promise<FetchedEvent[]>;
+}
+
+export interface OpenedDevice {
+  device: BotDevice;
+  reads: MatrixReads;
+}
+
+// L'environnement de l'assistant avant l'ouverture de son appareil.
+export interface StartDeps {
   whoAmI(): Promise<TchapIdentity>;
+  // Prend la main sur l'écriture de l'état : chaque appel rend une génération
+  // plus grande, et l'API refuse ensuite les écritures des précédentes.
+  claimEpoch(): Promise<number>;
   // `store` : l'instantané de ce même appareil, absent pour un appareil neuf.
   openDevice(
     identity: TchapIdentity,
     store: string | undefined,
-  ): Promise<BotDevice>;
-  sync(since: string | undefined): Promise<SyncBatch>;
+  ): Promise<OpenedDevice>;
   join(roomId: string): Promise<void>;
   typing(roomId: string, userId: string, on: boolean): Promise<void>;
   react(
@@ -79,15 +109,11 @@ export interface BotDeps {
     content: TchapOutgoingContent,
     txnId: string,
   ): Promise<string>;
-  fetchEvent(roomId: string, eventId: string): Promise<FetchedEvent>;
   hidePage(notebookId: string, page: number): Promise<HidePageResult>;
   showPage(notebookId: string, page: number): Promise<ShowPageResult>;
   setReportStatus(change: ReportStatusChange): Promise<ReportStatusResult>;
   // Nom affiché d'un compte Matrix.
   displayName(userId: string): Promise<string>;
-  // Les dernières réponses d'un fil, sans sa racine, de la plus ancienne à la
-  // plus récente.
-  fetchThread(roomId: string, rootId: string): Promise<FetchedEvent[]>;
   // `firstName` : le prénom de qui pose la question, s'il est connu.
   ask(
     question: string,
@@ -95,7 +121,7 @@ export interface BotDeps {
     firstName: string | undefined,
   ): Promise<BotAskOutcome>;
   readCryptoState(): Promise<SavedCryptoState>;
-  writeCryptoState(state: CryptoState): Promise<void>;
+  writeCryptoState(state: CryptoState): Promise<CryptoWriteResult>;
   recordAudit(row: AuditRow): Promise<void>;
   // Un fichier posté dans un salon, par son adresse `mxc://`.
   downloadMedia(mxcUrl: string): Promise<Uint8Array<ArrayBuffer>>;
@@ -114,3 +140,6 @@ export interface BotDeps {
   log(line: BotEvent): void;
   shouldStop(): boolean;
 }
+
+// Ce que reçoivent les traitements, une fois l'appareil ouvert.
+export interface BotDeps extends StartDeps, MatrixReads {}

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Fetch } from "./tchap";
 import {
+  type EventDecryptor,
   fetchEvent,
   fetchThread,
   joinRoom,
@@ -14,6 +15,9 @@ const CONFIG = {
   accessToken: "jeton-fictif",
   roomId: "!salon:matrix.test",
 };
+
+// Un salon en clair : rien à déchiffrer.
+const PLAIN: EventDecryptor = { decryptEvent: async (_roomId, event) => event };
 
 describe("whoAmI", () => {
   it("renvoie le compte et l'appareil qui détiennent le jeton", async () => {
@@ -194,7 +198,7 @@ describe("fetchEvent", () => {
     );
 
     await expect(
-      fetchEvent(CONFIG, "!autre:matrix.test", "$racine", { fetch }),
+      fetchEvent(CONFIG, "!autre:matrix.test", "$racine", PLAIN, { fetch }),
     ).resolves.toEqual({
       eventId: "$racine",
       sender: "@bot:matrix.test",
@@ -218,7 +222,7 @@ describe("fetchEvent", () => {
     );
 
     await expect(
-      fetchEvent(CONFIG, "!autre:matrix.test", "$x", { fetch }),
+      fetchEvent(CONFIG, "!autre:matrix.test", "$x", PLAIN, { fetch }),
     ).rejects.toThrow(/^Tchap en 404$/);
   });
 
@@ -239,7 +243,7 @@ describe("fetchEvent", () => {
     const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json(json)));
 
     await expect(
-      fetchEvent(CONFIG, "!autre:matrix.test", "$x", { fetch }),
+      fetchEvent(CONFIG, "!autre:matrix.test", "$x", PLAIN, { fetch }),
     ).rejects.toThrow("Tchap : événement invalide");
   });
 });
@@ -267,7 +271,9 @@ describe("fetchThread", () => {
     );
 
     await expect(
-      fetchThread(CONFIG, "!autre:matrix.test", "$racine", 12, { fetch }),
+      fetchThread(CONFIG, "!autre:matrix.test", "$racine", 12, PLAIN, {
+        fetch,
+      }),
     ).resolves.toEqual([
       {
         eventId: "$un",
@@ -298,16 +304,16 @@ describe("fetchThread", () => {
     );
 
     await expect(
-      fetchThread(CONFIG, "!autre:matrix.test", "$x", 12, { fetch }),
+      fetchThread(CONFIG, "!autre:matrix.test", "$x", 12, PLAIN, { fetch }),
     ).rejects.toThrow(/^Tchap en 403$/);
   });
 
   it("lève sur un fil illisible", async () => {
-    for (const json of [{}, { chunk: [{ event_id: "$x" }] }]) {
+    for (const json of [{}, { chunk: [{ event_id: "$x" }] }, { chunk: [3] }]) {
       const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json(json)));
 
       await expect(
-        fetchThread(CONFIG, "!autre:matrix.test", "$x", 12, { fetch }),
+        fetchThread(CONFIG, "!autre:matrix.test", "$x", 12, PLAIN, { fetch }),
       ).rejects.toThrow(/^Tchap : (fil|événement) invalide$/);
     }
   });

@@ -20,6 +20,12 @@ function sentRequest(fetch: ReturnType<typeof fakeFetch>) {
   };
 }
 
+const STATE = {
+  epoch: 3,
+  token: "s2",
+  device: { deviceId: "BOTDEVICE", store: "c3RvY2s=" },
+};
+
 describe("createBotApi", () => {
   it("masque une page par POST, avec le jeton et un délai", async () => {
     const fetch = fakeFetch(() => Response.json({ result: "already-hidden" }));
@@ -121,20 +127,53 @@ describe("createBotApi", () => {
     });
   });
 
-  it("garde le jeton de synchronisation avec l'appareil par PUT", async () => {
+  it("garde le jeton de synchronisation avec l'appareil par PUT, sous sa génération", async () => {
     const fetch = fakeFetch(() => new Response(null, { status: 204 }));
 
-    await createBotApi(CONFIG, { fetch }).writeCryptoState({
-      token: "s2",
-      device: { deviceId: "BOTDEVICE", store: "c3RvY2s=" },
-    });
-
+    await expect(
+      createBotApi(CONFIG, { fetch }).writeCryptoState(STATE),
+    ).resolves.toBe("written");
     expect(sentRequest(fetch)).toMatchObject({
       url: "https://site.test/api/bot/crypto-state",
       method: "PUT",
-      body: { token: "s2", deviceId: "BOTDEVICE", store: "c3RvY2s=" },
+      body: {
+        epoch: 3,
+        token: "s2",
+        deviceId: "BOTDEVICE",
+        store: "c3RvY2s=",
+      },
     });
   });
+
+  it("apprend par un 409 qu'un worker plus récent a pris la main", async () => {
+    const fetch = fakeFetch(() => new Response(null, { status: 409 }));
+
+    await expect(
+      createBotApi(CONFIG, { fetch }).writeCryptoState(STATE),
+    ).resolves.toBe("superseded");
+  });
+
+  it("prend une génération par POST", async () => {
+    const fetch = fakeFetch(() => Response.json({ epoch: 4 }));
+
+    await expect(createBotApi(CONFIG, { fetch }).claimEpoch()).resolves.toBe(4);
+    expect(sentRequest(fetch)).toMatchObject({
+      url: "https://site.test/api/bot/epoch",
+      method: "POST",
+      body: {},
+    });
+  });
+
+  it.each([{ epoch: "4" }, { epoch: 0 }, {}, null])(
+    "refuse une génération inattendue (%j)",
+    async (json) => {
+      const fetch = fakeFetch(() => Response.json(json));
+
+      await expect(
+        createBotApi(CONFIG, { fetch }).claimEpoch(),
+      ).rejects.toThrow("API du site : réponse inattendue");
+    },
+  );
 
   it("demande les URL signées d'un dépôt par POST", async () => {
     const fetch = fakeFetch(() =>
@@ -208,10 +247,7 @@ describe("createBotApi", () => {
     );
 
     await expect(
-      createBotApi(CONFIG, { fetch }).writeCryptoState({
-        token: "s2",
-        device: { deviceId: "BOTDEVICE", store: "c3RvY2s=" },
-      }),
+      createBotApi(CONFIG, { fetch }).writeCryptoState(STATE),
     ).rejects.toThrow(/^API du site en 503$/);
   });
 

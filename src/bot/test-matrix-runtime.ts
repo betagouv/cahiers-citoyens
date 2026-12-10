@@ -73,7 +73,18 @@ interface ApiCall {
 
 const STORAGE_URL = "https://s3.example.test";
 
-// Les routes `/api/bot/*` du site : un masquage réussit, une remise en ligne
+const WHOAMI = { user_id: "@bot:matrix.test", device_id: "BOTDEVICE" };
+
+// Une réponse à toute requête de clés : publication acceptée, aucun appareil
+// trouvé.
+const KEYS_ANSWER = {
+  one_time_key_counts: { signed_curve25519: 50 },
+  device_keys: {},
+  failures: {},
+};
+
+// Les routes `/api/bot/*` du site : le worker prend la génération 1, un
+// masquage réussit, une remise en ligne
 // ne trouve pas la page, un dépôt reçoit ses URL signées, les autres
 // écritures répondent 204.
 function siteApi(url: string, init: RequestInit, calls: ApiCall[]): Response {
@@ -84,6 +95,7 @@ function siteApi(url: string, init: RequestInit, calls: ApiCall[]): Response {
     authorization: new Headers(init.headers).get("authorization"),
     body: JSON.parse(String(init.body)),
   });
+  if (pathname === "/api/bot/epoch") return Response.json({ epoch: 1 });
   if (pathname === "/api/bot/pages/hide") {
     return Response.json({ result: "hidden" });
   }
@@ -122,10 +134,14 @@ function storage(url: string, init: RequestInit, calls: string[]): Response {
   });
 }
 
-// Un serveur Matrix factice : whoami, un lot avec une invitation et les
-// événements donnés, puis les réponses aux appels suivants. Le signal d'arrêt
-// arrive pendant la synchronisation.
-export function matrixRuntime(events: unknown[] = [MENTION]): BotRuntime & {
+// Un serveur Matrix factice : whoami, un lot avec une invitation, les
+// événements donnés et les messages `toDevice` pour l'appareil, puis les
+// réponses aux appels suivants. Le signal d'arrêt arrive pendant la
+// synchronisation.
+export function matrixRuntime(
+  events: unknown[] = [MENTION],
+  toDevice: unknown[] = [],
+): BotRuntime & {
   lines: BotLogLine[];
   urls: string[];
   api: ApiCall[];
@@ -140,22 +156,13 @@ export function matrixRuntime(events: unknown[] = [MENTION]): BotRuntime & {
     if (url.startsWith(ENV.BOT_API_URL)) return siteApi(url, init, api);
     if (url.startsWith(STORAGE_URL)) return storage(url, init, stored);
     urls.push(url.replace(/\?.*/, ""));
-    if (url.endsWith("/whoami")) {
-      return Response.json({
-        user_id: "@bot:matrix.test",
-        device_id: "BOTDEVICE",
-      });
-    }
-    if (url.endsWith("/keys/upload")) {
-      return Response.json({ one_time_key_counts: { signed_curve25519: 50 } });
-    }
-    if (url.endsWith("/keys/query")) {
-      return Response.json({ device_keys: {}, failures: {} });
-    }
+    if (url.endsWith("/whoami")) return Response.json(WHOAMI);
+    if (url.includes("/keys/")) return Response.json(KEYS_ANSWER);
     if (url.includes("/sync")) {
       stop?.();
       return Response.json({
         next_batch: "s2",
+        to_device: { events: toDevice },
         device_one_time_keys_count: { signed_curve25519: 50 },
         rooms: {
           join: { "!equipe:matrix.test": { timeline: { events } } },

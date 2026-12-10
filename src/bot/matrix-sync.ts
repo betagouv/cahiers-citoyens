@@ -1,4 +1,6 @@
 import { type Fetch, type TchapAccount, homeserverBase } from "../lib/tchap";
+import type { EventDecryptor } from "../lib/tchap-account";
+import { decryptTimelines } from "./decrypt-timelines";
 
 export interface RoomMessage {
   kind: "message";
@@ -50,12 +52,17 @@ export interface SyncCryptoChanges {
   unusedFallbackKeyTypes: string[] | undefined;
 }
 
+// Les événements chiffrés y sont déjà en clair.
 export interface SyncBatch {
   nextBatch: string;
   // Dans l'ordre de la chronologie de chaque salon.
   events: RoomEvent[];
   invitedRoomIds: string[];
-  crypto: SyncCryptoChanges;
+}
+
+// L'appareil de chiffrement, vu de `/sync`.
+export interface SyncDevice extends EventDecryptor {
+  receiveSync(changes: SyncCryptoChanges): Promise<void>;
 }
 
 // Le serveur garde la requête ouverte jusqu'à `timeout` : on lui laisse cette
@@ -218,7 +225,9 @@ function keyCounts(value: unknown): Record<string, number> {
   );
 }
 
-function parseCryptoChanges(json: Record<string, unknown>): SyncCryptoChanges {
+export function parseCryptoChanges(
+  json: Record<string, unknown>,
+): SyncCryptoChanges {
   const toDevice = isRecord(json.to_device) ? json.to_device.events : [];
   const deviceLists = isRecord(json.device_lists) ? json.device_lists : {};
   const fallback = json.device_unused_fallback_key_types;
@@ -233,9 +242,11 @@ function parseCryptoChanges(json: Record<string, unknown>): SyncCryptoChanges {
   };
 }
 
+const INVALID_SYNC = "Tchap : réponse de synchronisation invalide";
+
 export function parseSyncResponse(json: unknown): SyncBatch {
   if (!isRecord(json) || !isString(json.next_batch)) {
-    throw new Error("Tchap : réponse de synchronisation invalide");
+    throw new Error(INVALID_SYNC);
   }
   const rooms = isRecord(json.rooms) ? json.rooms : {};
   const joined = isRecord(rooms.join) ? rooms.join : {};
@@ -245,15 +256,17 @@ export function parseSyncResponse(json: unknown): SyncBatch {
       timelineEvents(room).flatMap((event) => parseEvent(roomId, event)),
     ),
     invitedRoomIds: isRecord(rooms.invite) ? Object.keys(rooms.invite) : [],
-    crypto: parseCryptoChanges(json),
   };
 }
 
 // Un passage de `/sync`. Sans jeton `since`, répond tout de suite, sans
 // historique : l'assistant ne répond pas aux messages d'avant son démarrage.
+// L'appareil reçoit les clés du lot avant de déchiffrer ses événements : une
+// clé de salon arrive souvent dans le même lot que le premier message.
 export async function syncOnce(
   account: TchapAccount,
   since: string | undefined,
+  device: SyncDevice,
   { fetch, timeoutMs }: { fetch: Fetch; timeoutMs: number },
 ): Promise<SyncBatch> {
   const params = new URLSearchParams(
@@ -271,5 +284,8 @@ export async function syncOnce(
     },
   );
   if (!response.ok) throw new Error(`Tchap en ${response.status}`);
-  return parseSyncResponse(await response.json());
+  const json: unknown = await response.json();
+  if (!isRecord(json)) throw new Error(INVALID_SYNC);
+  await device.receiveSync(parseCryptoChanges(json));
+  return parseSyncResponse(await decryptTimelines(json, device));
 }

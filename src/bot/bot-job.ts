@@ -17,8 +17,8 @@ import { type BotApi, createBotApi } from "./bot-api";
 import { type BotConfig, type BotVariable, parseBotConfig } from "./bot-config";
 import { readCryptoState } from "../lib/bot-api/crypto-state-store";
 import { sendKeysRequest } from "../lib/tchap-keys";
-import type { BotDeps, BotEvent } from "./bot-deps";
-import { openBotDevice } from "./crypto-device";
+import type { BotEvent, MatrixReads, StartDeps } from "./bot-deps";
+import { type BotDevice, openBotDevice } from "./crypto-device";
 import { fetchDeliveryReport, uploadDelivery } from "./delivery-transfer";
 import { syncOnce } from "./matrix-sync";
 import { runBot } from "./run-bot";
@@ -52,6 +52,22 @@ export function nodeRuntime(): BotRuntime {
   };
 }
 
+// Les lectures d'événements passent par l'appareil, qui les déchiffre.
+function matrixReads(
+  tchap: BotConfig["tchap"],
+  device: BotDevice,
+  fetch: Fetch,
+): MatrixReads {
+  return {
+    sync: (since) =>
+      syncOnce(tchap, since, device, { fetch, timeoutMs: LONG_POLL_MS }),
+    fetchEvent: (roomId, eventId) =>
+      fetchEvent(tchap, roomId, eventId, device, { fetch }),
+    fetchThread: (roomId, rootId) =>
+      fetchThread(tchap, roomId, rootId, MAX_HISTORY_TURNS, device, { fetch }),
+  };
+}
+
 // Lectures sur la base en lecture seule, écritures par l'API du site,
 // questions par Albert, dépôts par les URL signées que donne le site.
 function botDeps(
@@ -60,16 +76,17 @@ function botDeps(
   api: BotApi,
   { fetch, log, sleep }: BotRuntime,
   shouldStop: () => boolean,
-): BotDeps {
+): StartDeps {
   return {
     whoAmI: () => whoAmI(tchap, { fetch }),
-    openDevice: (identity, store) =>
-      openBotDevice(identity, cryptoPassphrase, store, {
+    async openDevice(identity, store) {
+      const device = await openBotDevice(identity, cryptoPassphrase, store, {
         sendKeysRequest: (request) =>
           sendKeysRequest(tchap, request, { fetch }),
         log,
-      }),
-    sync: (since) => syncOnce(tchap, since, { fetch, timeoutMs: LONG_POLL_MS }),
+      });
+      return { device, reads: matrixReads(tchap, device, fetch) };
+    },
     join: (roomId) => joinRoom(tchap, roomId, { fetch }),
     react: (roomId, eventId, key, txnId) =>
       reactTo(tchap, roomId, eventId, key, { fetch, txnId }),
@@ -77,13 +94,9 @@ function botDeps(
       setTyping(tchap, roomId, userId, on, { fetch }),
     send: (roomId, content, txnId) =>
       sendTchapMessage({ ...tchap, roomId }, content, { fetch, txnId }),
-    fetchEvent: (roomId, eventId) =>
-      fetchEvent(tchap, roomId, eventId, { fetch }),
     displayName: cacheDisplayNames((userId) =>
       fetchDisplayName(tchap, userId, { fetch }),
     ),
-    fetchThread: (roomId, rootId) =>
-      fetchThread(tchap, roomId, rootId, MAX_HISTORY_TURNS, { fetch }),
     ...api,
     downloadMedia: (mxcUrl) => downloadTchapMedia(tchap, mxcUrl, { fetch }),
     uploadDelivery: (uploadUrl, bytes) =>

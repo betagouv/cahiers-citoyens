@@ -2,7 +2,7 @@ import {
   HIDE_PAGE_RESULTS,
   SHOW_PAGE_RESULTS,
 } from "../ingestion/page-visibility";
-import { BOT_API_PATHS } from "../lib/bot-api/contract";
+import { BOT_API_PATHS, isEpoch } from "../lib/bot-api/contract";
 import type { RequestOptions } from "../lib/tchap";
 import type { BotDeps, ReportStatusResult } from "./bot-deps";
 import type { DeliveryOffer } from "./delivery-transfer";
@@ -22,6 +22,7 @@ export type BotApi = Pick<
   | "showPage"
   | "setReportStatus"
   | "recordAudit"
+  | "claimEpoch"
   | "writeCryptoState"
   | "offerDelivery"
   | "notifyDelivery"
@@ -64,6 +65,15 @@ function parseStatusResult(json: unknown): ReportStatusResult {
   return { result, handledAt: new Date(handledAt) };
 }
 
+function parseEpoch(json: unknown): number {
+  const epoch: unknown =
+    typeof json === "object" && json !== null && "epoch" in json
+      ? json.epoch
+      : undefined;
+  if (!isEpoch(epoch)) throw new Error("API du site : réponse inattendue");
+  return epoch;
+}
+
 function isHttpUrl(value: unknown): value is string {
   return (
     typeof value === "string" &&
@@ -93,19 +103,20 @@ function parseOffer(json: unknown): DeliveryOffer {
   throw new Error("API du site : réponse inattendue");
 }
 
-export function createBotApi(
+// `expected` : les statuts hors 2xx que l'appelant lit lui-même.
+type ApiCall = (
+  method: "POST" | "PUT",
+  path: string,
+  body: unknown,
+  expected?: readonly number[],
+) => Promise<Response>;
+
+function apiCall(
   config: BotApiConfig,
   { fetch, timeoutMs = 10_000 }: RequestOptions,
-): BotApi {
+): ApiCall {
   const baseUrl = parseBaseUrl(config.baseUrl);
-
-  async function call(
-    method: "POST" | "PUT",
-    path: string,
-    body: unknown,
-    // Statuts hors 2xx que l'appelant lit lui-même.
-    expected: readonly number[] = [],
-  ): Promise<Response> {
+  return async (method, path, body, expected = []) => {
     const response = await fetch(new URL(path, baseUrl).href, {
       method,
       headers: {
@@ -119,8 +130,14 @@ export function createBotApi(
       throw new Error(`API du site en ${response.status}`);
     }
     return response;
-  }
+  };
+}
 
+export function createBotApi(
+  config: BotApiConfig,
+  options: RequestOptions,
+): BotApi {
+  const call = apiCall(config, options);
   return {
     async hidePage(notebookId, page) {
       const response = await call("POST", BOT_API_PATHS.hidePage, {
@@ -143,8 +160,18 @@ export function createBotApi(
     async recordAudit(row) {
       await call("POST", BOT_API_PATHS.audit, row);
     },
-    async writeCryptoState({ token, device }) {
-      await call("PUT", BOT_API_PATHS.cryptoState, { token, ...device });
+    async claimEpoch() {
+      const response = await call("POST", BOT_API_PATHS.epoch, {});
+      return parseEpoch(await response.json());
+    },
+    async writeCryptoState({ epoch, token, device }) {
+      const response = await call(
+        "PUT",
+        BOT_API_PATHS.cryptoState,
+        { epoch, token, ...device },
+        [409],
+      );
+      return response.status === 409 ? "superseded" : "written";
     },
     async offerDelivery() {
       const response = await call("POST", BOT_API_PATHS.deliveries, {}, [409]);

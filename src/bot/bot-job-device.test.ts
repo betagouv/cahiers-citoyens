@@ -1,6 +1,7 @@
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, expect, it, vi } from "vitest";
 import { runBotJob } from "./bot-job";
+import { type PublishedKeys, aliceInRoom, isPublishedKeys } from "./test-alice";
 import { ENV, matrixRuntime } from "./test-matrix-runtime";
 
 const fake = await vi.hoisted(async () => {
@@ -74,6 +75,68 @@ it("garde son appareil par l'API et le retrouve au redémarrage, sans republier 
       "https://matrix.test/_matrix/client/v3/keys/query",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/join",
     ],
+  ]);
+});
+
+// Les clés que l'appareil a publiées par `/keys/upload`.
+function publishedKeys(
+  runtime: ReturnType<typeof matrixRuntime>,
+): PublishedKeys {
+  const upload = vi
+    .mocked(runtime.fetch)
+    .mock.calls.find(([url]) => url.endsWith("/keys/upload"));
+  const body: unknown = JSON.parse(String(upload?.[1].body));
+  if (!isPublishedKeys(body)) throw new Error("aucune clé publiée");
+  return body;
+}
+
+const ROOM = "!equipe:matrix.test";
+
+const MENTION = {
+  msgtype: "m.text",
+  body: "Bonjour",
+  "m.mentions": { user_ids: ["@bot:matrix.test"] },
+};
+
+it("répond à une mention dans un salon chiffré, dont la clé arrive dans le même lot, et écarte un message illisible", async () => {
+  const first = matrixRuntime([]);
+  fake.reply([]);
+  await runBotJob(ENV, first);
+  const alice = await aliceInRoom(
+    ROOM,
+    { userId: "@bot:matrix.test", deviceId: "BOTDEVICE" },
+    publishedKeys(first),
+  );
+
+  newProcess();
+  const second = matrixRuntime(
+    [
+      await alice.encrypt("$q", MENTION),
+      { ...(await alice.encrypt("$x", MENTION)), content: { algorithm: "?" } },
+    ],
+    alice.roomKeyEvents,
+  );
+  fake.reply([
+    ["sync.next_batch", "s2"],
+    ["crypto.device_id", "BOTDEVICE"],
+    ["crypto.store", sentStore(first)],
+  ]);
+  await expect(runBotJob(ENV, second)).resolves.toBe(0);
+
+  expect(second.urls.filter((url) => url.includes("/send/"))).toEqual([
+    `https://matrix.test/_matrix/client/v3/rooms/${encodeURIComponent(ROOM)}/send/m.reaction/react-%24q`,
+    `https://matrix.test/_matrix/client/v3/rooms/${encodeURIComponent(ROOM)}/send/m.room.message/reply-%24q`,
+  ]);
+  expect(second.lines).toContainEqual({
+    event: "bot.decrypt-failed",
+    room: ROOM,
+    eventId: "$x",
+    reason: "UnableToDecrypt",
+  });
+  expect(second.api.map(({ path }) => path)).toEqual([
+    "/api/bot/epoch",
+    "/api/bot/audit",
+    "/api/bot/crypto-state",
   ]);
 });
 
