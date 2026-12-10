@@ -10,7 +10,7 @@ describe("worker tchap-bot", () => {
   it("efface l'environnement du site, lance l'assistant et en reprend le code de sortie", async () => {
     process.env.DATABASE_URL = "postgres://ecrivain@base.test/cahiers";
     try {
-      await import("./tchap");
+      await import("./main");
 
       expect(runBotJob).toHaveBeenCalledWith(process.env, "runtime");
       expect(process.env.DATABASE_URL).toBeUndefined();
