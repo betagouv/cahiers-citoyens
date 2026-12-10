@@ -144,9 +144,11 @@ function hover(code: unknown, name: unknown = "Doubs") {
 let container: HTMLDivElement;
 let root: Root;
 
-async function render() {
+async function render(debateCounts?: Record<string, number>) {
   await act(async () => {
-    root.render(<DepartmentMap departments={ONLINE} />);
+    root.render(
+      <DepartmentMap departments={ONLINE} debateCounts={debateCounts} />,
+    );
     await Promise.resolve();
   });
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -230,6 +232,22 @@ describe("DepartmentMap", () => {
     fire(metropole(), "click:departments-fill", { features: [{}] });
 
     expect(state.pushed).toEqual(["/search?place=972,974"]);
+  });
+
+  it("ouvre aussi un département qui n'a que des contributions du Grand Débat", async () => {
+    await render({ "75": 4210, "2A": 0 });
+    await act(() =>
+      fire(metropole(), "mousemove:departments-fill", hover("75", "Paris")),
+    );
+
+    expect(container.textContent?.replaceAll("\u202f", " ")).toContain(
+      "Paris (75) · Cahiers à venir · 4 210 contributions du Grand Débat",
+    );
+    expect(metropole().canvas.style.cursor).toBe("pointer");
+    fire(metropole(), "click:departments-fill", hover("75"));
+    fire(metropole(), "click:departments-fill", hover("2A"));
+    fire(metropole(), "click:departments-fill", hover("13"));
+    expect(state.pushed).toEqual(["/search?place=75"]);
   });
 
   it("recadre la carte quand son conteneur change de taille", async () => {

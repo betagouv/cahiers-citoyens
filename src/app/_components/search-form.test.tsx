@@ -12,6 +12,18 @@ describe("SearchForm", () => {
     expect(html).toContain('<label class="fr-label" for="home-search-input">');
     expect(html).toMatch(/<input[^>]*id="home-search-input"[^>]*name="q"/);
     expect(html).not.toMatch(/<input[^>]*value=/);
+    expect(html).toMatch(/<form[^>]*aria-label="Rechercher dans les cahiers"/);
+  });
+
+  it("prend un autre libellé, pour le champ et le formulaire", () => {
+    const html = renderToStaticMarkup(
+      <SearchForm id="q" label="Poser une question aux cahiers" />,
+    );
+
+    expect(html).toMatch(
+      /<form[^>]*aria-label="Poser une question aux cahiers"/,
+    );
+    expect(html).toContain(">Poser une question aux cahiers</label>");
   });
 
   it("préremplit la question et agrandit la barre sur demande", () => {

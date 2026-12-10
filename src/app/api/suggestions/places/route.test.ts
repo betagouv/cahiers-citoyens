@@ -14,6 +14,7 @@ it("renvoie les propositions de lieu, cacheables", async () => {
     departmentCode: "71",
     departmentName: "Saône-et-Loire",
     pageCount: 286,
+    contributionCount: 0,
   } as const;
   vi.mocked(suggestPlaces).mockResolvedValue([charolles]);
 

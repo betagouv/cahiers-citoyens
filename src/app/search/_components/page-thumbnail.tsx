@@ -15,7 +15,7 @@ export function PageThumbnail({
   height: number;
 }) {
   return (
-    <div className="relative w-64 max-w-full shrink-0 self-center border border-[var(--border-default-grey)] md:self-start">
+    <div className="relative w-64 max-w-full shrink-0 self-center border border-[var(--border-default-grey)] md:sticky md:top-6 md:self-start">
       <Image
         src={src}
         alt={`Image numérisée de la page ${number}`}

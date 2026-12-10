@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToHtml } from "@/test/render";
 import { PageSearchSection } from "./page-search-section";
 import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
+import { parseSearchSource } from "@/lib/page-search/search-source";
 import { resolvePlaceForRequest } from "./resolve-place";
 
 vi.mock("./resolve-place", () => ({ resolvePlaceForRequest: vi.fn() }));
@@ -38,6 +39,27 @@ vi.mock("./page-results", () => ({
   ),
 }));
 
+vi.mock("@/lib/debate-search/only-in-debate", () => ({
+  onlyInDebate: async (_place: unknown, keyword: string) =>
+    keyword === "revoir",
+}));
+vi.mock("./debate-results", () => ({
+  DebateResults: ({
+    keyword,
+    notice,
+  }: {
+    keyword: string;
+    notice?: string;
+  }) => (
+    <p>
+      Débat {keyword} {notice}
+    </p>
+  ),
+  DebatePreview: ({ keyword }: { keyword: string }) => (
+    <p>Aperçu débat {keyword}</p>
+  ),
+}));
+
 beforeEach(() => {
   vi.mocked(resolvePlaceForRequest).mockReset();
   vi.mocked(listPlaceNotebooks).mockReset();
@@ -60,6 +82,7 @@ describe("PageSearchSection", () => {
         search={{
           place: "971,972",
           keyword: "",
+          source: "all",
           pageIndex: 2,
           notebookId: "",
           display: "single",
@@ -103,6 +126,7 @@ describe("PageSearchSection", () => {
         search={{
           place: "25462",
           keyword: "",
+          source: "all",
           pageIndex: 3,
           notebookId: "CC_A",
           display: "continuous",
@@ -150,6 +174,7 @@ describe("PageSearchSection", () => {
           search={{
             place: "25462",
             keyword: "",
+            source: "all",
             pageIndex: 1,
             notebookId: "",
             display: "single",
@@ -169,6 +194,7 @@ describe("PageSearchSection", () => {
         search={{
           place: "",
           keyword: "retraite",
+          source: "all",
           pageIndex: 1,
           notebookId: "",
           display: "single",
@@ -177,6 +203,7 @@ describe("PageSearchSection", () => {
     );
 
     expect(html).toContain("Résultats retraite 1");
+    expect(html).toContain("Aperçu débat retraite");
   });
 
   it("invite à saisir quelque chose quand tout est vide", async () => {
@@ -187,6 +214,7 @@ describe("PageSearchSection", () => {
         search={{
           place: "",
           keyword: "",
+          source: "all",
           pageIndex: 1,
           notebookId: "",
           display: "single",
@@ -210,6 +238,7 @@ describe("PageSearchSection", () => {
         search={{
           place: "Nulle part",
           keyword: "retraite",
+          source: "all",
           pageIndex: 1,
           notebookId: "",
           display: "single",
@@ -229,13 +258,23 @@ describe("PageSearchSection", () => {
     expect(withPlace).toBeTruthy();
     expect(withPlace).not.toBe(await formKey("", "impôt"));
     expect(await formKey("", "impôt")).not.toBe(await formKey("", "retraite"));
+    expect(await formKey("", "impôt")).not.toBe(
+      await formKey("", "impôt", "debate"),
+    );
   });
 });
 
 // Clé du formulaire rendu par la section : elle doit changer avec la recherche.
-async function formKey(place: string, keyword: string) {
+async function formKey(place: string, keyword: string, source = "all") {
   const section: unknown = await PageSearchSection({
-    search: { place, keyword, pageIndex: 1, notebookId: "", display: "single" },
+    search: {
+      place,
+      keyword,
+      source: parseSearchSource(source),
+      pageIndex: 1,
+      notebookId: "",
+      display: "single",
+    },
   });
   if (!isValidElement<{ children: ReactNode }>(section)) return undefined;
   const [wrapper] = Children.toArray(section.props.children);

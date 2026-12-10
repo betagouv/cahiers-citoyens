@@ -8,7 +8,7 @@ import { useCombobox } from "./use-combobox";
 export interface ComboboxProps<Option> {
   id: string;
   label: string;
-  hint: string;
+  hint: ReactNode;
   // Nom du champ envoyé avec le formulaire ; `undefined` : non envoyé.
   name: string | undefined;
   value: string;
@@ -18,6 +18,8 @@ export interface ComboboxProps<Option> {
   renderOption: (option: Option) => ReactNode;
   onSelect: (option: Option) => void;
   clearLabel: string;
+  // Vider le champ (croix ou Échap) ; à défaut, `onValueChange("")`.
+  onClear?: () => void;
   // Texte affiché quand la recherche est faite et ne propose rien.
   emptyText: string | undefined;
   footer: ReactNode;
@@ -61,6 +63,7 @@ export function Combobox<Option>(props: ComboboxProps<Option>) {
   const inputRef = useRef<HTMLInputElement>(null);
   const box = useCombobox({
     ...props,
+    onClear: props.onClear,
     showsEmpty: props.emptyText !== undefined,
     inputRef,
   });

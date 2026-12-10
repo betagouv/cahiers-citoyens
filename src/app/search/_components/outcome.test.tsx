@@ -1,71 +1,45 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Source } from "@/lib/search/search";
 import { Outcome } from "./outcome";
 
-const SOURCE: Source = {
-  id: 10,
-  number: 1,
-  notebookId: "notebook-0001",
-  page: 2,
-  content: "Plus de médecin au village.",
+const PAGE = {
+  notebookId: "CC_1",
+  number: 2,
+  width: 1200,
+  height: 1700,
+  text: "Plus de médecin au village.",
+  onlineVersion: null,
+  notebookLabel: "Charolles (71) : cahier citoyen",
+  matchedWords: ["médecin"],
 };
 
 describe("Outcome", () => {
-  it("sans passage trouvé, propose de reformuler et garde les avis", () => {
+  it("sans page trouvée, propose de reformuler et garde les avis", () => {
     const html = renderToStaticMarkup(
       <Outcome
         question="médecin"
-        outcome={{
-          status: "no-results",
-          notices: ["Recherche par mots seulement."],
-        }}
+        notices={["Recherche par mots seulement."]}
+        pages={[]}
       />,
     );
 
     expect(html).toContain("Recherche par mots seulement.");
     expect(html).toContain("ne répond à « médecin »");
-    expect(html).not.toContain("Sources");
+    expect(html).not.toContain("pages des cahiers");
   });
 
-  it("sans réponse rédigée, explique pourquoi et liste les sources", () => {
+  it("affiche les avis puis les pages trouvées", () => {
     const html = renderToStaticMarkup(
       <Outcome
         question="médecin"
-        outcome={{
-          status: "sources-only",
-          reason: "La rédaction de la réponse a échoué.",
-          sources: [SOURCE],
-          notices: [],
-        }}
+        notices={["Reclassement indisponible."]}
+        pages={[PAGE]}
       />,
     );
 
-    expect(html).toMatch(
-      /fr-alert--warning[^>]*>.*La rédaction de la réponse a échoué\./,
+    expect(html.indexOf("Reclassement indisponible.")).toBeLessThan(
+      html.indexOf("1 page des cahiers"),
     );
-    expect(html).toContain("[1] Cahier notebook-0001");
-    expect(html).not.toContain("Réponse</h2>");
-  });
-
-  it("affiche la réponse puis ses sources", () => {
-    const html = renderToStaticMarkup(
-      <Outcome
-        question="médecin"
-        outcome={{
-          status: "answered",
-          answer: "Il manque des médecins [1].",
-          chatModel: "modele-test",
-          sources: [SOURCE],
-          notices: [],
-        }}
-      />,
-    );
-
-    expect(html.indexOf("Réponse</h2>")).toBeLessThan(
-      html.indexOf("Sources</h2>"),
-    );
-    expect(html).toContain('href="#source-1"');
-    expect(html).toContain("modele-test");
+    expect(html).toMatch(/Plus de <mark[^>]*>médecin<\/mark> au village\./);
   });
 });

@@ -92,6 +92,27 @@
       "when": 1796832572879,
       "tag": "0012_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796916235601,
+      "tag": "0013_debate-contributions",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796920643231,
+      "tag": "0014_debate-word-counts",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796923759655,
+      "tag": "0015_place-contribution-counts",
+      "breakpoints": true
     }
   ]
 }

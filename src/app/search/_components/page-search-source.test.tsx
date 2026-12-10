@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToHtml } from "@/test/render";
+import { PageSearchSection } from "./page-search-section";
+import { resolvePlaceForRequest } from "./resolve-place";
+
+vi.mock("./resolve-place", () => ({ resolvePlaceForRequest: vi.fn() }));
+vi.mock("@/lib/page-search/place-notebooks", () => ({
+  listPlaceNotebooks: async () => [],
+}));
+vi.mock("./place-results", () => ({
+  PlaceResults: ({ display }: { display: string }) => <p>Commune {display}</p>,
+}));
+vi.mock("./page-results", () => ({
+  PageResults: ({ keyword }: { keyword: string }) => (
+    <p>Résultats {keyword} 1</p>
+  ),
+}));
+vi.mock("@/lib/debate-search/only-in-debate", () => ({
+  onlyInDebate: async (_place: unknown, keyword: string) =>
+    keyword === "revoir",
+}));
+vi.mock("./debate-results", () => ({
+  DebateResults: ({
+    keyword,
+    notice,
+  }: {
+    keyword: string;
+    notice?: string;
+  }) => (
+    <p>
+      Débat {keyword} {notice}
+    </p>
+  ),
+  DebatePreview: ({ keyword }: { keyword: string }) => (
+    <p>Aperçu débat {keyword}</p>
+  ),
+}));
+
+const SEARCH = {
+  place: "",
+  keyword: "",
+  source: "all",
+  pageIndex: 1,
+  notebookId: "",
+  display: "single",
+} as const;
+
+beforeEach(() => {
+  vi.mocked(resolvePlaceForRequest).mockReset();
+});
+
+describe("PageSearchSection, selon la source", () => {
+  it("met les contributions en tête quand aucune page n'a le mot", async () => {
+    vi.mocked(resolvePlaceForRequest).mockResolvedValue({
+      status: "found",
+      place: {
+        codes: { kind: "departments", codes: ["45"] },
+        label: "Loiret (45)",
+        displayName: "Loiret (45)",
+        pageCount: 4,
+      },
+    });
+
+    const html = await renderToHtml(
+      <PageSearchSection
+        search={{ ...SEARCH, place: "45", keyword: "revoir" }}
+      />,
+    );
+
+    expect(html).toContain(
+      "Débat revoir Aucune page des cahiers publiés de Loiret (45) ne contient « revoir ».",
+    );
+    expect(html).not.toContain("single");
+  });
+
+  it.each([
+    ["notebooks", ["Résultats retraite 1"], ["débat"]],
+    ["debate", ["Débat retraite"], ["Résultats", "Aperçu"]],
+  ] as const)(
+    "ne cherche que dans la source %s",
+    async (source, shown, hidden) => {
+      vi.mocked(resolvePlaceForRequest).mockResolvedValue({ status: "none" });
+
+      const html = await renderToHtml(
+        <PageSearchSection
+          search={{ ...SEARCH, keyword: "retraite", source }}
+        />,
+      );
+
+      for (const text of shown) expect(html).toContain(text);
+      for (const text of hidden) expect(html).not.toContain(text);
+    },
+  );
+
+  it("le dit aussi sans lieu", async () => {
+    vi.mocked(resolvePlaceForRequest).mockResolvedValue({ status: "none" });
+
+    const html = await renderToHtml(
+      <PageSearchSection search={{ ...SEARCH, keyword: "revoir" }} />,
+    );
+
+    expect(html).toContain(
+      "Aucune page des cahiers publiés ne contient « revoir ».",
+    );
+  });
+});

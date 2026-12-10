@@ -3,6 +3,7 @@ import { Tile } from "@codegouvfr/react-dsfr/Tile";
 import Archive from "@codegouvfr/react-dsfr/picto/Archive";
 import Information from "@codegouvfr/react-dsfr/picto/Information";
 import LocationFrance from "@codegouvfr/react-dsfr/picto/LocationFrance";
+import { HomeQuestion } from "@/app/_components/home-question";
 import { HomeSearchForm } from "@/app/_components/home-search-form";
 import {
   OnlineSection,
@@ -55,6 +56,7 @@ function HeroSection() {
         </p>
         <div className="fr-px-2w fr-py-3w fr-p-md-4w rounded bg-[var(--background-default-grey)] shadow-[0_4px_8px_rgba(0,0,18,0.12)]">
           <HomeSearchForm />
+          <HomeQuestion />
         </div>
       </div>
     </section>

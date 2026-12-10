@@ -13,6 +13,7 @@ const charolles = {
   departmentCode: "71",
   departmentName: "Saône-et-Loire",
   pageCount: 286,
+  contributionCount: 0,
 };
 
 describe("parsePlaceSuggestions", () => {
@@ -37,35 +38,55 @@ describe("parsePlaceSuggestions", () => {
     ).toEqual([charolles, outreMer, former]);
   });
 
+  it("lit une réponse en cache d'avant les contributions comme 0", () => {
+    const cached: Partial<typeof charolles> = { ...charolles };
+    delete cached.contributionCount;
+
+    expect(parsePlaceSuggestions({ suggestions: [cached] })).toEqual([
+      charolles,
+    ]);
+  });
+
   it.each([
     null,
     "texte",
     { suggestions: "non" },
     { suggestions: [null, { ...charolles, pageCount: "286" }] },
     { suggestions: [{ ...charolles, departmentName: 3 }] },
+    { suggestions: [{ ...charolles, contributionCount: "12" }] },
   ])("écarte %j", (json) => {
     expect(parsePlaceSuggestions(json)).toEqual([]);
   });
 });
 
 describe("parseWordSuggestions", () => {
-  it("garde les mots et leur nombre de pages", () => {
+  it("garde les mots et leurs comptes, 0 contribution par défaut", () => {
     expect(
       parseWordSuggestions({
         suggestions: [
-          { word: "retraite", pageCount: 7 },
-          { word: "retraites" },
+          { word: "retraite", pageCount: 7, contributionCount: 40 },
+          { word: "retraites", pageCount: 4 },
+          { word: "retraités" },
           { pageCount: 1 },
         ],
       }),
-    ).toEqual([{ word: "retraite", pageCount: 7 }]);
+    ).toEqual([
+      { word: "retraite", pageCount: 7, contributionCount: 40 },
+      { word: "retraites", pageCount: 4, contributionCount: 0 },
+    ]);
   });
 });
 
 describe("parsePageCount", () => {
-  it("lit le nombre de pages", () => {
-    expect(parsePageCount({ pageCount: 7 })).toBe(7);
-    expect(parsePageCount({ pageCount: "7" })).toBeUndefined();
+  it("lit le nombre de pages et de contributions", () => {
+    expect(parsePageCount({ pageCount: 7, contributionCount: 2 })).toEqual({
+      pageCount: 7,
+      contributionCount: 2,
+    });
+    expect(parsePageCount({ pageCount: 7 })).toBeUndefined();
+    expect(
+      parsePageCount({ pageCount: "7", contributionCount: 2 }),
+    ).toBeUndefined();
     expect(parsePageCount(undefined)).toBeUndefined();
   });
 });

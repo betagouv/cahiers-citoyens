@@ -9,6 +9,8 @@ interface PlaceSuggestionBase {
   // Vide pour les collectivités d'outre-mer, absentes de `departments`.
   departmentName: string | null;
   pageCount: number;
+  // Contributions du Grand Débat du lieu (`place_contribution_counts`).
+  contributionCount: number;
 }
 
 export interface CurrentPlaceSuggestion extends PlaceSuggestionBase {

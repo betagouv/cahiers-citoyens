@@ -5,6 +5,7 @@ import { listPages } from "@/lib/page-search/list-pages";
 import { formatPlaceCodes } from "@/lib/page-search/place-codes";
 import { resultsSummary } from "@/lib/page-search/results-summary";
 import { pageSearchHref } from "@/lib/page-search/search-params";
+import type { SearchSource } from "@/lib/page-search/search-source";
 import { HitList } from "./hit-list";
 import { NoPages } from "./no-pages";
 import { NotAWord } from "./not-a-word";
@@ -13,6 +14,7 @@ interface PageResultsProps {
   place: ResolvedPlace | undefined;
   keyword: string;
   pageIndex: number;
+  source: SearchSource;
 }
 
 // Les pages publiées du lieu qui contiennent le mot-clé, 20 par page de
@@ -22,6 +24,7 @@ export async function PageResults({
   place,
   keyword,
   pageIndex,
+  source,
 }: PageResultsProps) {
   const [total, hits] = await Promise.all([
     countPages(place?.codes, keyword),
@@ -51,7 +54,9 @@ export async function PageResults({
           total={total}
           pageIndex={pageIndex}
           highlight={keyword}
-          pageHref={(page) => pageSearchHref(placeCode, keyword, page)}
+          pageHref={(page) =>
+            pageSearchHref(placeCode, keyword, page, "", "single", source)
+          }
         />
       )}
     </section>

@@ -17,9 +17,14 @@ import {
   mapPalette,
   statusFeatureStates,
 } from "@/lib/department-map-style";
+import type { DebateCounts } from "@/lib/debate-search/debate-departments";
 import { type OnlineDepartment, departmentTooltip } from "@/lib/departments";
 import { MAP_SIZE } from "@/lib/department-map-size";
-import { areaHrefByCode, publishedAreas } from "@/lib/published-areas";
+import {
+  areaHref,
+  areaHrefByCode,
+  publishedAreas,
+} from "@/lib/published-areas";
 
 const METROPOLE: LngLatBoundsLike = [
   [-5.2, 41.3],
@@ -64,16 +69,35 @@ interface OnlineIndex {
   departments: readonly OnlineDepartment[];
   byCode: ReadonlyMap<string, OnlineDepartment>;
   hrefByCode: ReadonlyMap<string, string>;
+  debateCounts: DebateCounts;
 }
 
-function onlineIndex(departments: readonly OnlineDepartment[]): OnlineIndex {
+function onlineIndex(
+  departments: readonly OnlineDepartment[],
+  debateCounts: DebateCounts,
+): OnlineIndex {
   return {
     departments,
     byCode: new Map(
       departments.map((department) => [department.code, department]),
     ),
     hrefByCode: areaHrefByCode(publishedAreas(departments)),
+    debateCounts,
   };
+}
+
+// Constante : un `{}` neuf à chaque rendu recréerait la carte.
+const NO_DEBATE: DebateCounts = {};
+
+// Où mène un département : la recherche de sa zone s'il a des cahiers, sinon
+// la sienne s'il a des contributions du Grand Débat ; rien sans contenu.
+function departmentHref(online: OnlineIndex, code: string): string | undefined {
+  return (
+    online.hrefByCode.get(code) ??
+    ((online.debateCounts[code] ?? 0) > 0
+      ? areaHref({ codes: [code] })
+      : undefined)
+  );
 }
 
 interface MapCallbacks {
@@ -121,12 +145,18 @@ function bindHover(
     const name = stringProperty(properties?.nom);
     if (code === undefined || name === undefined) return;
     setHovered(code);
-    const online = callbacks.online.byCode.get(code);
-    map.getCanvas().style.cursor = online === undefined ? "" : "pointer";
+    const { online } = callbacks;
+    map.getCanvas().style.cursor =
+      departmentHref(online, code) === undefined ? "" : "pointer";
     callbacks.onTooltip({
       x: event.point.x,
       y: event.point.y,
-      text: departmentTooltip(name, code, online),
+      text: departmentTooltip(
+        name,
+        code,
+        online.byCode.get(code),
+        online.debateCounts[code],
+      ),
     });
   });
   map.on("mouseleave", DEPARTMENTS_FILL_LAYER, () => {
@@ -173,7 +203,7 @@ function bindEvents(
   map.on("click", DEPARTMENTS_FILL_LAYER, (event) => {
     const code = stringProperty(event.features?.[0]?.properties?.code);
     const href =
-      code === undefined ? undefined : callbacks.online.hrefByCode.get(code);
+      code === undefined ? undefined : departmentHref(callbacks.online, code);
     if (href !== undefined) callbacks.onNavigate(href);
   });
 }
@@ -285,10 +315,15 @@ function MapFrame({ bounds, online }: MapFrameProps) {
 // métropole au centre, les encarts d'outre-mer empilés en bas à gauche.
 export function DepartmentMap({
   departments,
+  debateCounts = NO_DEBATE,
 }: {
   departments: readonly OnlineDepartment[];
+  debateCounts?: DebateCounts;
 }) {
-  const online = useMemo(() => onlineIndex(departments), [departments]);
+  const online = useMemo(
+    () => onlineIndex(departments, debateCounts),
+    [departments, debateCounts],
+  );
   return (
     <div aria-hidden="true" className={MAP_SIZE}>
       <div className="absolute inset-0">

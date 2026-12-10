@@ -1,54 +1,36 @@
 import { Alert } from "@codegouvfr/react-dsfr/Alert";
-import type { SearchOutcome } from "@/lib/search/search";
-import { Answer } from "./answer";
-import { Sources } from "./sources";
+import type { PassagePage } from "@/lib/search/passage-pages";
+import { Passages } from "./passages";
 
+// Les avis de repli, puis les pages trouvées, ou une invitation à reformuler.
 export function Outcome({
   question,
-  outcome,
+  notices,
+  pages,
 }: {
   question: string;
-  outcome: SearchOutcome;
+  notices: readonly string[];
+  pages: readonly PassagePage[];
 }) {
-  const notices = outcome.notices.map((notice) => (
-    <Alert
-      key={notice}
-      severity="info"
-      small
-      description={notice}
-      className="fr-mb-3w"
-    />
-  ));
-  switch (outcome.status) {
-    case "no-results":
-      return (
-        <>
-          {notices}
-          <p>
-            Aucun passage des cahiers ne répond à « {question} ». Essayez
-            d&apos;autres mots, ou une question plus courte.
-          </p>
-        </>
-      );
-    case "sources-only":
-      return (
-        <>
-          {notices}
-          <Alert severity="warning" small description={outcome.reason} />
-          <Sources sources={outcome.sources} />
-        </>
-      );
-    case "answered":
-      return (
-        <>
-          {notices}
-          <Answer
-            text={outcome.answer}
-            sourceCount={outcome.sources.length}
-            chatModel={outcome.chatModel}
-          />
-          <Sources sources={outcome.sources} />
-        </>
-      );
-  }
+  return (
+    <>
+      {notices.map((notice) => (
+        <Alert
+          key={notice}
+          severity="info"
+          small
+          description={notice}
+          className="fr-mb-3w"
+        />
+      ))}
+      {pages.length > 0 ? (
+        <Passages pages={pages} />
+      ) : (
+        <p>
+          Aucun passage des cahiers ne répond à « {question} ». Essayez
+          d&apos;autres mots, ou une question plus courte.
+        </p>
+      )}
+    </>
+  );
 }

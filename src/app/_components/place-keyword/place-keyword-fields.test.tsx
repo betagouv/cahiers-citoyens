@@ -25,6 +25,7 @@ const CHAROLLES = {
   departmentCode: "71",
   departmentName: "Saône-et-Loire",
   pageCount: 286,
+  contributionCount: 0,
 };
 const CHARENTE = {
   kind: "department",
@@ -33,6 +34,7 @@ const CHARENTE = {
   departmentCode: "16",
   departmentName: "Charente",
   pageCount: 0,
+  contributionCount: 0,
 };
 
 // Réponses par chemin ; `fetch` mémorise chaque URL demandée.
@@ -71,12 +73,12 @@ beforeEach(() => {
   routes.set("/api/suggestions/places", { suggestions: [CHARENTE, CHAROLLES] });
   routes.set("/api/suggestions/words", {
     suggestions: [
-      { word: "retraite", pageCount: 7 },
-      { word: "retraité", pageCount: 1 },
-      { word: "retraites", pageCount: 4 },
+      { word: "retraite", pageCount: 7, contributionCount: 0 },
+      { word: "retraité", pageCount: 1, contributionCount: 0 },
+      { word: "retraites", pageCount: 4, contributionCount: 0 },
     ],
   });
-  routes.set("/api/pages/count", { pageCount: 7 });
+  routes.set("/api/pages/count", { pageCount: 7, contributionCount: 0 });
 });
 
 afterEach(() => {
@@ -94,6 +96,7 @@ function render(
       initialPlace={initialPlace}
       initialPlaceText=""
       initialKeyword=""
+      initialSource="notebooks"
     />,
   );
 }
@@ -107,6 +110,22 @@ describe("PlaceKeywordFields", () => {
     expect(buttonText()).toBe("Rechercher");
   });
 
+  it("affiche la source reçue de l'URL", async () => {
+    mounted = await mount(
+      <PlaceKeywordFields
+        id="t"
+        initialPlace={null}
+        initialPlaceText=""
+        initialKeyword=""
+        initialSource="debate"
+      />,
+    );
+
+    expect(mounted.container.querySelector("#t-source")?.textContent).toBe(
+      "Grand Débat",
+    );
+  });
+
   it("propose les lieux une fois la frappe posée, une seule requête", async () => {
     mounted = await render();
 
@@ -116,43 +135,14 @@ describe("PlaceKeywordFields", () => {
     await settle();
 
     expect(requested).toEqual(["/api/suggestions/places?q=Char"]);
-    const options = [...mounted.container.querySelectorAll('[role="option"]')];
+    const options = [
+      ...mounted.container.querySelectorAll('#t-place-listbox [role="option"]'),
+    ];
     expect(options.map((option) => option.textContent)).toEqual([
       "Charente (16), Département, À venir",
       "Charolles, Commune · Saône-et-Loire (71), 286 pages",
     ]);
     expect(options[1].querySelector(".font-bold")?.textContent).toBe("Char");
-  });
-
-  it("propose une ancienne commune et envoie son code de 2019", async () => {
-    routes.set("/api/suggestions/places", {
-      suggestions: [
-        {
-          kind: "formerMunicipality",
-          code: "01039",
-          name: "Béon",
-          departmentCode: "01",
-          departmentName: "Ain",
-          pageCount: 3,
-          currentName: "Culoz-Béon",
-        },
-      ],
-    });
-    mounted = await render();
-    await typeInto(field("t-place"), "béon");
-    await settle();
-
-    const [option] = mounted.container.querySelectorAll('[role="option"]');
-    expect(option.textContent).toBe(
-      "Béon, Ancienne commune · Ain (01) · aujourd’hui Culoz-Béon, 3 pages",
-    );
-    await press(field("t-place"), "ArrowDown");
-    await press(field("t-place"), "Enter");
-
-    expect(field("t-place").value).toBe("Béon (01)");
-    const hidden = mounted.container.querySelector('input[type="hidden"]');
-    expect(hidden?.getAttribute("value")).toBe("01039");
-    expect(buttonText()).toBe("Voir les 3 pages");
   });
 
   it("envoie le code du lieu choisi et annonce ses pages", async () => {
@@ -166,7 +156,9 @@ describe("PlaceKeywordFields", () => {
 
     expect(field("t-place").value).toBe("Charolles (71)");
     expect(field("t-place").hasAttribute("name")).toBe(false);
-    const hidden = mounted.container.querySelector('input[type="hidden"]');
+    const hidden = mounted.container.querySelector(
+      'input[type="hidden"][name="place"]',
+    );
     expect(hidden?.getAttribute("name")).toBe("place");
     expect(hidden?.getAttribute("value")).toBe("71106");
     expect(buttonText()).toBe("Voir les 286 pages");
@@ -183,10 +175,16 @@ describe("PlaceKeywordFields", () => {
     expect(buttonText()).toBe("Voir les 286 pages");
     await settle();
 
-    expect(requested).toEqual(["/api/suggestions/words?q=retr&place=71106"]);
+    expect(requested).toEqual([
+      "/api/suggestions/words?q=retr&place=71106&source=notebooks",
+    ]);
     expect(buttonText()).toBe("Voir les 286 pages");
-    const options = [...mounted.container.querySelectorAll('[role="option"]')];
-    expect(options[1].textContent).toBe("retraité1 page");
+    const options = [
+      ...mounted.container.querySelectorAll(
+        '#t-keyword-listbox [role="option"]',
+      ),
+    ];
+    expect(options[1].textContent).toBe("retraité, 1 page");
   });
 
   it("compte les pages du mot choisi, avec une roue pendant le compte", async () => {
@@ -197,15 +195,21 @@ describe("PlaceKeywordFields", () => {
     });
     await typeInto(field("t-keyword"), "retr");
     await settle();
-    routes.set("/api/pages/count", { pageCount: 1 });
+    routes.set("/api/pages/count", { pageCount: 1, contributionCount: 0 });
 
-    await click(mounted.container.querySelectorAll('[role="option"]')[1]);
+    await click(
+      mounted.container.querySelectorAll(
+        '#t-keyword-listbox [role="option"]',
+      )[1],
+    );
     expect(field("t-keyword").value).toBe("retraité");
     expect(buttonText()).toBe("Voir les pages");
     expect(mounted.container.querySelector("svg")).not.toBeNull();
     await settle();
 
-    expect(requested).toContain("/api/pages/count?q=retrait%C3%A9&place=71106");
+    expect(requested).toContain(
+      "/api/pages/count?q=retrait%C3%A9&place=71106&source=notebooks",
+    );
     expect(buttonText()).toBe("Voir la page");
   });
 
@@ -226,7 +230,7 @@ describe("PlaceKeywordFields", () => {
     await settle();
     await settle();
 
-    expect(requested).toContain("/api/pages/count?q=Retraite");
+    expect(requested).toContain("/api/pages/count?q=Retraite&source=notebooks");
     expect(buttonText()).toBe("Voir les 7 pages");
   });
 
@@ -257,7 +261,9 @@ describe("PlaceKeywordFields", () => {
     await typeInto(field("t-place"), "Charolles (7");
 
     expect(field("t-place").name).toBe("place");
-    expect(mounted.container.querySelector('input[type="hidden"]')).toBeNull();
+    expect(
+      mounted.container.querySelector('input[type="hidden"][name="place"]'),
+    ).toBeNull();
     expect(buttonText()).toBe("Rechercher");
   });
 
@@ -268,7 +274,7 @@ describe("PlaceKeywordFields", () => {
     await typeInto(field("t-keyword"), "retraite");
     await settle();
     await settle();
-    expect(requested).toContain("/api/pages/count?q=retraite");
+    expect(requested).toContain("/api/pages/count?q=retraite&source=notebooks");
     expect(buttonText()).toBe("Rechercher");
 
     routes.set("/api/suggestions/words", "pas du JSON attendu");

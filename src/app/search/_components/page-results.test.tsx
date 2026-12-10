@@ -39,7 +39,12 @@ describe("PageResults", () => {
     vi.mocked(listPages).mockResolvedValue([hit]);
 
     const html = await renderToHtml(
-      <PageResults place={charolles} keyword="retraite" pageIndex={1} />,
+      <PageResults
+        place={charolles}
+        keyword="retraite"
+        pageIndex={1}
+        source="all"
+      />,
     );
 
     expect(countPages).toHaveBeenCalledWith(charolles.codes, "retraite");
@@ -57,7 +62,12 @@ describe("PageResults", () => {
     vi.mocked(listPages).mockResolvedValue([hit]);
 
     const html = await renderToHtml(
-      <PageResults place={undefined} keyword="retraite" pageIndex={2} />,
+      <PageResults
+        place={undefined}
+        keyword="retraite"
+        pageIndex={2}
+        source="all"
+      />,
     );
 
     expect(html).toContain("45 pages contiennent « retraite »");
@@ -71,7 +81,7 @@ describe("PageResults", () => {
     vi.mocked(listPages).mockResolvedValue([]);
 
     const html = await renderToHtml(
-      <PageResults place={charolles} keyword="" pageIndex={1} />,
+      <PageResults place={charolles} keyword="" pageIndex={1} source="all" />,
     );
 
     expect(html).toContain(
@@ -86,7 +96,12 @@ describe("PageResults", () => {
     vi.mocked(listPages).mockResolvedValue([]);
 
     const html = await renderToHtml(
-      <PageResults place={charolles} keyword="retr" pageIndex={1} />,
+      <PageResults
+        place={charolles}
+        keyword="retr"
+        pageIndex={1}
+        source="all"
+      />,
     );
 
     expect(html).toBe("<p>Pas un mot : retr</p>");
@@ -97,7 +112,12 @@ describe("PageResults", () => {
     vi.mocked(listPages).mockResolvedValue([]);
 
     const html = await renderToHtml(
-      <PageResults place={charolles} keyword="retraite" pageIndex={9} />,
+      <PageResults
+        place={charolles}
+        keyword="retraite"
+        pageIndex={9}
+        source="all"
+      />,
     );
 
     expect(html).toContain("Cette page de résultats n’existe pas.");

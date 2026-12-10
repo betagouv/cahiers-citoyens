@@ -1,0 +1,138 @@
+import Link from "next/link";
+import { fr } from "@codegouvfr/react-dsfr";
+import { Pagination } from "@codegouvfr/react-dsfr/Pagination";
+import { debateSummary } from "@/lib/debate-search/labels";
+import { formatNumber } from "@/lib/format";
+import {
+  DEBATE_PAGE_SIZE,
+  type DebateHit,
+  countContributions,
+  listContributions,
+} from "@/lib/debate-search/list-contributions";
+import type { ResolvedPlace } from "@/lib/page-search/find-place";
+import { formatPlaceCodes } from "@/lib/page-search/place-codes";
+import { pageSearchHref } from "@/lib/page-search/search-params";
+import { DebateContributionCard } from "./debate-contribution-card";
+
+// Contributions montrées sous les cahiers, avant le lien vers toutes.
+export const DEBATE_PREVIEW_SIZE = 3;
+
+interface DebateResultsProps {
+  place: ResolvedPlace | undefined;
+  keyword: string;
+  pageIndex: number;
+  // Une phrase sous le titre, par exemple sur les cahiers.
+  notice?: string;
+}
+
+function debateHref(
+  place: ResolvedPlace | undefined,
+  keyword: string,
+  page: number,
+): string {
+  const placeCode = place === undefined ? "" : formatPlaceCodes(place.codes);
+  return pageSearchHref(placeCode, keyword, page, "", "single", "debate");
+}
+
+function CardList({ hits, keyword }: { hits: DebateHit[]; keyword: string }) {
+  return (
+    <ol className="fr-raw-list flex flex-col gap-4">
+      {hits.map((hit) => (
+        <li key={hit.id}>
+          <DebateContributionCard hit={hit} keyword={keyword} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// `?source=debate` : les contributions du lieu qui contiennent le mot-clé,
+// dix par page de résultats.
+export async function DebateResults({
+  place,
+  keyword,
+  pageIndex,
+  notice,
+}: DebateResultsProps) {
+  const [total, hits] = await Promise.all([
+    countContributions(place?.codes, keyword),
+    listContributions(place?.codes, keyword, pageIndex),
+  ]);
+  const pageCount = Math.max(1, Math.ceil(total / DEBATE_PAGE_SIZE));
+  return (
+    <section aria-labelledby="results-title">
+      <h1 id="results-title" className={fr.cx("fr-h3")}>
+        {debateSummary(total, keyword, place?.displayName)}
+      </h1>
+      {notice !== undefined && <p>{notice}</p>}
+      {total > 0 && hits.length === 0 && (
+        <p>
+          Cette page de résultats n’existe pas.{" "}
+          <Link href={debateHref(place, keyword, 1)}>
+            Revenir à la première page
+          </Link>
+        </p>
+      )}
+      {hits.length > 0 && (
+        <div className="bg-[var(--background-alt-brown-opera)] px-4 pt-4 pb-8 md:px-8">
+          {pageCount > 1 && (
+            <p className={fr.cx("fr-text--sm")}>
+              Page {pageIndex} sur {pageCount}
+            </p>
+          )}
+          <CardList hits={hits} keyword={keyword} />
+        </div>
+      )}
+      {pageCount > 1 && hits.length > 0 && (
+        <div className="fr-mt-2w flex justify-center">
+          <Pagination
+            count={pageCount}
+            defaultPage={pageIndex}
+            showFirstLast
+            getPageLinkProps={(page) => ({
+              href: debateHref(place, keyword, page),
+            })}
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+// « Toutes les sources » : sous les cahiers, les premières contributions du
+// Grand Débat et un lien vers les autres.
+export async function DebatePreview({
+  place,
+  keyword,
+}: Omit<DebateResultsProps, "pageIndex" | "notice">) {
+  const [total, hits] = await Promise.all([
+    countContributions(place?.codes, keyword),
+    listContributions(place?.codes, keyword, 1, DEBATE_PREVIEW_SIZE),
+  ]);
+  return (
+    <section aria-labelledby="debate-title" className="fr-mt-6w">
+      <h2 id="debate-title" className={fr.cx("fr-h4")}>
+        {debateSummary(total, keyword, place?.displayName)}
+      </h2>
+      {hits.length > 0 && (
+        <div className="bg-[var(--background-alt-brown-opera)] px-4 pt-4 pb-8 md:px-8">
+          <CardList hits={hits} keyword={keyword} />
+        </div>
+      )}
+      {total > hits.length && (
+        <p className="fr-mt-3w">
+          <Link
+            href={debateHref(place, keyword, 1)}
+            className={fr.cx(
+              "fr-link",
+              "fr-icon-arrow-right-line",
+              "fr-link--icon-right",
+            )}
+          >
+            Voir les {formatNumber(total)} contributions du Grand Débat
+          </Link>
+        </p>
+      )}
+    </section>
+  );
+}

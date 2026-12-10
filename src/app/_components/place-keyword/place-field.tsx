@@ -11,8 +11,13 @@ import {
   selectedPlace,
 } from "@/lib/page-search/place-label";
 import { parsePlaceSuggestions } from "@/lib/page-search/responses";
-import { pageCountLabel } from "@/lib/page-search/word-suggestion";
+import {
+  countsInSource,
+  keywordCountLabels,
+} from "@/lib/page-search/keyword-suggestion";
+import type { SearchSource } from "@/lib/page-search/search-source";
 import { Combobox } from "./combobox";
+import { CountLabels } from "./count-labels";
 import { HelpBox } from "./help-box";
 import { HighlightedPrefix } from "./highlighted-prefix";
 import { useDebouncedJson } from "./use-debounced-json";
@@ -24,20 +29,25 @@ interface PlaceFieldProps {
   selection: SelectedPlace | null;
   onTextChange: (text: string) => void;
   onSelect: (place: SelectedPlace) => void;
+  onClear?: () => void;
+  // Les comptes affichés : ceux de la source cherchée.
+  source?: SearchSource;
 }
 
 // Le nom accessible d'une option est la suite de ses textes : sans ces
 // virgules, un lecteur d'écran lirait « BéonAncienne commune ».
 const SPOKEN_SEPARATOR = <span className="fr-sr-only">, </span>;
 
-// « Béon, Ancienne commune · Ain (01) · aujourd’hui Culoz-Béon, 3 pages » au
-// lecteur d'écran.
+// « Béon, Ancienne commune · Ain (01) · aujourd’hui Culoz-Béon, 3 pages,
+// 12 contributions » au lecteur d'écran.
 function PlaceOption({
   place,
   typed,
+  source,
 }: {
   place: PlaceSuggestion;
   typed: string;
+  source: SearchSource;
 }) {
   const title = place.kind === "department" ? placeLabel(place) : place.name;
   return (
@@ -57,20 +67,10 @@ function PlaceOption({
           {placeDescription(place)}
         </span>
       </span>
-      {SPOKEN_SEPARATOR}
-      {place.pageCount > 0 ? (
-        <span
-          className={`${fr.cx("fr-text--xs", "fr-mb-0")} whitespace-nowrap font-bold`}
-        >
-          {pageCountLabel(place.pageCount)}
-        </span>
-      ) : (
-        <span
-          className={`${fr.cx("fr-text--xs", "fr-mb-0")} whitespace-nowrap text-[var(--text-mention-grey)]`}
-        >
-          À venir
-        </span>
-      )}
+      <CountLabels
+        labels={keywordCountLabels(countsInSource(place, source))}
+        emptyLabel="À venir"
+      />
     </>
   );
 }
@@ -84,6 +84,8 @@ export function PlaceField({
   selection,
   onTextChange,
   onSelect,
+  onClear,
+  source = "all",
 }: PlaceFieldProps) {
   const hydrated = useHydrated();
   const typed = selection === null ? text.trim() : "";
@@ -104,9 +106,12 @@ export function PlaceField({
         onValueChange={onTextChange}
         options={url === null ? [] : (data ?? [])}
         optionKey={(place) => `${place.kind}-${place.code}`}
-        renderOption={(place) => <PlaceOption place={place} typed={typed} />}
+        renderOption={(place) => (
+          <PlaceOption place={place} typed={typed} source={source} />
+        )}
         onSelect={(place) => onSelect(selectedPlace(place))}
         clearLabel="Effacer le lieu"
+        onClear={onClear}
         emptyText={
           !loading && data?.length === 0
             ? "Aucun lieu ne correspond à cette saisie."

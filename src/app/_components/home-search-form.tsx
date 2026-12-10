@@ -1,5 +1,6 @@
 import Form from "next/form";
 import type { SelectedPlace } from "@/lib/page-search/place-label";
+import type { SearchSource } from "@/lib/page-search/search-source";
 import { PlaceKeywordFields } from "./place-keyword/place-keyword-fields";
 
 interface HomeSearchFormProps {
@@ -7,6 +8,7 @@ interface HomeSearchFormProps {
   initialPlace?: SelectedPlace | null;
   initialPlaceText?: string;
   initialKeyword?: string;
+  initialSource?: SearchSource;
 }
 
 // Un vrai formulaire GET vers `/search` : sans JavaScript, il envoie le lieu
@@ -18,19 +20,21 @@ export function HomeSearchForm({
   initialPlace = null,
   initialPlaceText = "",
   initialKeyword = "",
+  initialSource = "all",
 }: HomeSearchFormProps) {
   return (
     <Form
       action="/search"
       role="search"
       aria-label="Rechercher par lieu et mot-clé"
-      className="flex flex-col gap-4 md:flex-row md:items-end"
+      className="grid grid-cols-1 items-end gap-4 md:grid-cols-2 xl:flex xl:flex-row"
     >
       <PlaceKeywordFields
         id={id}
         initialPlace={initialPlace}
         initialPlaceText={initialPlaceText}
         initialKeyword={initialKeyword}
+        initialSource={initialSource}
       />
     </Form>
   );

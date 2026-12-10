@@ -3,7 +3,6 @@ import {
   type AnyPgColumn,
   bigint,
   check,
-  customType,
   foreignKey,
   index,
   integer,
@@ -34,16 +33,12 @@ import {
   REPORT_STATUSES,
 } from "../lib/page-report/page-report";
 import { sqlInList } from "./sql-in-list";
+import { tsvector } from "./tsvector";
 
 export * from "./bot-schema";
+export * from "./debate-schema";
 export * from "./geography-schema";
 export * from "./search-schema";
-
-const tsvector = customType<{ data: string }>({
-  dataType() {
-    return "tsvector";
-  },
-});
 
 export const notebooks = pgTable(
   "notebooks",
