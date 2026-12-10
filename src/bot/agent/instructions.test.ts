@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { askInstructions } from "./instructions";
+import soul from "./soul.md";
 
 describe("askInstructions", () => {
   const instructions = askInstructions();
@@ -36,13 +37,10 @@ describe("askInstructions", () => {
     );
   });
 
-  it("donne le prénom de qui pose la question, à utiliser de temps en temps", () => {
+  it("donne le prénom de qui pose la question, après le caractère de Doli", () => {
     const named = askInstructions(undefined, "Camille");
 
-    expect(named).toContain(
-      "Tu parles à Camille. Utilise son prénom de temps en temps",
-    );
-    expect(named).toContain("Pas dans chaque message.");
+    expect(named).toContain(`${soul}\n\nTu parles à Camille.`);
     expect(instructions).not.toContain("Tu parles à");
   });
 
@@ -62,19 +60,10 @@ describe("askInstructions", () => {
     );
   });
 
-  it("donne à Doli un ton chaleureux mais sobre", () => {
-    expect(instructions).toContain("tu t’appelles Doli");
-    expect(instructions).toContain("jamais plus d’un par réponse");
-    expect(instructions).toContain("tu ne minimises jamais un problème");
-  });
-
-  it("explique le dépôt d'un ZIP dans le salon", () => {
-    expect(instructions).toContain(
-      "Un modérateur dépose des cahiers en envoyant directement un fichier .zip dans ce salon",
-    );
-    expect(instructions).toContain(
-      "ne dis jamais que tu ne peux pas recevoir de ZIP",
-    );
+  it("commence par le caractère de Doli, tiré de soul.md", () => {
+    expect(instructions.startsWith(soul)).toBe(true);
+    expect(soul).toContain("Tu t’appelles Doli");
+    expect(soul).toContain("Ne dis jamais que tu ne peux pas recevoir de ZIP");
   });
 
   it("lie les pages citées à l'adresse du site", () => {
