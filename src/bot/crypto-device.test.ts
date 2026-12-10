@@ -1,22 +1,10 @@
-import {
-  KeysBackupRequest,
-  KeysClaimRequest,
-  KeysQueryRequest,
-  RoomMessageRequest,
-  SignatureUploadRequest,
-  ToDeviceRequest,
-} from "@matrix-org/matrix-sdk-crypto-wasm";
 import { IDBFactory } from "fake-indexeddb";
 import { serialize } from "node:v8";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { KeysRequest } from "../lib/tchap-keys";
-import {
-  type DeviceDeps,
-  type RequestQueue,
-  openBotDevice,
-  sendOutgoingRequests,
-} from "./crypto-device";
+import { openBotDevice } from "./crypto-device";
 import type { SyncCryptoChanges } from "./matrix-sync";
+import type { RoomDeps } from "./room-crypto";
 
 const IDENTITY = { userId: "@bot:matrix.test", deviceId: "BOTDEVICE" };
 const PASSPHRASE = "phrase-fictive";
@@ -28,6 +16,7 @@ const SYNCED: SyncCryptoChanges = {
   leftUserIds: [],
   oneTimeKeyCounts: { signed_curve25519: 50 },
   unusedFallbackKeyTypes: ["signed_curve25519"],
+  roomStates: {},
 };
 
 // Chaque nouveau processus part d'un IndexedDB vide.
@@ -39,7 +28,7 @@ beforeEach(restartProcess);
 
 // Un serveur Matrix qui accepte tout : `sent` garde le genre de chaque
 // requête et son corps.
-function fakeServer(failures: string[] = []): DeviceDeps & {
+function fakeServer(failures: string[] = []): RoomDeps & {
   sent: [KeysRequest["kind"], unknown][];
   lines: unknown[];
 } {
@@ -58,6 +47,8 @@ function fakeServer(failures: string[] = []): DeviceDeps & {
             failures: {},
           });
     },
+    fetchStateContent: async () => undefined,
+    fetchMembers: async () => [],
     log: (line) => lines.push(line),
   };
 }
@@ -177,50 +168,6 @@ describe("openBotDevice, lot après lot", () => {
     expect([unchanged, server.sent]).toEqual([
       [],
       [["keys-query", { device_keys: { "@bot:matrix.test": [] } }]],
-    ]);
-  });
-});
-
-describe("sendOutgoingRequests", () => {
-  it("envoie chaque requête à sa route, marque chacune envoyée et journalise celles qu'il ne sait pas envoyer", async () => {
-    const queue = {
-      outgoingRequests: vi.fn<RequestQueue["outgoingRequests"]>(async () => [
-        new KeysQueryRequest("q", '{"device_keys":{}}'),
-        new KeysClaimRequest("c", '{"one_time_keys":{}}'),
-        new SignatureUploadRequest("s", "{}"),
-        new ToDeviceRequest("t", "m.room_key", "txn1", '{"messages":{}}'),
-        new RoomMessageRequest(
-          "r",
-          "!salon:matrix.test",
-          "txn2",
-          "m.key.verification.ready",
-          "{}",
-        ),
-        new KeysBackupRequest("b", "{}", "1"),
-      ]),
-      markRequestAsSent: vi.fn<RequestQueue["markRequestAsSent"]>(
-        async () => true,
-      ),
-    };
-    const server = fakeServer();
-
-    await sendOutgoingRequests(queue, server);
-
-    expect(server.sent).toEqual([
-      ["keys-query", { device_keys: {} }],
-      ["keys-claim", { one_time_keys: {} }],
-      ["signature-upload", {}],
-      ["to-device", { messages: {} }],
-    ]);
-    expect(queue.markRequestAsSent.mock.calls.map(([id]) => id)).toEqual([
-      "q",
-      "c",
-      "s",
-      "t",
-    ]);
-    expect(server.lines).toEqual([
-      { event: "bot.crypto-request-skipped", request: "RoomMessageRequest" },
-      { event: "bot.crypto-request-skipped", request: "KeysBackupRequest" },
     ]);
   });
 });

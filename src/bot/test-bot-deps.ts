@@ -120,6 +120,7 @@ export const NO_CRYPTO_CHANGES: SyncCryptoChanges = {
   leftUserIds: [],
   oneTimeKeyCounts: {},
   unusedFallbackKeyTypes: undefined,
+  roomStates: {},
 };
 
 export function batch(
@@ -159,6 +160,8 @@ export function fakeDevice(): BotDevice {
     decryptEvent: vi.fn<BotDevice["decryptEvent"]>(
       async (_roomId, event) => event,
     ),
+    // Les traitements écrivent par `fakeDeps`, jamais par l'appareil.
+    resolveRoom: vi.fn<BotDevice["resolveRoom"]>(),
     snapshot: vi.fn(async () => ({ deviceId: DEVICE, store: "instantané" })),
   };
 }
@@ -180,7 +183,11 @@ export function fakeDeps(
     ...fakeStateDeps(trace, token),
     // Les lectures restent celles de ce faux environnement, relues à l'appel :
     // un test peut les remplacer après coup.
-    openDevice: vi.fn(async () => ({ device: fakeDevice(), reads: deps })),
+    openDevice: vi.fn(async () => ({
+      device: fakeDevice(),
+      reads: deps,
+      writes: deps,
+    })),
     sync: vi.fn(async (since: string | undefined) => {
       trace.push(["sync", since]);
       // `shouldStop` arrête la boucle avant que la liste soit vide.

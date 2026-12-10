@@ -6,6 +6,7 @@ import {
   type SendOptions,
   type TchapAccount,
   homeserverBase,
+  putRoomEvent,
 } from "./tchap";
 
 // Le compte et l'appareil Matrix qui détiennent le jeton.
@@ -68,28 +69,21 @@ export async function joinRoom(
   if (!response.ok) throw new Error(`Tchap en ${response.status}`);
 }
 
-// Réaction (emoji) posée sur un message.
+// Réaction (emoji) du site posée sur un message, en clair.
 export async function reactTo(
   account: TchapAccount,
   roomId: string,
   eventId: string,
   key: string,
-  { fetch, txnId, timeoutMs = 10_000 }: SendOptions,
+  options: SendOptions,
 ): Promise<void> {
-  const room = encodeURIComponent(roomId);
-  const url = `${homeserverBase(account)}/_matrix/client/v3/rooms/${room}/send/m.reaction/${encodeURIComponent(txnId)}`;
-  const response = await fetch(url, {
-    method: "PUT",
-    headers: {
-      authorization: `Bearer ${account.accessToken}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      "m.relates_to": { rel_type: "m.annotation", event_id: eventId, key },
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!response.ok) throw new Error(`Tchap en ${response.status}`);
+  await putRoomEvent(
+    account,
+    roomId,
+    "m.reaction",
+    { "m.relates_to": { rel_type: "m.annotation", event_id: eventId, key } },
+    options,
+  );
 }
 
 // Indicateur « en train d'écrire ». Matrix l'efface de lui-même après `timeout`

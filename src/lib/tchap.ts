@@ -139,18 +139,22 @@ function parseEventId(json: unknown): string {
   throw new Error("Tchap : réponse d'envoi invalide");
 }
 
-// Renvoie l'identifiant du message posté, pour y réagir ensuite.
-export async function sendTchapMessage(
-  config: TchapConfig,
-  content: TchapOutgoingContent,
+// Poste un événement tel quel et renvoie son identifiant. Le contenu part
+// comme il est donné : le chiffrer ou non relève de l'appelant.
+export async function putRoomEvent(
+  account: TchapAccount,
+  roomId: string,
+  eventType: string,
+  content: object,
   { fetch, txnId, timeoutMs = 10_000 }: SendOptions,
 ): Promise<string> {
-  const room = encodeURIComponent(config.roomId);
-  const url = `${homeserverBase(config)}/_matrix/client/v3/rooms/${room}/send/m.room.message/${encodeURIComponent(txnId)}`;
+  const room = encodeURIComponent(roomId);
+  const type = encodeURIComponent(eventType);
+  const url = `${homeserverBase(account)}/_matrix/client/v3/rooms/${room}/send/${type}/${encodeURIComponent(txnId)}`;
   const response = await fetch(url, {
     method: "PUT",
     headers: {
-      authorization: `Bearer ${config.accessToken}`,
+      authorization: `Bearer ${account.accessToken}`,
       "content-type": "application/json",
     },
     body: JSON.stringify(content),
@@ -158,6 +162,23 @@ export async function sendTchapMessage(
   });
   if (!response.ok) throw new Error(`Tchap en ${response.status}`);
   return parseEventId(await response.json());
+}
+
+// Message du site dans le salon de modération, toujours en clair : le site
+// n'a pas d'appareil de chiffrement. Renvoie l'identifiant du message posté,
+// pour y réagir ensuite.
+export function sendTchapMessage(
+  config: TchapConfig,
+  content: TchapOutgoingContent,
+  options: SendOptions,
+): Promise<string> {
+  return putRoomEvent(
+    config,
+    config.roomId,
+    "m.room.message",
+    content,
+    options,
+  );
 }
 
 function parseContentUri(json: unknown): string {

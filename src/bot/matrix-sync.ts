@@ -1,6 +1,7 @@
 import { type Fetch, type TchapAccount, homeserverBase } from "../lib/tchap";
 import type { EventDecryptor } from "../lib/tchap-account";
 import { decryptTimelines } from "./decrypt-timelines";
+import { type RoomStateChange, roomStateChanges } from "./room-state";
 
 export interface RoomMessage {
   kind: "message";
@@ -50,6 +51,8 @@ export interface SyncCryptoChanges {
   oneTimeKeyCounts: Record<string, number>;
   // `undefined` quand le serveur ne le dit pas.
   unusedFallbackKeyTypes: string[] | undefined;
+  // Chiffrement et visibilité de l'historique, par salon rejoint.
+  roomStates: Record<string, RoomStateChange>;
 }
 
 // Les événements chiffrés y sont déjà en clair.
@@ -239,6 +242,7 @@ export function parseCryptoChanges(
     unusedFallbackKeyTypes: Array.isArray(fallback)
       ? stringList(fallback)
       : undefined,
+    roomStates: roomStateChanges(json),
   };
 }
 

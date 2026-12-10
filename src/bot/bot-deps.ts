@@ -48,6 +48,8 @@ export type BotEvent =
       eventId: string;
       reason: string;
     }
+  // Un `m.room.encryption` qui affaiblirait le chiffrement du salon, écarté.
+  | { event: "bot.encryption-change-ignored"; room: string; reason: string }
   // Une génération plus récente écrit l'état : ce worker s'arrête.
   | { event: "bot.superseded"; epoch: number }
   | { event: "bot.cycle-failed"; error: string }
@@ -80,9 +82,26 @@ export interface MatrixReads {
   fetchThread(roomId: string, rootId: string): Promise<FetchedEvent[]>;
 }
 
+// Les écritures dans les salons, liées à l'appareil ouvert : dans un salon
+// chiffré, un message part chiffré. Un même `txnId` n'envoie qu'une fois.
+export interface RoomWrites {
+  send(
+    roomId: string,
+    content: TchapOutgoingContent,
+    txnId: string,
+  ): Promise<string>;
+  react(
+    roomId: string,
+    eventId: string,
+    key: string,
+    txnId: string,
+  ): Promise<void>;
+}
+
 export interface OpenedDevice {
   device: BotDevice;
   reads: MatrixReads;
+  writes: RoomWrites;
 }
 
 // L'environnement de l'assistant avant l'ouverture de son appareil.
@@ -98,17 +117,6 @@ export interface StartDeps {
   ): Promise<OpenedDevice>;
   join(roomId: string): Promise<void>;
   typing(roomId: string, userId: string, on: boolean): Promise<void>;
-  react(
-    roomId: string,
-    eventId: string,
-    key: string,
-    txnId: string,
-  ): Promise<void>;
-  send(
-    roomId: string,
-    content: TchapOutgoingContent,
-    txnId: string,
-  ): Promise<string>;
   hidePage(notebookId: string, page: number): Promise<HidePageResult>;
   showPage(notebookId: string, page: number): Promise<ShowPageResult>;
   setReportStatus(change: ReportStatusChange): Promise<ReportStatusResult>;
@@ -142,4 +150,4 @@ export interface StartDeps {
 }
 
 // Ce que reçoivent les traitements, une fois l'appareil ouvert.
-export interface BotDeps extends StartDeps, MatrixReads {}
+export interface BotDeps extends StartDeps, MatrixReads, RoomWrites {}

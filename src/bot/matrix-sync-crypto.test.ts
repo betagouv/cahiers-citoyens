@@ -39,6 +39,7 @@ describe("parseCryptoChanges", () => {
       leftUserIds: ["@bob:matrix.test"],
       oneTimeKeyCounts: { signed_curve25519: 49 },
       unusedFallbackKeyTypes: ["signed_curve25519"],
+      roomStates: {},
     });
   });
 

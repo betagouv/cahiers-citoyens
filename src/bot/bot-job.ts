@@ -1,16 +1,16 @@
 import { setTimeout } from "node:timers/promises";
 import { type Database, createDatabase } from "../db/client";
 import { parseDatabaseUrl } from "../ingestion/database-url";
-import { type Fetch, sendTchapMessage } from "../lib/tchap";
+import { type Fetch, putRoomEvent } from "../lib/tchap";
 import {
   fetchEvent,
   fetchThread,
   joinRoom,
-  reactTo,
   setTyping,
   whoAmI,
 } from "../lib/tchap-account";
 import { downloadTchapMedia } from "../lib/tchap-media";
+import { fetchRoomMembers, fetchStateContent } from "../lib/tchap-room";
 import { fetchDisplayName } from "../lib/tchap-profile";
 import { createBotAsk } from "./agent/bot-ask";
 import { type BotApi, createBotApi } from "./bot-api";
@@ -21,6 +21,7 @@ import type { BotEvent, MatrixReads, StartDeps } from "./bot-deps";
 import { type BotDevice, openBotDevice } from "./crypto-device";
 import { fetchDeliveryReport, uploadDelivery } from "./delivery-transfer";
 import { syncOnce } from "./matrix-sync";
+import { roomWrites } from "./room-writes";
 import { runBot } from "./run-bot";
 import { cacheDisplayNames } from "./sender-name";
 import { MAX_HISTORY_TURNS } from "./thread-history";
@@ -83,17 +84,22 @@ function botDeps(
       const device = await openBotDevice(identity, cryptoPassphrase, store, {
         sendKeysRequest: (request) =>
           sendKeysRequest(tchap, request, { fetch }),
+        fetchStateContent: (roomId, eventType) =>
+          fetchStateContent(tchap, roomId, eventType, { fetch }),
+        fetchMembers: (roomId) => fetchRoomMembers(tchap, roomId, { fetch }),
         log,
       });
-      return { device, reads: matrixReads(tchap, device, fetch) };
+      return {
+        device,
+        reads: matrixReads(tchap, device, fetch),
+        writes: roomWrites(device, (roomId, eventType, content, txnId) =>
+          putRoomEvent(tchap, roomId, eventType, content, { fetch, txnId }),
+        ),
+      };
     },
     join: (roomId) => joinRoom(tchap, roomId, { fetch }),
-    react: (roomId, eventId, key, txnId) =>
-      reactTo(tchap, roomId, eventId, key, { fetch, txnId }),
     typing: (roomId, userId, on) =>
       setTyping(tchap, roomId, userId, on, { fetch }),
-    send: (roomId, content, txnId) =>
-      sendTchapMessage({ ...tchap, roomId }, content, { fetch, txnId }),
     displayName: cacheDisplayNames((userId) =>
       fetchDisplayName(tchap, userId, { fetch }),
     ),

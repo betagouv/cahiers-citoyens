@@ -29,6 +29,7 @@ function tracedDevice(deps: BotDeps & { trace: unknown[] }) {
       },
     },
     reads: deps,
+    writes: deps,
   });
 }
 
@@ -86,7 +87,11 @@ describe("runBot et l'appareil de chiffrement", () => {
     const deps = fakeDeps("s1", [batch("s2")]);
     const opened = vi.fn(async () => batch("s2"));
     const reads = { ...deps, sync: opened };
-    deps.openDevice = async () => ({ device: fakeDevice(), reads });
+    deps.openDevice = async () => ({
+      device: fakeDevice(),
+      reads,
+      writes: deps,
+    });
     deps.shouldStop = () => opened.mock.calls.length > 0;
 
     await runBot(SETTINGS, deps);
@@ -143,7 +148,7 @@ describe("runBot et l'appareil de chiffrement", () => {
     vi.mocked(device.snapshot).mockRejectedValueOnce(
       new Error("stockage plein"),
     );
-    deps.openDevice = async () => ({ device, reads: deps });
+    deps.openDevice = async () => ({ device, reads: deps, writes: deps });
 
     await runBot(SETTINGS, deps);
 

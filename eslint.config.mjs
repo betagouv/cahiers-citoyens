@@ -98,6 +98,32 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // Dans un salon chiffré, rien ne doit partir en clair : le worker écrit
+    // dans les salons par `roomWrites` seulement, que `bot-job.ts` branche.
+    files: ["src/bot/**/*.ts"],
+    ignores: ["src/bot/bot-job.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "**/lib/tchap",
+                "**/lib/tchap-account",
+                "@/lib/tchap",
+                "@/lib/tchap-account",
+              ],
+              importNames: ["putRoomEvent", "sendTchapMessage", "reactTo"],
+              message:
+                "L'assistant écrit dans un salon par `deps.send` ou `deps.react` (`src/bot/room-writes.ts`), qui chiffrent dans un salon chiffré.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Un `describe` regroupe des cas indépendants : sa longueur ne mesure pas
     // la complexité d'une fonction.
     files: ["**/*.test.{ts,tsx}"],

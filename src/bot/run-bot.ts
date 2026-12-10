@@ -69,13 +69,33 @@ async function handleBatch(
     }
   }
   // Le jeton n'avance qu'une fois le lot traité, et avec l'appareil tel qu'il
-  // est après ce lot, clés reçues comprises : un arrêt en cours de lot le fait
-  // rejouer, sans perdre d'événement ni de clé.
+  // est après ce lot, clés reçues et sessions ouvertes pour chiffrer
+  // comprises : un arrêt en cours de lot le fait rejouer, sans perdre
+  // d'événement ni de clé.
+  return saveState({ epoch, device, deps }, batch.nextBatch);
+}
+
+async function saveState(
+  { epoch, device, deps }: Omit<Session, "context">,
+  token: string,
+): Promise<CryptoWriteResult> {
   return deps.writeCryptoState({
     epoch,
-    token: batch.nextBatch,
+    token,
     device: await device.snapshot(),
   });
+}
+
+// Un rapport de dépôt posté dans un salon chiffré fait avancer les sessions
+// de l'appareil hors de tout lot : l'état se garde aussitôt, au même jeton.
+async function checkDeliveries(
+  session: Session,
+  pending: PendingDelivery[],
+  token: string,
+): Promise<CryptoWriteResult> {
+  if (pending.length === 0) return "written";
+  await checkPendingDeliveries(pending, session.deps);
+  return saveState(session, token);
 }
 
 // La génération est prise avant de relire l'état : toute écriture d'un worker
@@ -99,7 +119,7 @@ async function startSession(
   // vide, avec le jeton de synchronisation.
   const store =
     previous === identity.deviceId ? saved.device?.store : undefined;
-  const { device, reads } = await start.openDevice(identity, store);
+  const { device, reads, writes } = await start.openDevice(identity, store);
   start.log({
     event: "bot.started",
     user: identity.userId,
@@ -110,7 +130,8 @@ async function startSession(
   });
   const context = { ...settings, botUserId: identity.userId };
   const { sync, fetchEvent, fetchThread } = reads;
-  const deps = { ...start, sync, fetchEvent, fetchThread };
+  const { send, react } = writes;
+  const deps = { ...start, sync, fetchEvent, fetchThread, send, react };
   return { session: { context, epoch, device, deps }, token: saved.token };
 }
 
@@ -140,7 +161,9 @@ async function syncLoop(
         return "superseded";
       }
       token = batch.nextBatch;
-      await checkPendingDeliveries(pending, deps);
+      if ((await checkDeliveries(session, pending, token)) === "superseded") {
+        return "superseded";
+      }
       backoffMs = MIN_BACKOFF_MS;
     } catch (error) {
       deps.log({ event: "bot.cycle-failed", error: errorMessage(error) });
