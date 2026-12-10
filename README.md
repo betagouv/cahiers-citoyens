@@ -200,6 +200,8 @@ Les routes de l'API, toutes sous `/api/bot/` (`src/app/api/bot/`, contrat dans `
 - `POST /api/bot/pages/hide` et `POST /api/bot/pages/show`, corps `{"notebookId": "<id>", "page": <n>}` : masquent la page ou la remettent en ligne, comme `ingest hide-page` et `ingest show-page`, et répondent `200 {"result": "<résultat>"}` (`hidden`, `already-hidden`, `shown`, `already-visible` ou `not-found`).
 - `POST /api/bot/audit`, corps `{"matrixUser", "room", "tool", "params", "outcome", "confirmedBy"?}` : inscrit une ligne dans `bot_audit` et répond `204`.
 - `PUT /api/bot/sync-token`, corps `{"value": "<jeton>"}` : garde le jeton de synchronisation et répond `204`.
+- `POST /api/bot/deliveries`, corps ignoré : les URL signées d'un dépôt, comme `POST /api/deliveries/upload-url` (voir « Tâches planifiées ») : `200 {"delivery", "upload_url", "report_url", "expires_at"}`, `409` avec `Retry-After: 60` si un dépôt de la même minute existe, `503` avec `LOCAL_BUCKET_DIR`.
+- `POST /api/bot/deliveries/notify`, corps ignoré : lance l'ingestion comme `POST /api/deliveries/notify` et répond `202 {"status":"accepted"}`. Les deux routes partagent la même limite : un passage au plus toutes les 30 s par conteneur.
 - `POST /api/bot/reports/status`, corps `{"reportId": "<uuid>", "status": "hidden" | "kept", "handledBy": "<identifiant Matrix>"}` : inscrit la décision d'un modérateur sur un signalement, avec la date du serveur, et répond `200 {"result": "updated", "handledAt": "<date ISO>"}`, ou `200 {"result": "not-found"}` pour un signalement inconnu. `hidden` règle aussi les autres signalements encore `open` de la même page ; `kept` ne règle que celui-là. La dernière décision l'emporte.
 
 Chaque appel porte `Authorization: Bearer <BOT_API_TOKEN>`, comparé à temps constant. Sans `BOT_API_TOKEN` sur le site : `503`. Jeton absent ou faux : `401`. Corps invalide : `400`. Ces refus partent sans corps. Côté assistant, le client (`src/bot/bot-api.ts`) coupe un appel après 10 s, et un statut hors 2xx devient une erreur qui ne porte que ce statut (`API du site en 503`).
@@ -248,7 +250,7 @@ Code de sortie : 0 pour une réponse, 1 pour un échec ou une variable manquante
 
 Variables : `TCHAP_HOMESERVER_URL` et `TCHAP_ACCESS_TOKEN` (comme pour les signalements), `DATABASE_READONLY_URL` (l'utilisateur en lecture seule), `BOT_API_URL` (l'adresse du site, sans chemin), `BOT_API_TOKEN` (le même jeton que sur le site, par exemple `openssl rand -hex 32`), `TCHAP_BOT_ROOM_IDS` (identifiants des salons où il répond, séparés par des virgules) et `TCHAP_MODERATOR_IDS` (comptes qui peuvent masquer une page ou la remettre en ligne, séparés par des virgules ; vide, personne ne le peut). Le compte doit être invité ou membre de chaque salon listé : il accepte seul les invitations vers ces salons, et ignore les autres. Seuls les salons non chiffrés sont pris en charge. Tchap chiffre d'office un salon créé avec le preset `private_chat` : un salon sur invitation non chiffré se crée avec le preset `public_chat` et, dans `initial_state`, un événement `m.room.join_rules` à `invite`.
 
-Il ne lit pas `DATABASE_URL`. S'il lui manque une variable obligatoire, il écrit `{"event":"bot.unconfigured","missing":[…]}` sur la sortie d'erreur, avec le nom des variables absentes et jamais leur valeur, puis sort en échec. Une adresse invalide dans `DATABASE_READONLY_URL` ou `BOT_API_URL` donne `bot.failed`, sans recopier l'adresse. Ses autres lignes JSON : `bot.started` au démarrage, `bot.cycle-failed` quand un cycle échoue (il attend alors de 5 à 60 s avant de reprendre), `bot.reply-failed`, `bot.react-failed` (une réaction, 👀 ou bouton, n'a pas pu être posée), `bot.join-failed`, `bot.lookup-failed` (un message à relire est introuvable), `bot.action-failed` (l'API du site refuse un masquage), `bot.report-status-failed` (l'API du site refuse le statut d'un signalement), `bot.edit-failed` (le signalement d'origine n'a pas pu être modifié), `bot.ask-failed` (une question sans réponse), `bot.ask-unconfigured` (pas d'`ALBERT_API_KEY`), et `bot.failed` s'il ne peut pas démarrer. Il s'arrête sur `SIGTERM` ou `SIGINT` à la fin du cycle en cours.
+Il ne lit pas `DATABASE_URL`. S'il lui manque une variable obligatoire, il écrit `{"event":"bot.unconfigured","missing":[…]}` sur la sortie d'erreur, avec le nom des variables absentes et jamais leur valeur, puis sort en échec. Une adresse invalide dans `DATABASE_READONLY_URL` ou `BOT_API_URL` donne `bot.failed`, sans recopier l'adresse. Ses autres lignes JSON : `bot.started` au démarrage, `bot.cycle-failed` quand un cycle échoue (il attend alors de 5 à 60 s avant de reprendre), `bot.reply-failed`, `bot.react-failed` (une réaction, 👀 ou bouton, n'a pas pu être posée), `bot.join-failed`, `bot.lookup-failed` (un message à relire est introuvable), `bot.action-failed` (l'API du site refuse un masquage), `bot.report-status-failed` (l'API du site refuse le statut d'un signalement), `bot.edit-failed` (le signalement d'origine n'a pas pu être modifié), `bot.ask-failed` (une question sans réponse), `bot.ask-unconfigured` (pas d'`ALBERT_API_KEY`), `bot.delivery-failed` (un dépôt envoyé dans Tchap a échoué à une étape), et `bot.failed` s'il ne peut pas démarrer. Il s'arrête sur `SIGTERM` ou `SIGINT` à la fin du cycle en cours.
 
 En local, après `bun run build` :
 
@@ -259,6 +261,32 @@ DATABASE_READONLY_URL=postgres://lecteur@localhost:5432/cahiers BOT_API_URL=http
 ```
 
 Puis mentionner le compte dans un salon listé : la réponse arrive dans un fil.
+
+#### Dépôt de cahiers
+
+Un modérateur envoie un fichier `.zip` dans un salon de `TCHAP_BOT_ROOM_IDS` (un message Matrix `m.file`). L'extension compte, sans tenir compte de la casse ; un autre fichier est ignoré sans réponse. Un compte qui n'est pas modérateur reçoit « Seul un modérateur peut déposer des cahiers. » L'assistant n'a ni accès S3 ni `DATABASE_URL` : il passe par le site et par les URL signées.
+
+1. Il pose 👀 sur le fichier et s'affiche « en train d'écrire ».
+2. Il télécharge le fichier depuis Tchap, par l'API de médias authentifiée (`/_matrix/client/v1/media/download/…`, `src/lib/tchap-media.ts`).
+3. Il demande les URL signées par `POST /api/bot/deliveries`. Le nom du dépôt vient de l'heure de la demande, pas du nom du fichier.
+4. Il envoie le ZIP par le PUT signé vers `incoming/<nom>`, sans en-tête.
+5. Il lance l'ingestion par `POST /api/bot/deliveries/notify`. Si cet appel échoue, il écrit `bot.delivery-failed` et le cron horaire traitera le dépôt.
+6. Il répond dans le fil du fichier : « Dépôt reçu : <nom du fichier> est enregistré sous <nom du dépôt>. Je publie le rapport ici dès qu’il est prêt (quelques minutes). »
+
+Attendre le rapport ne bloque pas la synchronisation. L'assistant garde en mémoire la liste des dépôts reçus. Après chaque lot de `/sync`, il relit une fois le rapport de chacun par le GET signé (`report_url`) ; un `404` ou un `403` veut dire « pas encore écrit ». Dès qu'il le trouve, il poste le résultat dans le fil du fichier, en texte brut, coupé à 3000 caractères :
+
+- publié : « ✅ <nom du dépôt> publié : <n> nouveau(x) cahier(s), <n> remplacé(s), <n> inchangé(s). » ;
+- refusé : « ❌ <nom du dépôt> refusé, rien n’est publié. <n> erreur(s) : », puis une ligne par erreur (`- <cahier>, page <n> : <message>`, sans les parties absentes), 20 au plus, puis « … et <k> autre(s). » ;
+- en échec : « ⚠️ <nom du dépôt> n’a pas pu être traité de notre côté. L’équipe est prévenue ; rien à renvoyer. »
+
+Les messages d'erreur viennent du contenu du ZIP : ils partent en texte brut, jamais en HTML, avec `"m.mentions": {}`. Sans rapport 75 min après la réception, l'assistant cesse d'attendre et répond « Pas encore de rapport pour <nom du dépôt> après 75 min. L’équipe est prévenue par les alertes de l’ingestion. » La liste vit en mémoire seulement : après un redémarrage, le rapport d'un dépôt déjà reçu n'est pas posté. Il reste dans `reports/` et dans les alertes de l'ingestion.
+
+En cas d'échec, l'assistant répond dans le fil et écrit `{"event":"bot.delivery-failed","step":"<étape>","error":"<statut>"}` sur la sortie d'erreur, sans URL signée ni jeton :
+
+- un dépôt existe déjà pour cette minute (`409`) : « Un dépôt vient déjà d’être reçu cette minute. Renvoyez le fichier dans une minute. » ;
+- téléchargement, lien d'envoi ou envoi en échec : « Je n’ai pas pu déposer ce fichier : <raison>. », avec l'étape `download`, `offer` ou `upload`. Un rapport illisible donne l'étape `report` et se relit au lot suivant.
+
+Les réponses ont des identifiants de transaction tirés du fichier (`delivery-<id>`, `delivery-report-<id>`) : un envoi rejoué n'est pas dupliqué. Un lot rejoué ne redépose pas un fichier dont le rapport est encore attendu. Chaque étape inscrit une ligne dans `bot_audit` avec l'outil `delivery` et, dans `params`, `eventId`, `filename` et `delivery` (plus `error` sur un échec). `outcome` vaut `received`, `taken` ou `failed` à la réception, puis `applied`, `rejected`, `failed` ou `no-report` pour le rapport.
 
 #### Mise en place de l'assistant
 
@@ -308,7 +336,7 @@ En local, après `bun run build` :
 DATABASE_URL=… S3_ENDPOINT=… … node dist/jobs/ingest.mjs
 ```
 
-`POST /api/deliveries/notify` lance le même passage depuis l'app web, sans attendre le cron. Condorcet l'appelle après chaque dépôt avec `Authorization: Bearer <jeton>`, comparé à `DELIVERY_NOTIFY_TOKEN` à temps constant (voir [le protocole](docs/ingestion-protocol.md)). Jeton absent, faux, ou variable non définie : `401` sans corps. Jeton bon : `202 {"status":"accepted"}` tout de suite, puis `runIngestJob(["run"])` (`src/ingestion/ingest-job.ts`, la fonction qu'appelle aussi `dist/jobs/ingest.mjs`) tourne après la réponse, avec `after()`. Le corps est ignoré. Un appel moins de 30 s après le dernier passage lancé par ce conteneur répond `202` sans en lancer d'autre ; si le cron tient le verrou, le passage lancé s'arrête aussitôt, et le dépôt attend le passage horaire suivant. La ligne JSON du passage va dans les logs de l'app web. Pour l'essayer en local, contre un dossier qui tient lieu de bucket :
+`POST /api/deliveries/notify` lance le même passage depuis l'app web, sans attendre le cron. Condorcet l'appelle après chaque dépôt avec `Authorization: Bearer <jeton>`, comparé à `DELIVERY_NOTIFY_TOKEN` à temps constant (voir [le protocole](docs/ingestion-protocol.md)). Jeton absent, faux, ou variable non définie : `401` sans corps. Jeton bon : `202 {"status":"accepted"}` tout de suite, puis `runIngestJob(["run"])` (`src/ingestion/ingest-job.ts`, la fonction qu'appelle aussi `dist/jobs/ingest.mjs`) tourne après la réponse, avec `after()`. Le corps est ignoré. Un appel moins de 30 s après le dernier passage lancé par ce conteneur, par cette route ou par `POST /api/bot/deliveries/notify`, répond `202` sans en lancer d'autre ; si le cron tient le verrou, le passage lancé s'arrête aussitôt, et le dépôt attend le passage horaire suivant. La ligne JSON du passage va dans les logs de l'app web. Pour l'essayer en local, contre un dossier qui tient lieu de bucket :
 
 ```bash
 DELIVERY_NOTIFY_TOKEN=jeton-local LOCAL_BUCKET_DIR=$PWD/data/bucket DATABASE_URL=postgres://localhost:5432/cahiers npm start

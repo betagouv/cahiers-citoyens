@@ -7,7 +7,12 @@ import type { TchapOutgoingContent } from "../lib/tchap";
 import type { FetchedEvent } from "../lib/tchap-account";
 import type { AskOutcome, ConversationTurn } from "./agent/ask-database";
 import type { AuditRow } from "./bot-audit";
+import type { DeliveryOffer, DeliveryReport } from "./delivery-transfer";
 import type { SyncBatch } from "./matrix-sync";
+
+// Étape d'un dépôt envoyé dans Tchap.
+export type DeliveryStep =
+  "download" | "offer" | "upload" | "notify" | "report";
 
 export type BotEvent =
   | { event: "bot.started"; user: string }
@@ -21,7 +26,8 @@ export type BotEvent =
   | { event: "bot.report-status-failed"; error: string }
   | { event: "bot.edit-failed"; error: string }
   | { event: "bot.ask-failed"; error: string }
-  | { event: "bot.ask-unconfigured" };
+  | { event: "bot.ask-unconfigured" }
+  | { event: "bot.delivery-failed"; step: DeliveryStep; error: string };
 
 // `handledAt` : la date inscrite en base, que reprend le message modifié.
 export type ReportStatusResult =
@@ -62,6 +68,19 @@ export interface BotDeps {
   readSyncToken(): Promise<string | undefined>;
   writeSyncToken(token: string): Promise<void>;
   recordAudit(row: AuditRow): Promise<void>;
+  // Un fichier posté dans un salon, par son adresse `mxc://`.
+  downloadMedia(mxcUrl: string): Promise<Uint8Array<ArrayBuffer>>;
+  offerDelivery(): Promise<DeliveryOffer>;
+  uploadDelivery(
+    uploadUrl: string,
+    bytes: Uint8Array<ArrayBuffer>,
+  ): Promise<void>;
+  // Lance l'ingestion sans attendre le cron.
+  notifyDelivery(): Promise<void>;
+  // `undefined` tant que le rapport n'est pas écrit.
+  fetchDeliveryReport(reportUrl: string): Promise<DeliveryReport | undefined>;
+  // Millisecondes depuis l'époque Unix.
+  now(): number;
   sleep(ms: number): Promise<void>;
   log(line: BotEvent): void;
   shouldStop(): boolean;

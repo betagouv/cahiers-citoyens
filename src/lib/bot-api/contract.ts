@@ -14,6 +14,8 @@ export const BOT_API_PATHS = {
   audit: "/api/bot/audit",
   syncToken: "/api/bot/sync-token",
   reportStatus: "/api/bot/reports/status",
+  deliveries: "/api/bot/deliveries",
+  deliveryNotify: "/api/bot/deliveries/notify",
 } as const;
 
 // Statuts qu'un modérateur peut donner à un signalement.
