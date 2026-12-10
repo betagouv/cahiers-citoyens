@@ -17,7 +17,8 @@ export interface RawLine {
   id_ligne: string;
   type_ligne: RawLineKind;
   type_zone: string;
-  transcription: string;
+  // `null` : ligne non transcrite (tampon, passage illisible…), gardée vide.
+  transcription: string | null;
   polygone: { type: "Polygon"; coordinates: Point[][] };
 }
 
@@ -41,6 +42,8 @@ export interface RawMetadata {
 
 export interface RawNotebook {
   schema_version: string;
+  // Non vérifié : son calcul n'est pas encore documenté.
+  hash?: string;
   id_cahier: string;
   metadonnees: RawMetadata;
   pages: RawPage[];
@@ -86,7 +89,7 @@ export function toNotebook(id: NotebookId, raw: RawNotebook): Notebook {
         id: line.id_ligne,
         kind: LINE_KINDS[line.type_ligne],
         zone: line.type_zone === UNSPECIFIED_ZONE ? null : line.type_zone,
-        text: line.transcription,
+        text: line.transcription ?? "",
         polygon: line.polygone.coordinates,
       })),
     })),

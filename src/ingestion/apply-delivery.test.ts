@@ -121,6 +121,30 @@ describe("applyDelivery", () => {
     expect(result.kind === "applied" && result.unhiddenPages).toEqual([]);
   });
 
+  it("publie un dépôt rangé en dossiers comme le même dépôt à plat", async () => {
+    const folderPath = await dir.write(
+      "delivery-2026-12-03-1000.zip",
+      await exampleDeliveryZip("Exempleville", "folders"),
+    );
+    const result = await verifyDelivery(folderPath);
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    expect(
+      result.delivery.notebooks.map(({ fingerprint }) => fingerprint),
+    ).toEqual(verified.notebooks.map(({ fingerprint }) => fingerprint));
+    const { storage, puts } = memoryStorage();
+    fake.reply([["applying"]], [], [], [["applying"]], [], []);
+
+    await applyDelivery(
+      { db, storage, log: vi.fn() },
+      { id: 5, zipPath: folderPath, verified: result.delivery },
+    );
+
+    expect(puts).toEqual([
+      `notebooks/${EXAMPLE_ID}/v1/1.jpg`,
+      `notebooks/${EXAMPLE_ID}/v1/3.png`,
+    ]);
+  });
+
   it("supprime après le commit les images de la version remplacée", async () => {
     const { storage, puts, removes } = memoryStorage();
     fake.reply(

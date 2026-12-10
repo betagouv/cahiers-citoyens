@@ -1,6 +1,8 @@
 import { type ArchiveEntry, forEachEntry } from "./archive";
-import { type EntryKind, entryKind } from "./entry-kind";
+import { checkManifest, type ManifestFile } from "./delivery-manifest";
 import { checkEntryHeader, printableName } from "./entry-name";
+import type { NotebookEntryKind } from "./entry-kind";
+import { detectLayout, type Layout, placeEntry } from "./entry-placement";
 import { errorMessage } from "./error-message";
 import type { IngestError } from "./errors";
 import { digestImage, type ImageDigest } from "./image-digest";
@@ -32,22 +34,28 @@ export interface ArchiveContents {
   notebooks: NotebookFiles[];
 }
 
-type NotebookEntryKind = Exclude<EntryKind, { kind: "rejected" }>;
-
 const MEBIBYTE = 1024 * 1024;
 
+interface Collected {
+  errors: IngestError[];
+  notebooks: Map<NotebookId, NotebookFiles>;
+  manifests: ManifestFile[];
+  seen: Set<string>;
+}
+
+// `notebook` vaut `undefined` pour le manifeste.
 function entryError(
   entry: ArchiveEntry,
-  kind: NotebookEntryKind,
+  notebook: NotebookId | undefined,
   code: IngestError["code"],
   message: string,
 ): IngestError {
-  return { notebook: kind.id, file: entry.name, code, message };
+  return { notebook, file: entry.name, code, message };
 }
 
 async function readJson(
   entry: ArchiveEntry,
-  kind: NotebookEntryKind,
+  notebook: NotebookId | undefined,
   errors: IngestError[],
 ): Promise<string | null> {
   const result = await readJsonText(await entry.open(), entry.uncompressedSize);
@@ -58,13 +66,13 @@ async function readJson(
     result.reason === "too-large"
       ? entryError(
           entry,
-          kind,
+          notebook,
           "json-too-large",
           `${entry.name} dépasse ${JSON_SIZE_LIMIT / MEBIBYTE} Mo.`,
         )
       : entryError(
           entry,
-          kind,
+          notebook,
           "invalid-json",
           `${entry.name} n'est pas encodé en UTF-8.`,
         ),
@@ -72,10 +80,10 @@ async function readJson(
   return null;
 }
 
-// Lit un fichier de cahier avec `read`. `null` si la lecture échoue.
+// Lit un fichier avec `read`. `null` si la lecture échoue.
 async function readGuarded<T>(
   entry: ArchiveEntry,
-  kind: NotebookEntryKind,
+  notebook: NotebookId | undefined,
   errors: IngestError[],
   read: () => Promise<T | null>,
 ): Promise<T | null> {
@@ -83,7 +91,7 @@ async function readGuarded<T>(
     errors.push(
       entryError(
         entry,
-        kind,
+        notebook,
         "unsupported-entry",
         `${entry.name} est chiffré ou compressé autrement qu'en Deflate.`,
       ),
@@ -96,7 +104,7 @@ async function readGuarded<T>(
     errors.push(
       entryError(
         entry,
-        kind,
+        notebook,
         "corrupt-entry",
         `${entry.name} ne s'extrait pas sans erreur (${errorMessage(error)}).`,
       ),
@@ -134,46 +142,95 @@ function headerError(
   return checkEntryHeader(entry);
 }
 
-// Parcourt le ZIP une fois : contrôle chaque nom, lit chaque JSON, hache
-// chaque image, et range les fichiers par cahier.
+async function addNotebookFile(
+  { errors, notebooks }: Collected,
+  entry: ArchiveEntry,
+  kind: NotebookEntryKind,
+): Promise<void> {
+  if (kind.kind === "json") {
+    const text = await readGuarded(entry, kind.id, errors, () =>
+      readJson(entry, kind.id, errors),
+    );
+    filesOf(notebooks, kind.id).json = { entryName: entry.name, text };
+    return;
+  }
+  const digest = await readGuarded(entry, kind.id, errors, async () =>
+    digestImage(await entry.open()),
+  );
+  filesOf(notebooks, kind.id).images.push({
+    entryName: entry.name,
+    page: kind.page,
+    digest,
+  });
+}
+
+async function addManifest(
+  { errors, manifests }: Collected,
+  entry: ArchiveEntry,
+): Promise<void> {
+  const text = await readGuarded(entry, undefined, errors, () =>
+    readJson(entry, undefined, errors),
+  );
+  manifests.push({ entryName: entry.name, text });
+}
+
+async function visit(
+  collected: Collected,
+  layout: Layout,
+  entry: ArchiveEntry,
+): Promise<void> {
+  const header = headerError(entry, collected.seen);
+  if (header !== null) {
+    collected.errors.push(header);
+    return;
+  }
+  const placement = placeEntry(layout, entry);
+  switch (placement.kind) {
+    case "skipped":
+      return;
+    case "rejected":
+      collected.errors.push(placement.error);
+      return;
+    case "manifest":
+      return addManifest(collected, entry);
+    case "notebook":
+      return addNotebookFile(collected, entry, placement.file);
+  }
+}
+
+// Un nom refusé (`..`, chemin absolu…) ne décide pas du rangement.
+async function safeNames(path: string): Promise<string[]> {
+  const names: string[] = [];
+  await forEachEntry(path, async (entry) => {
+    if (checkEntryHeader(entry) === null) names.push(entry.name);
+  });
+  return names;
+}
+
+// Parcourt le ZIP deux fois : la liste des noms donne le rangement (à plat
+// ou en dossiers), puis chaque nom est contrôlé, chaque JSON lu et chaque
+// image hachée, et les fichiers sont rangés par cahier.
 export async function readArchiveContents(
   path: string,
   deliveryName: string,
 ): Promise<ArchiveContents> {
-  const errors: IngestError[] = [];
-  const notebooks = new Map<NotebookId, NotebookFiles>();
-  const seen = new Set<string>();
-
-  async function visit(entry: ArchiveEntry): Promise<void> {
-    const header = headerError(entry, seen);
-    if (header !== null) {
-      errors.push(header);
-      return;
-    }
-    const kind = entryKind(entry.name);
-    if (kind.kind === "rejected") {
-      errors.push(kind.error);
-      return;
-    }
-    if (kind.kind === "json") {
-      const text = await readGuarded(entry, kind, errors, () =>
-        readJson(entry, kind, errors),
-      );
-      filesOf(notebooks, kind.id).json = { entryName: entry.name, text };
-      return;
-    }
-    const digest = await readGuarded(entry, kind, errors, async () =>
-      digestImage(await entry.open()),
-    );
-    filesOf(notebooks, kind.id).images.push({
-      entryName: entry.name,
-      page: kind.page,
-      digest,
-    });
-  }
-
+  const collected: Collected = {
+    errors: [],
+    notebooks: new Map(),
+    manifests: [],
+    seen: new Set(),
+  };
+  const { errors, notebooks } = collected;
   try {
-    await forEachEntry(path, visit);
+    const layout = detectLayout(await safeNames(path));
+    await forEachEntry(path, (entry) => visit(collected, layout, entry));
+    if (layout.kind === "folders") {
+      errors.push(
+        ...checkManifest(deliveryName, collected.manifests, [
+          ...notebooks.keys(),
+        ]),
+      );
+    }
   } catch (error) {
     errors.push({
       file: deliveryName,

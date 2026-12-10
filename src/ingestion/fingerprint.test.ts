@@ -1,7 +1,7 @@
 import * as crypto from "node:crypto";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { toNotebook } from "./condorcet-notebook";
+import { type RawNotebook, toNotebook } from "./condorcet-notebook";
 import {
   type FingerprintInput,
   type FingerprintPage,
@@ -21,10 +21,10 @@ function sha256Of(content: string): Sha256 {
   return hash;
 }
 
-function example(): FingerprintInput {
+function example(raw: RawNotebook = exampleNotebook()): FingerprintInput {
   const id = parseNotebookId(EXAMPLE_ID);
   if (!id.ok) throw new Error(id.error.message);
-  const { metadata, pages } = toNotebook(id.id, exampleNotebook());
+  const { metadata, pages } = toNotebook(id.id, raw);
   return {
     metadata,
     pages: pages.map((page) => ({
@@ -94,6 +94,22 @@ describe("notebookFingerprint, ce qui ne compte pas", () => {
       department: metadata.department,
     };
     expect(notebookFingerprint({ pages, metadata: reordered })).toBe(REFERENCE);
+  });
+
+  it("ne dépend pas du hash du JSON de Condorcet", () => {
+    const raw = exampleNotebook();
+    raw.hash = "0123456789abcdef0123456789abcdef01234567";
+    expect(notebookFingerprint(example(raw))).toBe(REFERENCE);
+  });
+
+  it("compte une ligne non transcrite (null) comme une ligne vide", () => {
+    const untranscribed = exampleNotebook();
+    untranscribed.pages[0].lignes[1].transcription = null;
+    const empty = exampleNotebook();
+    empty.pages[0].lignes[1].transcription = "";
+    const fingerprint = notebookFingerprint(example(untranscribed));
+    expect(fingerprint).toBe(notebookFingerprint(example(empty)));
+    expect(fingerprint).not.toBe(REFERENCE);
   });
 });
 

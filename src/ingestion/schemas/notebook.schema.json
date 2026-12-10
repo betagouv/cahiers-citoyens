@@ -6,6 +6,7 @@
   "required": ["schema_version", "id_cahier", "metadonnees", "pages"],
   "properties": {
     "schema_version": { "type": "string", "minLength": 1 },
+    "hash": { "type": "string" },
     "id_cahier": { "type": "string", "minLength": 1 },
     "metadonnees": {
       "type": "object",
@@ -65,7 +66,7 @@
                 "id_ligne": { "type": "string", "minLength": 1 },
                 "type_ligne": { "enum": ["manuscrite", "dactylographiee"] },
                 "type_zone": { "type": "string" },
-                "transcription": { "type": "string" },
+                "transcription": { "type": ["string", "null"] },
                 "polygone": {
                   "type": "object",
                   "additionalProperties": false,

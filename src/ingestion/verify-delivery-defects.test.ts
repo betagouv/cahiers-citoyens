@@ -10,7 +10,7 @@ import { type TempDir, tempDir } from "./test-zip";
 import { verifyDelivery } from "./verify-delivery";
 
 // Chaque défaut injecté par le générateur de la phase 3 donne exactement
-// l'erreur attendue, et rien d'autre.
+// les erreurs attendues, et rien d'autre.
 
 const AT = new Date("2026-11-24T09:30:00Z");
 
@@ -24,6 +24,12 @@ beforeAll(async () => {
 afterAll(async () => {
   await dir.remove();
 });
+
+// Un sous-dossier fait lire tout le dépôt comme rangé en dossiers : chaque
+// fichier de la racine devient alors une erreur.
+const ONE_ERROR_DEFECTS = DEFECTS.filter(
+  (defect) => defect !== "nested-folder",
+);
 
 function spec(notebooks: NotebookSpec[]) {
   return { seed: "42", createdAt: AT, notebooks };
@@ -159,11 +165,32 @@ describe("verifyDelivery, défauts de la phase 3", () => {
       "nested-folder",
       [
         {
-          notebook: undefined,
+          notebook: "CC_1",
+          file: "CC_1.json",
+          page: undefined,
+          position: undefined,
+          code: "mixed-layout",
+        },
+        {
+          notebook: "CC_1",
+          file: "CC_1_1.png",
+          page: undefined,
+          position: undefined,
+          code: "mixed-layout",
+        },
+        {
+          notebook: "CC_1",
           file: "scans/CC_1_1.png",
           page: undefined,
           position: undefined,
-          code: "nested-entry",
+          code: "wrong-folder",
+        },
+        {
+          notebook: undefined,
+          file: "delivery-2026-11-24-0930.zip",
+          page: undefined,
+          position: undefined,
+          code: "missing-manifest",
         },
       ],
     ],
@@ -180,7 +207,7 @@ describe("verifyDelivery, défauts de la phase 3", () => {
     async () => {
       const notebooks = [
         testSpec({ index: 0, id: "CC_0" }),
-        ...DEFECTS.map((defect, i) =>
+        ...ONE_ERROR_DEFECTS.map((defect, i) =>
           testSpec({ index: i + 1, id: `CC_${i + 1}`, defects: [defect] }),
         ),
       ];
@@ -188,7 +215,7 @@ describe("verifyDelivery, défauts de la phase 3", () => {
       const result = await verifyDelivery(path);
       expect(result.ok).toBe(false);
       const errors = result.ok ? [] : result.errors;
-      expect(errors).toHaveLength(DEFECTS.length);
+      expect(errors).toHaveLength(ONE_ERROR_DEFECTS.length);
       expect(errors.some(({ notebook }) => notebook === "CC_0")).toBe(false);
     },
   );

@@ -42,7 +42,7 @@ function nameProblem(name: string): string | null {
   return null;
 }
 
-function error(
+export function rejectedEntry(
   name: string,
   code: IngestErrorCode,
   reason: string,
@@ -51,28 +51,25 @@ function error(
   return { file, code, message: `Fichier ${file} refusé : ${reason}.` };
 }
 
-// Tout est à la racine du ZIP : ni dossier, ni chemin, ni lien symbolique.
+export function isDirectory({
+  name,
+  externalFileAttributes,
+}: EntryHeader): boolean {
+  return name.endsWith("/") || fileType(externalFileAttributes) === DIRECTORY;
+}
+
+// Contrôles communs aux deux rangements : ni chemin qui sort du ZIP, ni lien
+// symbolique. Les dossiers sont jugés par `placeEntry`.
 export function checkEntryHeader({
   name,
   externalFileAttributes,
 }: EntryHeader): IngestError | null {
   const problem = nameProblem(name);
   if (problem !== null) {
-    return error(name, "invalid-entry-name", problem);
+    return rejectedEntry(name, "invalid-entry-name", problem);
   }
-  const type = fileType(externalFileAttributes);
-  if (name.endsWith("/") || type === DIRECTORY) {
-    return error(name, "nested-entry", "le ZIP ne doit contenir aucun dossier");
-  }
-  if (name.includes("/")) {
-    return error(
-      name,
-      "nested-entry",
-      "tous les fichiers doivent être à la racine du ZIP",
-    );
-  }
-  if (type === SYMLINK) {
-    return error(name, "symlink-entry", "c'est un lien symbolique");
+  if (fileType(externalFileAttributes) === SYMLINK) {
+    return rejectedEntry(name, "symlink-entry", "c'est un lien symbolique");
   }
   return null;
 }

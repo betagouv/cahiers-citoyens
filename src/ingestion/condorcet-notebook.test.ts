@@ -82,4 +82,13 @@ describe("toNotebook", () => {
       handwrittenTranscription: "automatic",
     });
   });
+
+  it("ignore le hash et garde vide une ligne non transcrite", () => {
+    const raw = exampleNotebook();
+    raw.hash = "0123456789abcdef0123456789abcdef01234567";
+    raw.pages[0].lignes[1].transcription = null;
+    const expected = toNotebook(exampleId(), exampleNotebook());
+    expected.pages[0].lines[1].text = "";
+    expect(toNotebook(exampleId(), raw)).toEqual(expected);
+  });
 });
