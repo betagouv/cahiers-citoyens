@@ -34,10 +34,19 @@ describe("runBot", () => {
     await runBot(SETTINGS, deps);
 
     expect(deps.trace).toEqual([
-      ["log", { event: "bot.started", user: BOT }],
+      [
+        "log",
+        {
+          event: "bot.started",
+          user: BOT,
+          device: "BOTDEVICE",
+          identityKey: "cle-identite",
+          restored: false,
+        },
+      ],
       ["sync", undefined],
       ["join", ROOM],
-      ["token", "s1"],
+      ["state", "s1"],
     ]);
   });
 
@@ -84,7 +93,7 @@ describe("runBot", () => {
         },
       ],
       ["typing", ROOM, BOT, false],
-      ["token", "s2"],
+      ["state", "s2"],
     ]);
   });
 
@@ -141,7 +150,7 @@ describe("runBot", () => {
     expect(deps.trace.slice(2)).toEqual([
       ["fetch", ROOM, "$signalement"],
       ["thread", ROOM, "$signalement"],
-      ["token", "s2"],
+      ["state", "s2"],
     ]);
   });
 
@@ -169,7 +178,7 @@ describe("runBot", () => {
         },
       ],
       ["typing", ROOM, BOT, false],
-      ["token", "s2"],
+      ["state", "s2"],
     ]);
   });
 
@@ -197,7 +206,7 @@ describe("runBot", () => {
         },
       ],
       ["log", { event: "bot.typing-failed", error: "Tchap en 429" }],
-      ["token", "s2"],
+      ["state", "s2"],
     ]);
   });
 
@@ -218,7 +227,7 @@ describe("runBot", () => {
       ["send", ROOM, expect.anything(), "reply-$q"],
       ["audit", expect.objectContaining({ outcome: "replied" })],
       ["log", { event: "bot.typing-failed", error: "Tchap en 429" }],
-      ["token", "s2"],
+      ["state", "s2"],
     ]);
   });
 
@@ -237,7 +246,7 @@ describe("runBot", () => {
       ["send", ROOM, expect.anything(), "reply-$q"],
       ["audit", expect.objectContaining({ outcome: "replied" })],
       ["typing", ROOM, BOT, false],
-      ["token", "s2"],
+      ["state", "s2"],
     ]);
   });
 
@@ -268,7 +277,7 @@ describe("runBot", () => {
     expect(deps.trace.slice(2)).toEqual([
       ["fetch", ROOM, "$signalement"],
       ["log", { event: "bot.lookup-failed", error: "Tchap en 404" }],
-      ["token", "s2"],
+      ["state", "s2"],
     ]);
   });
 
@@ -282,7 +291,7 @@ describe("runBot", () => {
 
     expect(deps.trace.slice(2)).toEqual([
       ["log", { event: "bot.join-failed", error: "refus" }],
-      ["token", "s2"],
+      ["state", "s2"],
     ]);
   });
 

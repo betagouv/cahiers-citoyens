@@ -1,4 +1,7 @@
 import { build } from "esbuild";
+import { copyFile, mkdir } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 await build({
   entryPoints: {
@@ -22,3 +25,13 @@ await build({
   loader: { ".md": "text" },
   logLevel: "warning",
 });
+
+// Le cœur de chiffrement de l'assistant lit son WebAssembly à côté du module
+// qui le charge (`./pkg/…`, relatif à `import.meta.url`). Une fois compilé, ce
+// module est `dist/jobs/tchap-bot.mjs` : le fichier est copié à côté.
+const WASM = "pkg/matrix_sdk_crypto_wasm_bg.wasm";
+const cryptoDir = dirname(
+  fileURLToPath(import.meta.resolve("@matrix-org/matrix-sdk-crypto-wasm")),
+);
+await mkdir("dist/jobs/pkg", { recursive: true });
+await copyFile(join(cryptoDir, WASM), join("dist/jobs", WASM));

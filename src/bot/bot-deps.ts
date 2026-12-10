@@ -4,9 +4,15 @@ import type {
 } from "../ingestion/page-visibility";
 import type { ReportStatusChange } from "../lib/page-report/report-store";
 import type { TchapOutgoingContent } from "../lib/tchap";
-import type { FetchedEvent } from "../lib/tchap-account";
+import type { FetchedEvent, TchapIdentity } from "../lib/tchap-account";
 import type { AskOutcome, ConversationTurn } from "./agent/ask-database";
 import type { AuditRow } from "../lib/bot-api/audit-store";
+import type {
+  CryptoState,
+  SavedCryptoState,
+} from "../lib/bot-api/crypto-state-store";
+import type { BotDevice } from "./crypto-device";
+import type { KeysRequest } from "../lib/tchap-keys";
 import type { DeliveryOffer, DeliveryReport } from "./delivery-transfer";
 import type { SyncBatch } from "./matrix-sync";
 
@@ -15,7 +21,23 @@ export type DeliveryStep =
   "download" | "offer" | "upload" | "notify" | "report";
 
 export type BotEvent =
-  | { event: "bot.started"; user: string }
+  // `restored` : l'appareil a retrouvé son stockage, donc ses clés.
+  | {
+      event: "bot.started";
+      user: string;
+      device: string;
+      identityKey: string;
+      restored: boolean;
+    }
+  // Le jeton désigne un autre appareil que l'instantané : les clés de
+  // l'ancien sont perdues, il reste à le supprimer dans Tchap.
+  | { event: "bot.device-changed"; previous: string; current: string }
+  | {
+      event: "bot.crypto-request-failed";
+      request: KeysRequest["kind"];
+      error: string;
+    }
+  | { event: "bot.crypto-request-skipped"; request: string }
   | { event: "bot.cycle-failed"; error: string }
   | { event: "bot.join-failed"; error: string }
   | { event: "bot.reply-failed"; error: string }
@@ -37,7 +59,12 @@ export type ReportStatusResult =
 export type BotAskOutcome = AskOutcome | { status: "unconfigured" };
 
 export interface BotDeps {
-  whoAmI(): Promise<string>;
+  whoAmI(): Promise<TchapIdentity>;
+  // `store` : l'instantané de ce même appareil, absent pour un appareil neuf.
+  openDevice(
+    identity: TchapIdentity,
+    store: string | undefined,
+  ): Promise<BotDevice>;
   sync(since: string | undefined): Promise<SyncBatch>;
   join(roomId: string): Promise<void>;
   typing(roomId: string, userId: string, on: boolean): Promise<void>;
@@ -67,8 +94,8 @@ export interface BotDeps {
     history: readonly ConversationTurn[],
     firstName: string | undefined,
   ): Promise<BotAskOutcome>;
-  readSyncToken(): Promise<string | undefined>;
-  writeSyncToken(token: string): Promise<void>;
+  readCryptoState(): Promise<SavedCryptoState>;
+  writeCryptoState(state: CryptoState): Promise<void>;
   recordAudit(row: AuditRow): Promise<void>;
   // Un fichier posté dans un salon, par son adresse `mxc://`.
   downloadMedia(mxcUrl: string): Promise<Uint8Array<ArrayBuffer>>;

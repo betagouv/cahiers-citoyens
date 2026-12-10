@@ -8,23 +8,32 @@ import {
   homeserverBase,
 } from "./tchap";
 
-function parseUserId(json: unknown): string {
+// Le compte et l'appareil Matrix qui détiennent le jeton.
+export interface TchapIdentity {
+  userId: string;
+  deviceId: string;
+}
+
+function parseIdentity(json: unknown): TchapIdentity {
   if (
     typeof json === "object" &&
     json !== null &&
     "user_id" in json &&
-    typeof json.user_id === "string"
+    typeof json.user_id === "string" &&
+    "device_id" in json &&
+    typeof json.device_id === "string"
   ) {
-    return json.user_id;
+    return { userId: json.user_id, deviceId: json.device_id };
   }
   throw new Error("Tchap : réponse whoami invalide");
 }
 
-// Identifiant Matrix (`@…:…`) du compte qui détient le jeton.
+// Un jeton de connexion porte toujours un appareil ; un jeton d'application
+// de service n'en a pas et ne peut pas chiffrer.
 export async function whoAmI(
   account: TchapAccount,
   { fetch, timeoutMs = 10_000 }: RequestOptions,
-): Promise<string> {
+): Promise<TchapIdentity> {
   const response = await fetch(
     `${homeserverBase(account)}/_matrix/client/v3/account/whoami`,
     {
@@ -34,7 +43,7 @@ export async function whoAmI(
     },
   );
   if (!response.ok) throw new Error(`Tchap en ${response.status}`);
-  return parseUserId(await response.json());
+  return parseIdentity(await response.json());
 }
 
 // Accepte une invitation. Rejoindre un salon déjà rejoint ne change rien.

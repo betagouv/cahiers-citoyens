@@ -12,6 +12,10 @@ export interface BotConfig {
   // ses écritures passent par l'API du site. Il ne lit pas `DATABASE_URL`.
   readonlyDatabaseUrl: string;
   api: BotApiConfig;
+  // Chiffre le stockage de l'appareil, donc l'instantané gardé en base. Elle
+  // n'existe que dans l'app de l'assistant : ni le site ni la base ne lisent
+  // ses clés. La changer rend l'instantané illisible.
+  cryptoPassphrase: string;
   // Albert, pour les questions sur la base. Facultatif : sans lui, les
   // boutons marchent et une question reçoit « non configuré ».
   ask: AskConfig | undefined;
@@ -24,6 +28,7 @@ const REQUIRED_VARIABLES = [
   "DATABASE_READONLY_URL",
   "BOT_API_URL",
   "BOT_API_TOKEN",
+  "BOT_CRYPTO_PASSPHRASE",
 ] as const;
 
 export type BotVariable = (typeof REQUIRED_VARIABLES)[number];
@@ -63,6 +68,7 @@ export function parseBotConfig(
       moderatorIds: parseIdList(env.TCHAP_MODERATOR_IDS),
       readonlyDatabaseUrl: read("DATABASE_READONLY_URL"),
       api: { baseUrl: read("BOT_API_URL"), token: read("BOT_API_TOKEN") },
+      cryptoPassphrase: read("BOT_CRYPTO_PASSPHRASE"),
       ask: parseAskConfig(env),
     },
   };

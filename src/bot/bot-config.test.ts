@@ -9,6 +9,7 @@ const ENV = {
   DATABASE_READONLY_URL: " postgres://lecteur@base.test/app ",
   BOT_API_URL: "https://site.test",
   BOT_API_TOKEN: "jeton-api-fictif",
+  BOT_CRYPTO_PASSPHRASE: "phrase-fictive",
 };
 
 describe("parseBotConfig", () => {
@@ -23,6 +24,7 @@ describe("parseBotConfig", () => {
         moderatorIds: new Set(["@alice:matrix.test", "@bob:matrix.test"]),
         readonlyDatabaseUrl: "postgres://lecteur@base.test/app",
         api: { baseUrl: "https://site.test", token: "jeton-api-fictif" },
+        cryptoPassphrase: "phrase-fictive",
         ask: undefined,
       },
     });
@@ -63,6 +65,7 @@ describe("parseBotConfig", () => {
         "DATABASE_READONLY_URL",
         "BOT_API_URL",
         "BOT_API_TOKEN",
+        "BOT_CRYPTO_PASSPHRASE",
       ],
     });
   });

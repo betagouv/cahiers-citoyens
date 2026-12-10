@@ -1,4 +1,5 @@
 import type { BotDeps } from "./bot-deps";
+import type { BotDevice } from "./crypto-device";
 import { type DecideContext, decide } from "./decide";
 import { handleFollowUp } from "./handle-ask";
 import { handleButton } from "./handle-button";
@@ -29,12 +30,20 @@ async function joinInvited(
   }
 }
 
+// L'assistant en marche : ses réglages, son compte et son appareil.
+interface Session {
+  context: DecideContext;
+  device: BotDevice;
+}
+
 async function handleBatch(
   batch: SyncBatch,
-  context: DecideContext,
+  { context, device }: Session,
   pending: PendingDelivery[],
   deps: BotDeps,
 ): Promise<string> {
+  // Avant les événements : les clés d'un salon arrivent par `to_device`.
+  await device.receiveSync(batch.crypto);
   await joinInvited(batch, context.roomIds, deps);
   for (const event of batch.events) {
     const action = decide(event, context);
@@ -57,35 +66,64 @@ async function handleBatch(
         break;
     }
   }
-  // Le jeton n'avance qu'une fois le lot traité : un arrêt en cours de lot le
-  // fait rejouer, sans perdre d'événement.
-  await deps.writeSyncToken(batch.nextBatch);
+  // Le jeton n'avance qu'une fois le lot traité, et avec l'appareil tel qu'il
+  // est après ce lot : un arrêt en cours de lot le fait rejouer, sans perdre
+  // d'événement ni de clé.
+  await deps.writeCryptoState({
+    token: batch.nextBatch,
+    device: await device.snapshot(),
+  });
   return batch.nextBatch;
 }
 
 // Premier démarrage : on prend le jeton courant sans répondre à l'historique.
-async function firstSync(
-  context: DecideContext,
-  deps: BotDeps,
-): Promise<string> {
+async function firstSync(session: Session, deps: BotDeps): Promise<string> {
   const batch = await deps.sync(undefined);
-  return handleBatch({ ...batch, events: [] }, context, [], deps);
+  return handleBatch({ ...batch, events: [] }, session, [], deps);
+}
+
+// Un instantané d'un autre appareil ne sert plus : on repart d'un stockage
+// vide, avec le jeton de synchronisation.
+async function startSession(
+  settings: BotSettings,
+  deps: BotDeps,
+): Promise<{ session: Session; token: string | undefined }> {
+  const identity = await deps.whoAmI();
+  const saved = await deps.readCryptoState();
+  const previous = saved.device?.deviceId;
+  if (previous !== undefined && previous !== identity.deviceId) {
+    deps.log({
+      event: "bot.device-changed",
+      previous,
+      current: identity.deviceId,
+    });
+  }
+  const store =
+    previous === identity.deviceId ? saved.device?.store : undefined;
+  const device = await deps.openDevice(identity, store);
+  deps.log({
+    event: "bot.started",
+    user: identity.userId,
+    device: identity.deviceId,
+    identityKey: device.identityKey,
+    restored: store !== undefined,
+  });
+  const context = { ...settings, botUserId: identity.userId };
+  return { session: { context, device }, token: saved.token };
 }
 
 export async function runBot(
   settings: BotSettings,
   deps: BotDeps,
 ): Promise<void> {
-  const botUserId = await deps.whoAmI();
-  deps.log({ event: "bot.started", user: botUserId });
-  const context = { ...settings, botUserId };
-  let token = (await deps.readSyncToken()) ?? (await firstSync(context, deps));
+  const { session, token: saved } = await startSession(settings, deps);
+  let token = saved ?? (await firstSync(session, deps));
   let backoffMs = MIN_BACKOFF_MS;
   // Dépôts reçus dont le rapport est attendu, relus après chaque lot.
   const pending: PendingDelivery[] = [];
   while (!deps.shouldStop()) {
     try {
-      token = await handleBatch(await deps.sync(token), context, pending, deps);
+      token = await handleBatch(await deps.sync(token), session, pending, deps);
       await checkPendingDeliveries(pending, deps);
       backoffMs = MIN_BACKOFF_MS;
     } catch (error) {

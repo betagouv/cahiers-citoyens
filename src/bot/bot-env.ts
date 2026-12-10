@@ -1,7 +1,8 @@
-// Le worker partage l'environnement du site : au démarrage, l'assistant
-// efface tout ce dont il n'a pas besoin (accès en écriture à la base,
-// stockage, autres clés), pour qu'aucune partie de son code n'y ait accès.
-// Liste blanche : une variable ajoutée plus tard au site reste effacée.
+// L'assistant tourne dans sa propre app, sans les secrets du site. En défense
+// en profondeur, il efface au démarrage tout ce dont il n'a pas besoin : une
+// variable du site posée là par erreur (accès en écriture à la base,
+// stockage, autres clés) ne parvient à aucune partie de son code. Liste
+// blanche : une variable ajoutée plus tard reste effacée.
 const BOT_VARIABLES = /^(TCHAP_|BOT_|ALBERT_)|^DATABASE_READONLY_URL$/;
 
 // Ce dont Node et le système ont besoin pour tourner.

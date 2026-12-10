@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { Fetch } from "../lib/tchap";
-import type { BotRuntime } from "./bot-job";
+import type { BotLogLine, BotRuntime } from "./bot-job";
 
 // Un environnement d'exécution factice pour `runBotJob` : serveur Matrix et
 // routes du site.
@@ -14,6 +14,7 @@ export const ENV = {
   TCHAP_ACCESS_TOKEN: "jeton-fictif",
   TCHAP_BOT_ROOM_IDS: "!equipe:matrix.test",
   TCHAP_MODERATOR_IDS: "@modo:matrix.test",
+  BOT_CRYPTO_PASSPHRASE: "phrase-fictive",
 };
 
 const MENTION = {
@@ -125,12 +126,12 @@ function storage(url: string, init: RequestInit, calls: string[]): Response {
 // événements donnés, puis les réponses aux appels suivants. Le signal d'arrêt
 // arrive pendant la synchronisation.
 export function matrixRuntime(events: unknown[] = [MENTION]): BotRuntime & {
-  lines: unknown[];
+  lines: BotLogLine[];
   urls: string[];
   api: ApiCall[];
   stored: string[];
 } {
-  const lines: unknown[] = [];
+  const lines: BotLogLine[] = [];
   const urls: string[] = [];
   const api: ApiCall[] = [];
   const stored: string[] = [];
@@ -140,12 +141,22 @@ export function matrixRuntime(events: unknown[] = [MENTION]): BotRuntime & {
     if (url.startsWith(STORAGE_URL)) return storage(url, init, stored);
     urls.push(url.replace(/\?.*/, ""));
     if (url.endsWith("/whoami")) {
-      return Response.json({ user_id: "@bot:matrix.test" });
+      return Response.json({
+        user_id: "@bot:matrix.test",
+        device_id: "BOTDEVICE",
+      });
+    }
+    if (url.endsWith("/keys/upload")) {
+      return Response.json({ one_time_key_counts: { signed_curve25519: 50 } });
+    }
+    if (url.endsWith("/keys/query")) {
+      return Response.json({ device_keys: {}, failures: {} });
     }
     if (url.includes("/sync")) {
       stop?.();
       return Response.json({
         next_batch: "s2",
+        device_one_time_keys_count: { signed_curve25519: 50 },
         rooms: {
           join: { "!equipe:matrix.test": { timeline: { events } } },
           invite: { "!equipe:matrix.test": {} },

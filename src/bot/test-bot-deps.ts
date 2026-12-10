@@ -1,9 +1,11 @@
 import { vi } from "vitest";
 import type { FetchedEvent } from "../lib/tchap-account";
 import type { BotAskOutcome, BotDeps } from "./bot-deps";
-import type { SyncBatch } from "./matrix-sync";
+import type { BotDevice } from "./crypto-device";
+import type { SyncBatch, SyncCryptoChanges } from "./matrix-sync";
 
 export const BOT = "@bot:matrix.test";
+export const DEVICE = "BOTDEVICE";
 export const ROOM = "!equipe:matrix.test";
 export const HANDLED_AT = new Date("2026-12-09T10:00:00Z");
 
@@ -109,11 +111,34 @@ function fakeDeliveryDeps(
   };
 }
 
+export const NO_CRYPTO_CHANGES: SyncCryptoChanges = {
+  toDeviceEvents: [],
+  changedUserIds: [],
+  leftUserIds: [],
+  oneTimeKeyCounts: {},
+  unusedFallbackKeyTypes: undefined,
+};
+
 export function batch(
   nextBatch: string,
   overrides: Partial<SyncBatch> = {},
 ): SyncBatch {
-  return { nextBatch, events: [], invitedRoomIds: [], ...overrides };
+  return {
+    nextBatch,
+    events: [],
+    invitedRoomIds: [],
+    crypto: NO_CRYPTO_CHANGES,
+    ...overrides,
+  };
+}
+
+// Un appareil qui accepte chaque lot ; son instantané est `instantané`.
+export function fakeDevice(): BotDevice {
+  return {
+    identityKey: "cle-identite",
+    receiveSync: vi.fn(async () => {}),
+    snapshot: vi.fn(async () => ({ deviceId: DEVICE, store: "instantané" })),
+  };
 }
 
 // Un faux environnement qui trace chaque appel, rejoue les lots de `/sync`
@@ -129,7 +154,8 @@ export function fakeDeps(
   const trace: unknown[] = [];
   return {
     trace,
-    whoAmI: async () => BOT,
+    whoAmI: async () => ({ userId: BOT, deviceId: DEVICE }),
+    openDevice: vi.fn(async () => fakeDevice()),
     sync: vi.fn(async (since: string | undefined) => {
       trace.push(["sync", since]);
       // `shouldStop` arrête la boucle avant que la liste soit vide.
@@ -162,9 +188,9 @@ export function fakeDeps(
     ...fakeReportDeps(trace),
     ...fakeDeliveryDeps(trace),
     ask: fakeAsk(trace),
-    readSyncToken: async () => token,
-    writeSyncToken: vi.fn(async (value: string) => {
-      trace.push(["token", value]);
+    readCryptoState: async () => ({ token, device: undefined }),
+    writeCryptoState: vi.fn<BotDeps["writeCryptoState"]>(async (state) => {
+      trace.push(["state", state.token]);
     }),
     recordAudit: vi.fn(async (row) => {
       trace.push(["audit", row]);
