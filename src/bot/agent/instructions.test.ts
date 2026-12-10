@@ -64,6 +64,7 @@ describe("askInstructions", () => {
     expect(instructions.startsWith(soul)).toBe(true);
     expect(soul).toContain("Tu t’appelles Doli");
     expect(soul).toContain("Ne dis jamais que tu ne peux pas recevoir de ZIP");
+    expect(soul).toContain("dis simplement « je ne sais pas »");
   });
 
   it("lie les pages citées à l'adresse du site", () => {
