@@ -5,8 +5,6 @@ export interface OnlineDepartment {
   code: string;
   name: string;
   notebookCount: number;
-  // Mois de la dernière mise en ligne, heure de Paris : « 2027-04 ».
-  lastPublishedMonth: string;
 }
 
 export const PUBLICATION_STATUSES = ["online", "upcoming", "missing"] as const;

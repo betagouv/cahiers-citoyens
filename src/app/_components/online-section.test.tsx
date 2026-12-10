@@ -25,25 +25,21 @@ const ONLINE: OnlineDepartment[] = [
     code: "25",
     name: "Doubs",
     notebookCount: 2,
-    lastPublishedMonth: "2027-03",
   },
   {
     code: "04",
     name: "Alpes-de-Haute-Provence",
     notebookCount: 1,
-    lastPublishedMonth: "2027-04",
   },
   {
     code: "971",
     name: "Guadeloupe",
     notebookCount: 1,
-    lastPublishedMonth: "2027-04",
   },
   {
     code: "974",
     name: "La Réunion",
     notebookCount: 1200,
-    lastPublishedMonth: "2027-01",
   },
 ];
 
@@ -58,7 +54,6 @@ vi.mock("@/lib/online-departments", () => ({
     if (listOnline.fail) throw new Error("base injoignable");
     return ONLINE;
   },
-  countDepartments: async () => 101,
 }));
 
 function tagLabels(html: string): string[] {
@@ -74,10 +69,7 @@ describe("OnlineSection", () => {
 
     expect(map.received).toEqual([ONLINE]);
     expect(html).toContain(
-      "<strong>4 départements sur 101 ont leurs cahiers en ligne.</strong>",
-    );
-    expect(html).toContain(
-      "Sélectionnez un département sur la carte, ou cherchez une commune.",
+      "Les cahiers sont consultables aujourd’hui dans 2 départements et les outre-mer. Sélectionnez un département pour lire ses cahiers.",
     );
   });
 });
@@ -104,43 +96,38 @@ describe("OnlineSection sans base", () => {
 });
 
 describe("OnlineSectionView", () => {
-  it("étiquette les zones du dernier mois de mise en ligne, l'outre-mer regroupé", async () => {
-    const html = await renderToHtml(
-      <OnlineSectionView departments={ONLINE} departmentTotal={101} />,
-    );
+  it("étiquette toutes les zones en ligne, l'outre-mer regroupé", async () => {
+    const html = await renderToHtml(<OnlineSectionView departments={ONLINE} />);
 
-    expect(html).toContain("Mis en ligne en avril 2027");
+    expect(html).toContain("Lire les cahiers d’un département");
     expect(tagLabels(html)).toEqual([
       "Alpes-de-Haute-Provence (04) · 1 cahier",
+      "Doubs (25) · 2 cahiers",
       "Outre-mer · 1 201 cahiers",
     ]);
     expect(html).toMatch(/href="\/search\?place=971,974"[^>]*>Outre-mer/);
     expect(html).toMatch(
-      /href="\/publication"[^>]*>Voir les 4 départements en ligne et ceux à venir</,
+      /href="\/publication"[^>]*>Voir l’état de publication de tous les départements</,
     );
   });
 
   it("légende les deux statuts de la carte", async () => {
-    const html = await renderToHtml(
-      <OnlineSectionView departments={ONLINE} departmentTotal={101} />,
-    );
+    const html = await renderToHtml(<OnlineSectionView departments={ONLINE} />);
 
     expect(html).toContain("Cahiers en ligne");
     expect(html).toContain("Cahiers à venir");
   });
 
   it("reste lisible sans cahier publié : ni nombre nul, ni liste vide", async () => {
-    const html = await renderToHtml(
-      <OnlineSectionView departments={[]} departmentTotal={101} />,
-    );
+    const html = await renderToHtml(<OnlineSectionView departments={[]} />);
 
     expect(html).toContain("Aucun cahier n’est encore consultable.");
     expect(html).not.toContain("0 département");
     expect(html).not.toContain("fr-tags-group");
-    expect(html).not.toContain("Mis en ligne en");
+    expect(html).not.toContain("Lire les cahiers d’un département");
     expect(html).not.toContain("Sélectionnez un département");
     expect(html).toMatch(
-      /href="\/publication"[^>]*>Voir les départements à venir</,
+      /href="\/publication"[^>]*>Voir l’état de publication de tous les départements</,
     );
   });
 });

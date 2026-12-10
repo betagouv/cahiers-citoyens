@@ -1,26 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { OnlineDepartment } from "./departments";
-import {
-  areaHref,
-  areaHrefByCode,
-  latestAreas,
-  publishedAreas,
-} from "./published-areas";
+import { areaHref, areaHrefByCode, publishedAreas } from "./published-areas";
 
 function online(
   code: string,
   name: string,
   notebookCount = 1,
-  lastPublishedMonth = "2027-03",
 ): OnlineDepartment {
-  return { code, name, notebookCount, lastPublishedMonth };
+  return { code, name, notebookCount };
 }
 
 const DEPARTMENTS = [
-  online("972", "Martinique", 2, "2027-04"),
+  online("972", "Martinique", 2),
   online("25", "Doubs", 199),
   online("971", "Guadeloupe", 3),
-  online("04", "Alpes-de-Haute-Provence", 86, "2027-04"),
+  online("04", "Alpes-de-Haute-Provence", 86),
   online("93", "Seine-Saint-Denis"),
 ];
 
@@ -32,28 +26,24 @@ describe("publishedAreas", () => {
         label: "Alpes-de-Haute-Provence (04)",
         codes: ["04"],
         notebookCount: 86,
-        lastPublishedMonth: "2027-04",
       },
       {
         name: "Doubs",
         label: "Doubs (25)",
         codes: ["25"],
         notebookCount: 199,
-        lastPublishedMonth: "2027-03",
       },
       {
         name: "Outre-mer",
         label: "Outre-mer",
         codes: ["971", "972"],
         notebookCount: 5,
-        lastPublishedMonth: "2027-04",
       },
       {
         name: "Seine-Saint-Denis",
         label: "Seine-Saint-Denis (93)",
         codes: ["93"],
         notebookCount: 1,
-        lastPublishedMonth: "2027-03",
       },
     ]);
   });
@@ -68,30 +58,6 @@ describe("publishedAreas", () => {
 
   it("ne donne aucune zone sans cahier publié", () => {
     expect(publishedAreas([])).toEqual([]);
-  });
-});
-
-describe("latestAreas", () => {
-  it("garde les zones mises en ligne le mois de la dernière publication", () => {
-    const latest = latestAreas(publishedAreas(DEPARTMENTS));
-    expect(latest?.month).toBe("2027-04");
-    expect(latest?.areas.map((area) => area.name)).toEqual([
-      "Alpes-de-Haute-Provence",
-      "Outre-mer",
-    ]);
-  });
-
-  it("date l'outre-mer de sa dernière mise en ligne", () => {
-    const [overseas] = publishedAreas([
-      online("971", "Guadeloupe", 1, "2027-01"),
-      online("974", "La Réunion", 1, "2027-05"),
-      online("972", "Martinique", 1, "2027-02"),
-    ]);
-    expect(overseas.lastPublishedMonth).toBe("2027-05");
-  });
-
-  it("ne donne rien sans zone en ligne", () => {
-    expect(latestAreas([])).toBeUndefined();
   });
 });
 

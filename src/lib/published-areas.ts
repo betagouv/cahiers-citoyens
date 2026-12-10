@@ -7,15 +7,14 @@ export interface PublishedArea {
   label: string;
   codes: readonly string[];
   notebookCount: number;
-  lastPublishedMonth: string;
 }
 
 const OVERSEAS_NAME = "Outre-mer";
 
-function overseasArea([first, ...others]: readonly OnlineDepartment[]):
-  PublishedArea | undefined {
-  if (first === undefined) return undefined;
-  const overseas = [first, ...others];
+function overseasArea(
+  overseas: readonly OnlineDepartment[],
+): PublishedArea | undefined {
+  if (overseas.length === 0) return undefined;
   return {
     name: OVERSEAS_NAME,
     label: OVERSEAS_NAME,
@@ -23,13 +22,6 @@ function overseasArea([first, ...others]: readonly OnlineDepartment[]):
     notebookCount: overseas.reduce(
       (sum, department) => sum + department.notebookCount,
       0,
-    ),
-    lastPublishedMonth: others.reduce(
-      (latest, department) =>
-        department.lastPublishedMonth > latest
-          ? department.lastPublishedMonth
-          : latest,
-      first.lastPublishedMonth,
     ),
   };
 }
@@ -45,28 +37,12 @@ export function publishedAreas(
       label: `${department.name} (${department.code})`,
       codes: [department.code],
       notebookCount: department.notebookCount,
-      lastPublishedMonth: department.lastPublishedMonth,
     }));
   const overseas = overseasArea(
     departments.filter((department) => isOverseasDepartment(department.code)),
   );
   if (overseas !== undefined) areas.push(overseas);
   return areas.toSorted((a, b) => a.name.localeCompare(b.name, "fr"));
-}
-
-// Les zones mises en ligne le mois de la dernière publication.
-export function latestAreas(
-  areas: readonly PublishedArea[],
-): { month: string; areas: PublishedArea[] } | undefined {
-  const month = areas
-    .map((area) => area.lastPublishedMonth)
-    .toSorted()
-    .at(-1);
-  if (month === undefined) return undefined;
-  return {
-    month,
-    areas: areas.filter((area) => area.lastPublishedMonth === month),
-  };
 }
 
 export function areaHref(area: Pick<PublishedArea, "codes">): string {

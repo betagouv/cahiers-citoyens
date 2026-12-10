@@ -15,10 +15,8 @@ vi.mock("@/lib/online-departments", () => ({
       code: "25",
       name: "Doubs",
       notebookCount: 2,
-      lastPublishedMonth: "2027-04",
     },
   ],
-  countDepartments: async () => 101,
 }));
 
 describe("Home", () => {
@@ -34,7 +32,9 @@ describe("Home", () => {
       /<h2[^>]*>Comment ces textes ont été transcrits<\/h2>/,
     );
     expect(html).toContain("Pas d’IA générative");
-    expect(html).toContain("1 département sur 101 a ses cahiers en ligne.");
+    expect(html).toContain(
+      "Les cahiers sont consultables aujourd’hui dans 1 département.",
+    );
     expect(html).toMatch(/href="\/search\?place=25"[^>]*>Doubs \(25\)/);
     expect(html).toContain("Pour bien lire les cahiers");
     expect(html).toMatch(/href="\/faq"/);
