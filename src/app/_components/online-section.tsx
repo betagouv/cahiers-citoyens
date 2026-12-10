@@ -13,16 +13,9 @@ import {
   PUBLICATION_STATUS_LABELS,
 } from "@/lib/departments";
 import { formatNumber } from "@/lib/format";
-import {
-  countDepartments,
-  listOnlineDepartments,
-} from "@/lib/online-departments";
-import {
-  onlineSummary,
-  publicationLinkLabel,
-  publishedMonthTitle,
-} from "@/lib/online-summary";
-import { areaHref, latestAreas, publishedAreas } from "@/lib/published-areas";
+import { listOnlineDepartments } from "@/lib/online-departments";
+import { onlineSummary } from "@/lib/online-summary";
+import { areaHref, publishedAreas } from "@/lib/published-areas";
 
 const legendPalette = mapPalette(fr.colors.decisions);
 
@@ -56,11 +49,10 @@ function MapLegend() {
   );
 }
 
-// Sans nombre (base injoignable), le lien ne compte rien.
-function PublicationLink({ online }: { online?: number }) {
+function PublicationLink() {
   return (
     <Link className={fr.cx("fr-link")} href="/publication">
-      {publicationLinkLabel(online)}
+      Voir l’état de publication de tous les départements
     </Link>
   );
 }
@@ -69,21 +61,21 @@ function notebookCountText(count: number): string {
   return count === 1 ? "1 cahier" : `${formatNumber(count)} cahiers`;
 }
 
-// Les zones mises en ligne le mois de la dernière publication.
-function LatestAreaTags({
+// Une étiquette par zone en ligne, l'outre-mer regroupé.
+function AreaTags({
   departments,
 }: {
   departments: readonly OnlineDepartment[];
 }) {
-  const latest = latestAreas(publishedAreas(departments));
-  if (latest === undefined) return <PublicationLink online={0} />;
+  const areas = publishedAreas(departments);
+  if (areas.length === 0) return <PublicationLink />;
   return (
     <>
       <h3 className="fr-mb-3v text-base leading-6 md:text-lg md:leading-7">
-        {publishedMonthTitle(latest.month)}
+        Lire les cahiers d’un département
       </h3>
       <ul className="fr-raw-list fr-mb-2w fr-mb-md-4w flex flex-wrap gap-2">
-        {latest.areas.map((area) => (
+        {areas.map((area) => (
           <li key={area.name} className="flex">
             <Tag linkProps={{ href: areaHref(area) }}>
               {`${area.label} · ${notebookCountText(area.notebookCount)}`}
@@ -91,7 +83,7 @@ function LatestAreaTags({
           </li>
         ))}
       </ul>
-      <PublicationLink online={departments.length} />
+      <PublicationLink />
     </>
   );
 }
@@ -136,39 +128,29 @@ const INTRO_TEXT = "fr-mb-0 md:text-lg md:leading-7";
 
 function OnlineIntro({
   departments,
-  departmentTotal,
 }: {
   departments: readonly OnlineDepartment[];
-  departmentTotal: number;
 }) {
-  const summary = onlineSummary(departments, departmentTotal);
-  if (departments.length === 0) return <p className={INTRO_TEXT}>{summary}</p>;
+  const summary = onlineSummary(departments);
   return (
     <p className={INTRO_TEXT}>
-      <strong>{summary}</strong>
-      <br />
-      Sélectionnez un département sur la carte, ou cherchez une commune.
+      {departments.length === 0
+        ? summary
+        : `${summary} Sélectionnez un département pour lire ses cahiers.`}
     </p>
   );
 }
 
 export function OnlineSectionView({
   departments,
-  departmentTotal,
 }: {
   departments: readonly OnlineDepartment[];
-  departmentTotal: number;
 }) {
   return (
     <OnlineLayout
-      intro={
-        <OnlineIntro
-          departments={departments}
-          departmentTotal={departmentTotal}
-        />
-      }
+      intro={<OnlineIntro departments={departments} />}
       map={<DepartmentMap departments={departments} />}
-      areas={<LatestAreaTags departments={departments} />}
+      areas={<AreaTags departments={departments} />}
     />
   );
 }
@@ -193,23 +175,19 @@ export function OnlineSectionFallback() {
 // s'affiche. Le détail de l'erreur reste dans les logs du serveur.
 export async function OnlineSection() {
   await connection();
-  const online = await readOnlineDepartments();
-  return online === undefined ? (
+  const departments = await readOnlineDepartments();
+  return departments === undefined ? (
     <OnlineSectionUnavailable />
   ) : (
-    <OnlineSectionView {...online} />
+    <OnlineSectionView departments={departments} />
   );
 }
 
 async function readOnlineDepartments(): Promise<
-  { departments: OnlineDepartment[]; departmentTotal: number } | undefined
+  OnlineDepartment[] | undefined
 > {
   try {
-    const [departments, departmentTotal] = await Promise.all([
-      listOnlineDepartments(),
-      countDepartments(),
-    ]);
-    return { departments, departmentTotal };
+    return await listOnlineDepartments();
   } catch (error) {
     console.error("Accueil : départements en ligne illisibles", error);
     return undefined;

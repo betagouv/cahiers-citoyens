@@ -111,13 +111,11 @@ describe("statusFeatureStates", () => {
           code: "04",
           name: "Alpes-de-Haute-Provence",
           notebookCount: 1,
-          lastPublishedMonth: "2027-04",
         },
         {
           code: "973",
           name: "Guyane",
           notebookCount: 2,
-          lastPublishedMonth: "2027-04",
         },
       ]),
     ).toEqual([

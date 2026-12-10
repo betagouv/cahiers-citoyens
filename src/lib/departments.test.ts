@@ -27,7 +27,6 @@ describe("departmentTooltip", () => {
         code: "25",
         name: "Doubs",
         notebookCount: 3,
-        lastPublishedMonth: "2027-04",
       }),
     ).toBe("Doubs (25) · 3 cahiers en ligne");
   });
