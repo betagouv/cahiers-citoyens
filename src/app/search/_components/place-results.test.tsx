@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { listMunicipalityNotebooks } from "@/lib/page-search/municipality-notebooks";
+import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
 import { findReaderPages } from "@/lib/page-search/reader-pages";
 import { renderToHtml } from "@/test/render";
-import { MunicipalityResults } from "./municipality-results";
+import { PlaceResults } from "./place-results";
+import { MAX_NOTEBOOK_TAGS } from "./results-toolbar";
 
-vi.mock("@/lib/page-search/municipality-notebooks", async (importOriginal) => ({
+vi.mock("@/lib/page-search/place-notebooks", async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import("@/lib/page-search/municipality-notebooks")
+    typeof import("@/lib/page-search/place-notebooks")
   >()),
-  listMunicipalityNotebooks: vi.fn(),
+  listPlaceNotebooks: vi.fn(),
 }));
 vi.mock("@/lib/page-search/reader-pages", () => ({
   findReaderPages: vi.fn(),
@@ -52,9 +53,8 @@ function render(props: {
   display?: "single" | "continuous";
 }) {
   return renderToHtml(
-    <MunicipalityResults
+    <PlaceResults
       place={pontarlier}
-      codes={codes}
       keyword={props.keyword ?? ""}
       pageIndex={props.pageIndex ?? 1}
       notebookId={props.notebookId ?? ""}
@@ -64,8 +64,8 @@ function render(props: {
 }
 
 beforeEach(() => {
-  vi.mocked(listMunicipalityNotebooks).mockReset();
-  vi.mocked(listMunicipalityNotebooks).mockResolvedValue([
+  vi.mocked(listPlaceNotebooks).mockReset();
+  vi.mocked(listPlaceNotebooks).mockResolvedValue([
     notebook("CC_A", "Cahier 1", 10),
     notebook("CC_B", "Cahier 2", 14),
   ]);
@@ -73,7 +73,7 @@ beforeEach(() => {
   vi.mocked(findReaderPages).mockResolvedValue([page]);
 });
 
-describe("MunicipalityResults", () => {
+describe("PlaceResults", () => {
   it("lit une page à la fois parmi toutes celles de la commune", async () => {
     const html = await render({ pageIndex: 15 });
 
@@ -130,7 +130,7 @@ describe("MunicipalityResults", () => {
   it("filtre sur le cahier choisi et pagine dans ses pages", async () => {
     const html = await render({ keyword: "retraite", notebookId: "CC_A" });
 
-    expect(listMunicipalityNotebooks).toHaveBeenCalledWith(codes, "retraite");
+    expect(listPlaceNotebooks).toHaveBeenCalledWith(codes, "retraite");
     expect(findReaderPages).toHaveBeenCalledWith(
       { place: codes, keyword: "retraite", notebookId: "CC_A" },
       0,
@@ -154,7 +154,7 @@ describe("MunicipalityResults", () => {
   });
 
   it("sans filtre ni pagination pour un cahier d'une page", async () => {
-    vi.mocked(listMunicipalityNotebooks).mockResolvedValue([
+    vi.mocked(listPlaceNotebooks).mockResolvedValue([
       notebook("CC_A", "Cahier 1", 1),
       notebook("CC_B", "Cahier 2", 0),
     ]);
@@ -171,7 +171,7 @@ describe("MunicipalityResults", () => {
   });
 
   it("nomme « 1 page » un cahier d'une seule page trouvée", async () => {
-    vi.mocked(listMunicipalityNotebooks).mockResolvedValue([
+    vi.mocked(listPlaceNotebooks).mockResolvedValue([
       notebook("CC_A", "Cahier 1", 1),
       notebook("CC_B", "Cahier 2", 3),
     ]);
@@ -194,7 +194,7 @@ describe("MunicipalityResults", () => {
   });
 
   it("explique l'absence de pages publiées", async () => {
-    vi.mocked(listMunicipalityNotebooks).mockResolvedValue([]);
+    vi.mocked(listPlaceNotebooks).mockResolvedValue([]);
 
     const html = await render({});
 
@@ -205,8 +205,49 @@ describe("MunicipalityResults", () => {
     expect(findReaderPages).not.toHaveBeenCalled();
   });
 
+  it("lit les pages d'un département dans le même lecteur", async () => {
+    const creuse = { kind: "departments", codes: ["23"] } as const;
+
+    const html = await renderToHtml(
+      <PlaceResults
+        place={{
+          codes: creuse,
+          label: "Creuse (23)",
+          displayName: "Creuse (23)",
+          pageCount: 24,
+        }}
+        keyword=""
+        pageIndex={1}
+        notebookId=""
+        display="single"
+      />,
+    );
+
+    expect(findReaderPages).toHaveBeenCalledWith(
+      { place: creuse, keyword: "", notebookId: "" },
+      0,
+      1,
+    );
+    expect(html).toContain("24 pages à Creuse (23)</h1>");
+    expect(html).toContain('href="/search/export?place=23"');
+    expect(html).toContain('href="/search?place=23&amp;page=2"');
+  });
+
+  it("ne liste pas les cahiers au-delà de `MAX_NOTEBOOK_TAGS`", async () => {
+    vi.mocked(listPlaceNotebooks).mockResolvedValue(
+      Array.from({ length: MAX_NOTEBOOK_TAGS + 1 }, (_, index) =>
+        notebook(`CC_${index}`, `Cahier ${index + 1}`, 2),
+      ),
+    );
+
+    const html = await render({});
+
+    expect(html).not.toContain("Tous les cahiers");
+    expect(html).toContain("26 pages à Pontarlier (25)");
+  });
+
   it("passe la main à `NotAWord` pour un mot absent de la commune", async () => {
-    vi.mocked(listMunicipalityNotebooks).mockResolvedValue([
+    vi.mocked(listPlaceNotebooks).mockResolvedValue([
       notebook("CC_A", "Cahier 1", 0),
     ]);
 

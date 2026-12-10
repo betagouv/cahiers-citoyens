@@ -1,10 +1,10 @@
-import type { MunicipalityNotebook } from "./municipality-notebooks";
+import type { PlaceNotebook } from "./place-notebooks";
 import type { ExportedPage } from "./reader-pages";
 
 export interface ExportContent {
   placeLabel: string;
   keyword: string;
-  notebooks: readonly Pick<MunicipalityNotebook, "id" | "label">[];
+  notebooks: readonly Pick<PlaceNotebook, "id" | "label">[];
   pages: readonly ExportedPage[];
 }
 

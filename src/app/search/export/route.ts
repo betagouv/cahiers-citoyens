@@ -3,23 +3,26 @@ import { exportFileName, exportText } from "@/lib/page-search/export-text";
 import { findPlace } from "@/lib/page-search/find-place";
 import { parseKeyword } from "@/lib/page-search/keyword";
 import {
-  listMunicipalityNotebooks,
+  listPlaceNotebooks,
   selectedNotebookId,
-} from "@/lib/page-search/municipality-notebooks";
-import { parsePlaceCodes } from "@/lib/page-search/place-codes";
+} from "@/lib/page-search/place-notebooks";
+import {
+  formatPlaceCodes,
+  parsePlaceCodes,
+} from "@/lib/page-search/place-codes";
 import { listReaderPages } from "@/lib/page-search/reader-pages";
 
-// Les pages d'une commune en texte brut, telles que les lit
-// `/search?place=<code INSEE>` : bouton « Exporter » des résultats.
+// Les pages d'une commune ou d'un département en texte brut, telles que les
+// lit `/search?place=<code>` : bouton « Exporter » des résultats.
 export async function GET(request: Request) {
   const codes = parsePlaceCodes(queryParam(request, "place"));
-  if (codes?.kind !== "municipality") return badRequest("Commune invalide");
+  if (codes === undefined) return badRequest("Lieu invalide");
   const place = await findPlace(codes);
   if (place === undefined) {
-    return new Response("Commune introuvable", { status: 404 });
+    return new Response("Lieu introuvable", { status: 404 });
   }
   const keyword = parseKeyword(queryParam(request, "q"));
-  const notebooks = await listMunicipalityNotebooks(codes, keyword);
+  const notebooks = await listPlaceNotebooks(codes, keyword);
   const pages = await listReaderPages({
     place: codes,
     keyword,
@@ -34,7 +37,7 @@ export async function GET(request: Request) {
   return new Response(text, {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${exportFileName(codes.code)}"`,
+      "Content-Disposition": `attachment; filename="${exportFileName(formatPlaceCodes(codes))}"`,
       "Cache-Control": "no-store",
     },
   });
