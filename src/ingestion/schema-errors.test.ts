@@ -56,6 +56,15 @@ describe("schemaErrorToPageError", () => {
     );
   });
 
+  it("nomme chacun des types admis", () => {
+    const error = ajvError("type", "/pages/0/lignes/0/transcription", {
+      type: ["string", "null"],
+    });
+    expect(schemaErrorToPageError(error).message).toBe(
+      "Le champ lignes.0.transcription doit être de type texte ou null.",
+    );
+  });
+
   it("signale un champ en trop", () => {
     const error = ajvError("additionalProperties", "/pages/0", {
       additionalProperty: "width",

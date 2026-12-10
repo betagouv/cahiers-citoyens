@@ -61,6 +61,21 @@ describe("parseNotebook, document valide", () => {
     expect(parse(withValue([...RING, 1], [904.5, 282.25])).ok).toBe(true);
     expect(parse(withValue([...LINE, "type_zone"], "Signature")).ok).toBe(true);
   });
+
+  it("accepte un hash et une ligne non transcrite, transcription à null", () => {
+    expect(parse(withValue(["hash"], "bfb90ea5")).ok).toBe(true);
+    const result = parse(withValue([...LINE, "transcription"], null));
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    expect(result.notebook.pages[0].lines[0].text).toBe("");
+  });
+
+  it("refuse une transcription qui n'est ni texte ni null", () => {
+    const result = parse(withValue([...LINE, "transcription"], 42));
+    if (result.ok) throw new Error("transcription numérique acceptée");
+    expect(result.errors.map(({ message }) => message)).toEqual([
+      "Le champ lignes.0.transcription doit être de type texte ou null.",
+    ]);
+  });
 });
 
 describe("parseNotebook, erreurs localisées", () => {

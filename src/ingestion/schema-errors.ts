@@ -14,6 +14,12 @@ function param(params: Record<string, unknown>, key: string): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
+// Un champ peut admettre plusieurs types : `["string", "null"]`.
+function typeLabel(type: unknown): string {
+  const types = Array.isArray(type) ? type.map(String) : [String(type)];
+  return types.map((name) => TYPE_LABELS[name] ?? name).join(" ou ");
+}
+
 function allowedValues(params: Record<string, unknown>): string {
   const values = params.allowedValues;
   return Array.isArray(values) ? values.map(String).join(", ") : "";
@@ -27,10 +33,8 @@ function invalidFieldMessage(
   switch (keyword) {
     case "const":
       return `${subject} doit valoir ${param(params, "allowedValue")}.`;
-    case "type": {
-      const type = param(params, "type");
-      return `${subject} doit être de type ${TYPE_LABELS[type] ?? type}.`;
-    }
+    case "type":
+      return `${subject} doit être de type ${typeLabel(params.type)}.`;
     case "minLength":
       return `${subject} ne doit pas être vide.`;
     case "enum":

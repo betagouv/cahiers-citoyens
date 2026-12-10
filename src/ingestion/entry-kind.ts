@@ -6,6 +6,8 @@ export type EntryKind =
   | { kind: "image"; id: NotebookId; page: number }
   | { kind: "rejected"; error: IngestError };
 
+export type NotebookEntryKind = Exclude<EntryKind, { kind: "rejected" }>;
+
 const JSON_NAME = /^(.+)\.json$/;
 // Le numéro de page est le dernier `_<n>` : `X_16116_3.png` est la page 3 de `X_16116`.
 const IMAGE_NAME = /^(.+)_([1-9][0-9]*)\.(png|jpg|jpeg)$/i;

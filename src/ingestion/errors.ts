@@ -27,6 +27,15 @@ export const INGEST_ERROR_CODES = [
   "invalid-image",
   "image-size-mismatch",
   "polygon-out-of-page",
+  // Dépôt rangé en dossiers, et son manifeste.
+  "mixed-layout",
+  "wrong-folder",
+  "missing-manifest",
+  "multiple-manifests",
+  "record-count-mismatch",
+  "indexed-notebook-missing",
+  "notebook-not-indexed",
+  "unsupported-action",
 ] as const;
 
 export type IngestErrorCode = (typeof INGEST_ERROR_CODES)[number];

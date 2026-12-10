@@ -85,8 +85,7 @@ describe("readArchiveContents, fichiers refusés", () => {
   it("refuse les noms interdits, les doublons et les fichiers inconnus", async () => {
     const contents = await read([
       { name: "../../escape.txt", bytes: "x" },
-      { name: "scans/", bytes: "", directory: true },
-      { name: "scans/CC_1_1.png", bytes: JPEG },
+      { name: "scans", bytes: "", mode: 0o40755 },
       { name: "CC_1_1.png", bytes: JPEG, mode: 0o120777 },
       { name: "notes.txt", bytes: "x" },
       { name: "notes.txt", bytes: "y" },
@@ -95,14 +94,13 @@ describe("readArchiveContents, fichiers refusés", () => {
     expect(contents.notebooks).toEqual([]);
     expect(contents.errors.map(({ code, file }) => ({ code, file }))).toEqual([
       { code: "invalid-entry-name", file: "../../escape.txt" },
-      { code: "nested-entry", file: "scans/" },
-      { code: "nested-entry", file: "scans/CC_1_1.png" },
+      { code: "nested-entry", file: "scans" },
       { code: "symlink-entry", file: "CC_1_1.png" },
       { code: "unlisted-file", file: "notes.txt" },
       { code: "duplicate-entry", file: "notes.txt" },
       { code: "invalid-notebook-id", file: "é.json" },
     ]);
-    expect(contents.errors[5].message).toBe(
+    expect(contents.errors[4].message).toBe(
       "notes.txt apparaît plusieurs fois dans le ZIP.",
     );
   });

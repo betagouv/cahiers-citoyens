@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkEntryHeader, printableName } from "./entry-name";
+import { checkEntryHeader, isDirectory, printableName } from "./entry-name";
 
 const FILE = 0o100644 << 16;
 
@@ -35,19 +35,21 @@ describe("checkEntryHeader", () => {
     expect(printableName("a\nb\u007f")).toBe("a\\x0ab\\x7f");
   });
 
-  it("refuse les dossiers et les sous-dossiers", () => {
-    expect(check("scans/")).toEqual({
-      file: "scans/",
-      code: "nested-entry",
-      message: "Fichier scans/ refusé : le ZIP ne doit contenir aucun dossier.",
-    });
-    expect(check("scans", 0o40755 << 16)?.code).toBe("nested-entry");
-    expect(check("scans/CC_1_1.png")).toEqual({
-      file: "scans/CC_1_1.png",
-      code: "nested-entry",
-      message:
-        "Fichier scans/CC_1_1.png refusé : tous les fichiers doivent être à la racine du ZIP.",
-    });
+  it("laisse passer les chemins, jugés par placeEntry", () => {
+    expect(check("CC_1/CC_1_1.png")).toBeNull();
+    expect(check("scans/")).toBeNull();
+  });
+
+  it("reconnaît un dossier à son nom ou à son mode", () => {
+    expect(isDirectory({ name: "scans/", externalFileAttributes: FILE })).toBe(
+      true,
+    );
+    expect(
+      isDirectory({ name: "scans", externalFileAttributes: 0o40755 << 16 }),
+    ).toBe(true);
+    expect(
+      isDirectory({ name: "CC_1.json", externalFileAttributes: FILE }),
+    ).toBe(false);
   });
 
   it("refuse un lien symbolique", () => {

@@ -55,6 +55,10 @@ Sans cet appel, ou s'il échoue, le dépôt est quand même traité dans l'heure
 
 ## 2. Contenu du ZIP
 
+Deux rangements sont admis. La plateforme les distingue d'elle-même : un ZIP dont un nom contient une barre oblique est rangé en dossiers, sinon il est à plat. Les deux donnent le même résultat.
+
+**À plat.** Tous les fichiers sont à la racine du ZIP, sans dossier.
+
 ```
 delivery-2026-11-24-0930.zip
 ├── CC_01500_190318_01004_MD_16116.json
@@ -65,13 +69,60 @@ delivery-2026-11-24-0930.zip
 └── …
 ```
 
-- Tous les fichiers sont à la racine du ZIP, sans dossier.
+**En dossiers.** Un manifeste à la racine, et un dossier par cahier, nommé d'après son identifiant.
+
+```
+delivery-2026-12-03-1000.zip
+├── 20261203_EPCC001.json
+├── CC_01500_190318_01004_MD_16116/
+│   ├── CC_01500_190318_01004_MD_16116.json
+│   ├── CC_01500_190318_01004_MD_16116_1.png
+│   └── CC_01500_190318_01004_MD_16116_3.png
+├── CC_02100_190211_02999_MD_20001/
+│   └── …
+└── …
+```
+
+- Un seul niveau de dossier. Un fichier du dossier `X/` appartient au cahier `X`.
+- La racine ne contient que le manifeste, un seul JSON. Mélanger les deux rangements (des cahiers à la racine, d'autres en dossiers) est refusé.
+
+Dans les deux rangements :
+
 - Chaque cahier a un fichier `<id_cahier>.json` et une image par page, nommée `<id_page>.<extension>`, soit `<id_cahier>_<numero_page>.png` : `CC_01500_190318_01004_MD_16116_3.png` est la page 3 de ce cahier.
 - L'identifiant du cahier ne change jamais pour un même cahier. Il ne contient que des lettres sans accent, des chiffres, `.`, `_` et `-`.
-- Le ZIP ne contient aucun autre fichier. Les noms ne contiennent ni `..`, ni barre oblique, ni barre oblique inverse, et aucun fichier n'est un lien symbolique.
+- Le ZIP ne contient aucun autre fichier. Les noms ne contiennent ni `..` ni barre oblique inverse, et aucun fichier n'est un lien symbolique.
 - Les images sont des JPEG ou des PNG. La plateforme reconnaît le type à ses premiers octets, pas à l'extension : un JPEG nommé `.png` est accepté. Les extensions admises sont `.png`, `.jpg` et `.jpeg`.
 - Les images sont stockées sans recompression (elles sont déjà compressées). Les JSON sont compressés (Deflate).
 - Le ZIP utilise ZIP64 dès qu'il dépasse 4 Go.
+
+### Manifeste
+
+Exemple (données fictives) :
+
+```json
+{
+  "schema_version": "1.0",
+  "hash": "bfb90ea59e57b0da8776f881825641beb87b11c9",
+  "delivery_id": "20261203_EPCC001",
+  "created_at": "2026-12-03",
+  "record_count": 2,
+  "index": {
+    "CC_01500_190318_01004_MD_16116": "publish",
+    "CC_02100_190211_02999_MD_20001": "publish"
+  }
+}
+```
+
+| Champ            | Type   | Signification                                                  |
+| ---------------- | ------ | -------------------------------------------------------------- |
+| `schema_version` | texte  | Version du format du manifeste                                 |
+| `hash`           | texte  | Facultatif. Pas encore vérifié : son calcul reste à documenter |
+| `delivery_id`    | texte  | Identifiant du dépôt chez Condorcet                            |
+| `created_at`     | texte  | Date de création du dépôt                                      |
+| `record_count`   | entier | Nombre de cahiers de l'index, au moins 1                       |
+| `index`          | objet  | Action demandée pour chaque cahier, par identifiant de cahier  |
+
+Aucun autre champ n'est admis. La plateforme vérifie que `record_count` vaut le nombre d'entrées de `index`, que `index` nomme exactement les dossiers du ZIP, ni plus ni moins, et que chaque action vaut `publish`. Seule `publish` est prise en charge pour l'instant : les retraits par le manifeste viendront quand leur format sera fixé (section 6).
 
 Un dépôt peut contenir un seul cahier ou plusieurs centaines. Il ne contient que les cahiers nouveaux ou modifiés, mais renvoyer un cahier inchangé ne pose aucun problème.
 
@@ -166,10 +217,13 @@ Chaque élément de `lignes` :
 | `id_ligne`      | texte   | Commence par `<id_page>_`                                                         |
 | `type_ligne`    | texte   | `manuscrite` ou `dactylographiee`                                                 |
 | `type_zone`     | texte   | Zone de la page, libre (`Corps de la contribution`…). `non renseigné` si inconnue |
-| `transcription` | texte   | Texte de la ligne, occulté comme l'image                                          |
+| `transcription` | texte   | Texte de la ligne, occulté comme l'image. `null` si la ligne n'est pas transcrite |
 | `polygone`      | GeoJSON | Contour de la ligne sur l'image, en pixels depuis le coin haut gauche             |
 
-Tous les champs sont obligatoires, aucun autre n'est admis. Le fichier est en UTF-8.
+Tous les champs sont obligatoires, sauf `hash`, et aucun autre n'est admis. Le fichier est en UTF-8.
+
+- `hash`, à la racine du JSON, est facultatif et ignoré : il n'entre ni dans le cahier publié ni dans son empreinte (section 5).
+- `transcription` vaut `null` quand la ligne n'est pas transcrite (tampon, passage illisible…). La plateforme la garde comme une ligne vide : son contour reste, sans texte. `null` et `""` donnent la même empreinte.
 
 ### Schéma JSON
 
@@ -182,6 +236,7 @@ Tous les champs sont obligatoires, aucun autre n'est admis. Le fichier est en UT
   "required": ["schema_version", "id_cahier", "metadonnees", "pages"],
   "properties": {
     "schema_version": { "type": "string", "minLength": 1 },
+    "hash": { "type": "string" },
     "id_cahier": { "type": "string", "minLength": 1 },
     "metadonnees": {
       "type": "object",
@@ -241,7 +296,7 @@ Tous les champs sont obligatoires, aucun autre n'est admis. Le fichier est en UT
                 "id_ligne": { "type": "string", "minLength": 1 },
                 "type_ligne": { "enum": ["manuscrite", "dactylographiee"] },
                 "type_zone": { "type": "string" },
-                "transcription": { "type": "string" },
+                "transcription": { "type": ["string", "null"] },
                 "polygone": {
                   "type": "object",
                   "additionalProperties": false,
@@ -288,9 +343,9 @@ La plateforme vérifie, pour chaque cahier :
 - aucun fichier n'est en trop : chaque image appartient à une page annoncée ;
 - chaque fichier s'extrait sans erreur (le ZIP contrôle chaque fichier par CRC32) ; un JSON pèse 20 Mo au plus.
 
-Pour le dépôt : le nom suit `delivery-AAAA-MM-JJ-HHMM.zip`, et les règles de la section 2 sur les noms (racine, ni `..`, ni barre oblique inverse, ni lien symbolique, aucun nom en double).
+Pour le dépôt : le nom suit `delivery-AAAA-MM-JJ-HHMM.zip`, les règles de la section 2 sur les noms (rangement, ni `..`, ni barre oblique inverse, ni lien symbolique, aucun nom en double), et pour un dépôt en dossiers celles du manifeste.
 
-Les fichiers sont rattachés à un cahier par leur nom : `X.json` décrit le cahier `X`, et l'image `X_3.png` est la page 3 du cahier `X`.
+Les fichiers sont rattachés à un cahier par leur nom : `X.json` décrit le cahier `X`, et l'image `X_3.png` est la page 3 du cahier `X`. En dossiers, ce cahier doit aussi être celui du dossier.
 
 **Tout ou rien.** Une seule erreur refuse le dépôt entier. Le rapport liste toutes les erreurs trouvées, pas seulement la première. Condorcet corrige et renvoie : les cahiers inchangés ne sont pas retraités.
 

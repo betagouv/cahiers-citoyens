@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Manifeste de dépôt Condorcet",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "delivery_id",
+    "created_at",
+    "record_count",
+    "index"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "minLength": 1 },
+    "hash": { "type": "string" },
+    "delivery_id": { "type": "string", "minLength": 1 },
+    "created_at": { "type": "string", "minLength": 1 },
+    "record_count": { "type": "integer", "minimum": 1 },
+    "index": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}
