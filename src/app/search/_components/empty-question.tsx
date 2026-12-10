@@ -11,8 +11,8 @@ export function EmptyQuestion() {
     <div className="fr-mt-4w">
       <p>
         Posez une question en langage courant : la recherche trouve les passages
-        des cahiers qui en parlent, même sans les mêmes mots, puis en rédige une
-        synthèse sourcée.
+        des cahiers qui en parlent, même sans les mêmes mots, et les affiche
+        tels qu&apos;ils sont écrits, sans les modifier ni les résumer.
       </p>
       <p className="fr-mb-1w">Par exemple :</p>
       <ul>

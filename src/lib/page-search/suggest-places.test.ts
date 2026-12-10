@@ -32,6 +32,7 @@ describe("suggestPlaces", () => {
         department_code: "16",
         department_name: "Charente",
         page_count: 1312,
+        contribution_count: 5,
       },
       {
         kind: "municipality",
@@ -40,6 +41,7 @@ describe("suggestPlaces", () => {
         department_code: "71",
         department_name: "Saône-et-Loire",
         page_count: 286,
+        contribution_count: 5,
       },
     ]);
 
@@ -51,6 +53,7 @@ describe("suggestPlaces", () => {
         departmentCode: "16",
         departmentName: "Charente",
         pageCount: 1312,
+        contributionCount: 5,
       },
       {
         kind: "municipality",
@@ -59,6 +62,7 @@ describe("suggestPlaces", () => {
         departmentCode: "71",
         departmentName: "Saône-et-Loire",
         pageCount: 286,
+        contributionCount: 5,
       },
     ]);
     const { sql, params } = query();
@@ -66,7 +70,10 @@ describe("suggestPlaces", () => {
     expect(sql).not.toContain("postal_codes");
     expect(sql).toContain("left join place_page_counts c on c.place = f.code");
     expect(sql).toContain(
-      "order by f.exact desc, page_count desc, f.population desc nulls last, f.name",
+      "left join place_contribution_counts cc on cc.place = f.code",
+    );
+    expect(sql).toContain(
+      "order by f.exact desc, page_count desc, contribution_count desc, f.population desc nulls last, f.name",
     );
     expect(params).toContain("char%");
     expect(params).toContain(true);
@@ -110,6 +117,7 @@ describe("suggestPlaces", () => {
         department_code: "01",
         department_name: "Ain",
         page_count: 3,
+        contribution_count: 5,
         current_name: "Culoz-Béon",
       },
     ]);
@@ -122,6 +130,7 @@ describe("suggestPlaces", () => {
         departmentCode: "01",
         departmentName: "Ain",
         pageCount: 3,
+        contributionCount: 5,
         currentName: "Culoz-Béon",
       },
     ]);

@@ -1,5 +1,6 @@
 import { parsePageNumber } from "@/lib/notebooks";
 import { parseKeyword } from "./keyword";
+import { type SearchSource, parseSearchSource } from "./search-source";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -11,6 +12,7 @@ export interface PageSearch {
   // Texte ou codes du lieu, tels que reçus ; vide : toute la France.
   place: string;
   keyword: string;
+  source: SearchSource;
   pageIndex: number;
   // Cahier choisi parmi ceux d'une commune (`?notebook=`) ; vide : tous.
   notebookId: string;
@@ -29,12 +31,13 @@ function firstValue(raw: string | string[] | undefined): string {
 // Le formulaire lieu et mot-clé envoie toujours `place`, même vide ; la barre
 // de recherche, `q` seul, pour une question en langage courant.
 export function parsePageSearch(params: SearchParams): PageSearch | undefined {
-  const { place, q, page, notebook, display } = params;
+  const { place, q, source, page, notebook, display } = params;
   if (place === undefined) return undefined;
   const notebookId = firstValue(notebook);
   return {
     place: firstValue(place),
     keyword: parseKeyword(q),
+    source: parseSearchSource(firstValue(source)),
     pageIndex: parsePageNumber(page),
     notebookId: notebookId.length > MAX_NOTEBOOK_ID_LENGTH ? "" : notebookId,
     display: firstValue(display) === "continuous" ? "continuous" : "single",
@@ -49,9 +52,11 @@ export function pageSearchHref(
   pageIndex: number,
   notebookId = "",
   display: ReaderDisplay = "single",
+  source: SearchSource = "all",
 ): string {
   const params = new URLSearchParams({ place: placeCode });
   if (keyword !== "") params.set("q", keyword);
+  if (source !== "all") params.set("source", source);
   if (notebookId !== "") params.set("notebook", notebookId);
   if (display === "continuous") params.set("display", display);
   if (pageIndex > 1) params.set("page", String(pageIndex));

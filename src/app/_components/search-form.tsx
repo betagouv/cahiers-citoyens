@@ -5,22 +5,29 @@ interface SearchFormProps {
   id: string;
   defaultValue?: string;
   big?: boolean;
+  label?: string;
 }
 
 // Balisage de la barre de recherche DSFR dans un vrai formulaire GET : le
 // composant SearchBar de react-dsfr navigue en JavaScript, alors qu'ici
 // `/search?q=…` doit marcher sans lui et se partager comme un lien.
-export function SearchForm({ id, defaultValue, big = false }: SearchFormProps) {
+export function SearchForm({
+  id,
+  defaultValue,
+  big = false,
+  label = "Rechercher dans les cahiers",
+}: SearchFormProps) {
   const inputId = `${id}-input`;
   return (
     <Form
       action="/search"
       role="search"
+      aria-label={label}
       id={id}
       className={fr.cx("fr-search-bar", big && "fr-search-bar--lg")}
     >
       <label className={fr.cx("fr-label")} htmlFor={inputId}>
-        Rechercher dans les cahiers
+        {label}
       </label>
       <input
         className={fr.cx("fr-input")}

@@ -132,6 +132,14 @@ scalingo run npm run db:seed
 - `--with-fake-notebooks` demande Bun et refuse `NODE_ENV=production` : il ne tourne jamais sur Scalingo. Sans `ALBERT_API_KEY`, les cahiers sont publiés mais le rapport d'ingestion signale les chunks non vectorisés et la commande sort en code 1.
 - Le `postdeploy` du `Procfile` lance `npm run db:migrate && npm run db:seed -- --if-empty` : un nouvel environnement (recette, review app) a son référentiel dès le premier déploiement, les suivants n'y touchent pas, sauf pour nommer les anciennes communes au premier déploiement qui suit la migration `0009`. Pour passer au millésime suivant, ou si ce rechargement a échoué (source indisponible, écrit dans les logs), relancer `db:seed` sans `--if-empty`.
 
+### Contributions du Grand Débat
+
+`scripts/import-debate.ts` charge l'export open data du Grand Débat national : les quatre fichiers de contributions en ligne (`democratie-et-citoyennete.csv`…) et les comptes rendus de réunions d'initiative locale (`cr-ril.csv`), rangés dans un même dossier. Il écrit les tables `debate_*` et écarte les contributions mises à la corbeille, les brouillons et les comptes rendus modérés. Relancé, il reprend sans doublon. Le référentiel géographique doit être chargé avant (`db:seed`). Les questionnaires rapides ne sont pas importés.
+
+```bash
+DATABASE_URL=postgres://localhost:5432/cahiers bun scripts/import-debate.ts <dossier de l'export>
+```
+
 ## Consulter les cahiers
 
 `/notebooks` liste les cahiers publiés, 20 par page, avec leur commune et leur nombre de pages. `/notebooks/<id>` affiche chaque page du cahier : son image à côté de sa transcription (l'une sous l'autre sous 768 px), sous une ancre `#page-<n>` que citent les deux recherches. Un index mène à chaque page. Les images portent leurs dimensions et se chargent au fil du défilement, sauf la première. Un id inconnu ou un cahier retiré répond 404 : `src/proxy.ts` vérifie que le cahier est publié avant le rendu. La vérification ne peut pas rester dans la page : avec Cache Components, le serveur envoie l'enveloppe statique précalculée (gabarit, en-tête) dès la requête, donc le statut 200 part avant que la page ne lise la base.
@@ -164,16 +172,16 @@ DATABASE_URL=… ALBERT_API_KEY=… bun scripts/search.ts "Il n'y a plus de méd
 
 La recherche par lieu et mot-clé de l'accueil (`/search?place=…&q=…`, suggestions et nombres de pages) est décrite dans [docs/search-by-place-and-keyword.md](docs/search-by-place-and-keyword.md).
 
-`/search?q=…` répond à une question à partir des cahiers (`src/lib/search/`) :
+`/search?q=…` cherche les pages des cahiers qui répondent à une question en langage courant (`src/lib/search/`). Rien n'est rédigé : les pages s'affichent telles que transcrites, comme dans la recherche par lieu.
 
 1. la question est vectorisée par `bge-m3` ;
 2. deux recherches tournent en SQL, chacune limitée à 30 passages : plein texte en OU sur les mots de la question (`chunks.search`, classée par `ts_rank`) et vectorielle (distance cosinus sur `chunks.embedding`). Leurs classements sont fusionnés par Reciprocal Rank Fusion (k = 60) ;
-3. `bge-reranker-v2-m3` reclasse les 30 candidats et garde les 5 meilleurs. Un passage noté sous 0,01 est écarté : une question hors sujet n'affiche alors aucune source ;
-4. le modèle de chat rédige une réponse en français, fondée sur ces seuls passages, avec des renvois [1] à [5] vers les sources affichées dessous.
+3. `bge-reranker-v2-m3` reclasse les 30 candidats et garde les 10 meilleurs. Un passage noté sous 0,01 est écarté : une question hors sujet n'affiche alors rien ;
+4. les pages citées par ces passages s'affichent dans l'ordre, une fois chacune (`passage-pages.ts`), avec les mots de la question qu'elles contiennent (même racine française, 3 lettres au moins), surlignés. Une page trouvée par le sens seul l'indique : les vecteurs comparent la phrase entière, sans mot à désigner.
 
-Chaque étape qui appelle Albert peut échouer sans faire tomber la page. Sans embedding, seule la recherche plein texte tourne ; sans reclassement, l'ordre de la fusion est gardé ; sans génération, la page affiche les sources seules. Un encadré signale chaque repli.
+Chaque étape qui appelle Albert peut échouer sans faire tomber la page. Sans embedding, seule la recherche plein texte tourne ; sans reclassement, l'ordre de la fusion est gardé. Un encadré signale la panne d'Albert ; une clé absente ne s'écrit que dans les logs.
 
-Variables : `ALBERT_API_KEY` (sans elle, la recherche se limite au plein texte), `ALBERT_BASE_URL` (facultative), `ALBERT_CHAT_MODEL` (facultative, `mistral-small-3-2-24b-instruct-2506` par défaut).
+Variables : `ALBERT_API_KEY` (sans elle, la recherche se limite au plein texte), `ALBERT_BASE_URL` (facultative).
 
 ## Signalements
 

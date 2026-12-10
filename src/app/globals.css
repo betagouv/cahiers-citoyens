@@ -62,8 +62,8 @@
   width: 1rem;
   height: 1rem;
   background-color: var(--background-active-blue-france);
-  -webkit-mask-image: url("/dsfr/icons/system/checkbox-circle-line.svg");
-  mask-image: url("/dsfr/icons/system/checkbox-circle-line.svg");
+  -webkit-mask-image: url("@codegouvfr/react-dsfr/dsfr/icons/system/checkbox-circle-line.svg");
+  mask-image: url("@codegouvfr/react-dsfr/dsfr/icons/system/checkbox-circle-line.svg");
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
 }

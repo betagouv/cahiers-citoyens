@@ -24,6 +24,7 @@ describe("pageSearchMetadata", () => {
       pageSearchMetadata({
         place: "71106",
         keyword: "",
+        source: "all",
         pageIndex: 1,
         notebookId: "",
         display: "single",
@@ -50,6 +51,7 @@ describe("pageSearchMetadata", () => {
     const metadata = await pageSearchMetadata({
       place: "01039",
       keyword: "",
+      source: "all",
       pageIndex: 1,
       notebookId: "",
       display: "single",
@@ -64,6 +66,7 @@ describe("pageSearchMetadata", () => {
     const metadata = await pageSearchMetadata({
       place: "71106",
       keyword: "retraite",
+      source: "all",
       pageIndex: 2,
       notebookId: "",
       display: "single",
@@ -77,6 +80,7 @@ describe("pageSearchMetadata", () => {
     const metadata = await pageSearchMetadata({
       place: "71106",
       keyword: "",
+      source: "all",
       pageIndex: 1,
       notebookId: "CC_A",
       display: "single",
@@ -89,6 +93,7 @@ describe("pageSearchMetadata", () => {
     const metadata = await pageSearchMetadata({
       place: "71106",
       keyword: "",
+      source: "all",
       pageIndex: 1,
       notebookId: "",
       display: "continuous",
@@ -106,6 +111,7 @@ describe("pageSearchMetadata", () => {
     const metadata = await pageSearchMetadata({
       place: "zzz",
       keyword: "",
+      source: "all",
       pageIndex: 1,
       notebookId: "",
       display: "single",

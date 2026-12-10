@@ -7,6 +7,9 @@ const searchNotebooks = vi.hoisted(() =>
   vi.fn<(question: string) => Promise<SearchOutcome>>(),
 );
 
+const findPassagePages = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/search/passage-pages", () => ({ findPassagePages }));
+
 vi.mock("./page-search-section", () => ({
   PageSearchSection: ({ search }: { search: { place: string } }) => (
     <p>Recherche par lieu {search.place}</p>
@@ -24,6 +27,7 @@ function render(q?: string | string[]): Promise<string> {
 
 beforeEach(() => {
   searchNotebooks.mockReset();
+  findPassagePages.mockReset();
 });
 
 describe("SearchSection", () => {
@@ -45,6 +49,36 @@ describe("SearchSection", () => {
     expect(html).toContain("ne répond à « médecin »");
     expect(html).not.toContain("Par exemple :");
     expect(html).not.toContain("Recherche des passages");
+    expect(findPassagePages).not.toHaveBeenCalled();
+  });
+
+  it("montre les pages des passages trouvés", async () => {
+    const passages = [
+      { id: 1, notebookId: "CC_1", page: 2, content: "Plus de médecin." },
+    ];
+    searchNotebooks.mockResolvedValue({
+      status: "found",
+      passages,
+      notices: [],
+    });
+    findPassagePages.mockResolvedValue([
+      {
+        notebookId: "CC_1",
+        number: 2,
+        width: 1200,
+        height: 1700,
+        text: "Plus de médecin au village.",
+        onlineVersion: null,
+        notebookLabel: "Charolles (71) : cahier citoyen",
+        matchedWords: ["médecin"],
+      },
+    ]);
+
+    const html = await render("médecin");
+
+    expect(findPassagePages).toHaveBeenCalledWith("médecin", passages);
+    expect(html).toContain("1 page des cahiers");
+    expect(html).toMatch(/Plus de <mark[^>]*>médecin<\/mark> au village\./);
   });
 });
 

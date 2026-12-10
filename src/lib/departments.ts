@@ -1,3 +1,5 @@
+import { formatNumber } from "./format";
+
 // Un département qui a au moins un cahier publié, tel que la page d'accueil le
 // reçoit du serveur (`listOnlineDepartments`) : de simples valeurs, pour
 // descendre jusqu'à la carte, composant client.
@@ -34,15 +36,24 @@ export function notebookCountLabel(count: number): string {
   return count === 1 ? "1 cahier en ligne" : `${count} cahiers en ligne`;
 }
 
-// L'infobulle de la carte : « Doubs (25) · 3 cahiers en ligne ».
+export function debateCountLabel(count: number): string {
+  return count === 1
+    ? "1 contribution du Grand Débat"
+    : `${formatNumber(count)} contributions du Grand Débat`;
+}
+
+// L'infobulle de la carte : « Doubs (25) · 3 cahiers en ligne », suivi des
+// contributions du Grand Débat quand il y en a.
 export function departmentTooltip(
   name: string,
   code: string,
   online: OnlineDepartment | undefined,
+  debateCount = 0,
 ): string {
   const availability =
     online === undefined
       ? PUBLICATION_STATUS_LABELS[offlineStatus(code)]
       : notebookCountLabel(online.notebookCount);
-  return `${name} (${code}) · ${availability}`;
+  const debate = debateCount > 0 ? ` · ${debateCountLabel(debateCount)}` : "";
+  return `${name} (${code}) · ${availability}${debate}`;
 }

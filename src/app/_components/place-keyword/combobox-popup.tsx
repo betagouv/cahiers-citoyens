@@ -13,7 +13,8 @@ interface ComboboxPopupProps {
   activeIndex: number;
   onChoose: (index: number) => void;
   emptyText: string | undefined;
-  footer: ReactNode;
+  // Encadré d'aide sous la liste ; aucun s'il est absent.
+  footer?: ReactNode;
 }
 
 // La liste de suggestions et son encadré d'aide, sous le champ. L'encadré est
@@ -32,7 +33,7 @@ export function ComboboxPopup({
   return (
     <div
       hidden={!expanded}
-      className="absolute inset-x-0 top-full z-[1000] bg-[var(--background-default-grey)] shadow-[var(--overlap-shadow)]"
+      className="absolute top-full left-0 z-[1000] w-[26rem] max-w-[calc(100vw-2rem)] min-w-full bg-[var(--background-default-grey)] shadow-[var(--overlap-shadow)]"
     >
       <ul
         id={`${id}-listbox`}
@@ -59,9 +60,11 @@ export function ComboboxPopup({
       {emptyText !== undefined && options.length === 0 && (
         <p className="fr-mb-0 px-4 py-3">{emptyText}</p>
       )}
-      <div className="fr-p-2w bg-[var(--background-alt-beige-gris-galet)]">
-        {footer}
-      </div>
+      {footer !== undefined && (
+        <div className="fr-p-2w bg-[var(--background-alt-beige-gris-galet)]">
+          {footer}
+        </div>
+      )}
     </div>
   );
 }

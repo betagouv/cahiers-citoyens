@@ -51,6 +51,7 @@ function render(props: {
   pageIndex?: number;
   notebookId?: string;
   display?: "single" | "continuous";
+  source?: "all" | "notebooks";
 }) {
   return renderToHtml(
     <PlaceResults
@@ -59,6 +60,7 @@ function render(props: {
       pageIndex={props.pageIndex ?? 1}
       notebookId={props.notebookId ?? ""}
       display={props.display ?? "single"}
+      source={props.source ?? "all"}
     />,
   );
 }
@@ -125,6 +127,16 @@ describe("PlaceResults", () => {
       'href="/search?place=25462&amp;notebook=CC_A&amp;display=continuous">Cahier 1 (10 pages)',
     );
     expect(html).toMatch(/checked="" value="continuous"/);
+  });
+
+  it("garde la source « Cahiers citoyens » dans ses liens", async () => {
+    vi.mocked(findReaderPages).mockResolvedValue([page]);
+
+    const html = await render({ source: "notebooks" });
+
+    expect(html).toContain(
+      'href="/search?place=25462&amp;source=notebooks&amp;notebook=CC_A">Cahier 1 (10 pages)',
+    );
   });
 
   it("filtre sur le cahier choisi et pagine dans ses pages", async () => {
@@ -220,6 +232,7 @@ describe("PlaceResults", () => {
         pageIndex={1}
         notebookId=""
         display="single"
+        source="all"
       />,
     );
 

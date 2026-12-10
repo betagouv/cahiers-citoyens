@@ -9,6 +9,8 @@ import {
   searchBreadcrumb,
 } from "@/lib/page-search/search-breadcrumb";
 import type { PageSearch } from "@/lib/page-search/search-params";
+import { onlyInDebate } from "@/lib/debate-search/only-in-debate";
+import { DebatePreview, DebateResults } from "./debate-results";
 import { PlaceResults } from "./place-results";
 import { PageResults } from "./page-results";
 import { resolvePlaceForRequest } from "./resolve-place";
@@ -32,30 +34,59 @@ async function municipalityDepartment(
   return { name: first.departmentName, code: first.departmentCode };
 }
 
-function Results({
+// Sous le titre des contributions, quand aucune page ne contient le mot.
+function notebooksNotice(keyword: string, placeLabel: string | undefined) {
+  const where = placeLabel === undefined ? "" : ` de ${placeLabel}`;
+  return `Aucune page des cahiers publiés${where} ne contient « ${keyword} ».`;
+}
+
+async function Results({
   place,
   search,
 }: {
   place: ResolvedPlace | undefined;
   search: PageSearch;
 }) {
-  if (place !== undefined) {
+  const debateFirst =
+    search.source === "all" &&
+    (await onlyInDebate(place?.codes, search.keyword));
+  if (search.source === "debate" || debateFirst) {
     return (
-      <PlaceResults
+      <DebateResults
         place={place}
         keyword={search.keyword}
         pageIndex={search.pageIndex}
-        notebookId={search.notebookId}
-        display={search.display}
+        notice={
+          debateFirst
+            ? notebooksNotice(search.keyword, place?.displayName)
+            : undefined
+        }
       />
     );
   }
   return (
-    <PageResults
-      place={place}
-      keyword={search.keyword}
-      pageIndex={search.pageIndex}
-    />
+    <>
+      {place === undefined ? (
+        <PageResults
+          place={place}
+          keyword={search.keyword}
+          pageIndex={search.pageIndex}
+          source={search.source}
+        />
+      ) : (
+        <PlaceResults
+          place={place}
+          keyword={search.keyword}
+          pageIndex={search.pageIndex}
+          notebookId={search.notebookId}
+          display={search.display}
+          source={search.source}
+        />
+      )}
+      {search.source === "all" && (
+        <DebatePreview place={place} keyword={search.keyword} />
+      )}
+    </>
   );
 }
 
@@ -75,7 +106,7 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
             propre à la recherche, les champs gardent les valeurs de la visite
             précédente au lieu de celles de l'URL. */}
         <HomeSearchForm
-          key={`${search.place}|${search.keyword}`}
+          key={`${search.place}|${search.keyword}|${search.source}`}
           id="search-pages"
           initialPlace={
             place === undefined
@@ -88,6 +119,7 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
           }
           initialPlaceText={search.place}
           initialKeyword={search.keyword}
+          initialSource={search.source}
         />
       </SearchBanner>
       <div className="fr-container fr-pt-4w fr-pb-7w">
@@ -108,8 +140,8 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
         )}
         {searching && (
           <Suspense
-            key={`${search.place}|${search.keyword}|${search.notebookId}|${search.display}|${search.pageIndex}`}
-            fallback={<p role="status">Recherche des pages…</p>}
+            key={`${search.place}|${search.keyword}|${search.source}|${search.notebookId}|${search.display}|${search.pageIndex}`}
+            fallback={<p role="status">Recherche en cours…</p>}
           >
             <Results place={place} search={search} />
           </Suspense>

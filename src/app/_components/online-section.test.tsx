@@ -14,8 +14,14 @@ const map = vi.hoisted(() => {
 
 // La carte, client et WebGL, a son propre test : on garde ce qu'elle reçoit.
 vi.mock("@/app/_components/department-map", () => ({
-  DepartmentMap: ({ departments }: { departments: unknown }) => {
-    map.received.push(departments);
+  DepartmentMap: ({
+    departments,
+    debateCounts,
+  }: {
+    departments: unknown;
+    debateCounts: unknown;
+  }) => {
+    map.received.push(departments, debateCounts);
     return null;
   },
 }));
@@ -56,6 +62,15 @@ vi.mock("@/lib/online-departments", () => ({
   },
 }));
 
+const debate = vi.hoisted(() => ({ fail: false }));
+
+vi.mock("@/lib/debate-search/debate-departments", () => ({
+  countDebateByDepartment: async () => {
+    if (debate.fail) throw new Error("table absente");
+    return { "25": 1200, "89": 3 };
+  },
+}));
+
 function tagLabels(html: string): string[] {
   return [...html.matchAll(/class="fr-tag"[^>]*>([^<]+)</g)].map((match) =>
     match[1].replaceAll(/[\u00a0\u202f]/g, " "),
@@ -67,10 +82,26 @@ describe("OnlineSection", () => {
     map.received.length = 0;
     const html = await renderToHtml(<OnlineSection />);
 
-    expect(map.received).toEqual([ONLINE]);
-    expect(html).toContain(
-      "Les cahiers sont consultables aujourd’hui dans 2 départements et les outre-mer. Sélectionnez un département pour lire ses cahiers.",
+    expect(map.received).toEqual([ONLINE, { "25": 1200, "89": 3 }]);
+    expect(html.replaceAll("\u202f", " ")).toContain(
+      "Les cahiers sont consultables aujourd’hui dans 2 départements et les outre-mer. 1 203 contributions du Grand Débat national de 2019 sont aussi consultables. Sélectionnez un département pour lire ses contenus.",
     );
+  });
+
+  it("garde la carte des cahiers sans compte du Grand Débat", async () => {
+    debate.fail = true;
+    map.received.length = 0;
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const html = await renderToHtml(await OnlineSection());
+
+      expect(map.received).toEqual([ONLINE, {}]);
+      expect(html).not.toContain("Grand Débat");
+      expect(log).toHaveBeenCalledOnce();
+    } finally {
+      debate.fail = false;
+      log.mockRestore();
+    }
   });
 });
 
@@ -126,7 +157,17 @@ describe("OnlineSectionView", () => {
     expect(html).not.toContain("fr-tags-group");
     expect(html).not.toContain("Lire les cahiers d’un département");
     expect(html).not.toContain("Sélectionnez un département");
-    expect(html).toMatch(
+  });
+
+  it("invite à choisir un département qui n'a que des contributions", async () => {
+    const one = await renderToHtml(
+      <OnlineSectionView departments={[]} debateCounts={{ "89": 1 }} />,
+    );
+
+    expect(one).toContain(
+      "1 contribution du Grand Débat national de 2019 est aussi consultable. Sélectionnez un département",
+    );
+    expect(one).toMatch(
       /href="\/publication"[^>]*>Voir l’état de publication de tous les départements</,
     );
   });

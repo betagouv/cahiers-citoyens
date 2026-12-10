@@ -12,6 +12,10 @@ import {
   type PublicationStatus,
   PUBLICATION_STATUS_LABELS,
 } from "@/lib/departments";
+import {
+  type DebateCounts,
+  countDebateByDepartment,
+} from "@/lib/debate-search/debate-departments";
 import { formatNumber } from "@/lib/format";
 import { listOnlineDepartments } from "@/lib/online-departments";
 import { onlineSummary } from "@/lib/online-summary";
@@ -126,30 +130,50 @@ function OnlineLayout({ intro, map, areas }: OnlineLayoutProps) {
 // 16/24 sur mobile, 18/28 sur grand écran.
 const INTRO_TEXT = "fr-mb-0 md:text-lg md:leading-7";
 
+// « 576 812 contributions du Grand Débat national de 2019 sont aussi
+// consultables. » ; rien sans contribution.
+function debateSentence(debateCounts: DebateCounts): string {
+  const total = Object.values(debateCounts).reduce((sum, n) => sum + n, 0);
+  if (total === 0) return "";
+  return total === 1
+    ? " 1 contribution du Grand Débat national de 2019 est aussi consultable."
+    : ` ${formatNumber(total)} contributions du Grand Débat national de 2019 sont aussi consultables.`;
+}
+
 function OnlineIntro({
   departments,
+  debateCounts,
 }: {
   departments: readonly OnlineDepartment[];
+  debateCounts: DebateCounts;
 }) {
-  const summary = onlineSummary(departments);
+  const summary = onlineSummary(departments) + debateSentence(debateCounts);
+  const browsable =
+    departments.length > 0 || Object.keys(debateCounts).length > 0;
   return (
     <p className={INTRO_TEXT}>
-      {departments.length === 0
-        ? summary
-        : `${summary} Sélectionnez un département pour lire ses cahiers.`}
+      {browsable
+        ? `${summary} Sélectionnez un département pour lire ses contenus.`
+        : summary}
     </p>
   );
 }
 
 export function OnlineSectionView({
   departments,
+  debateCounts = {},
 }: {
   departments: readonly OnlineDepartment[];
+  debateCounts?: DebateCounts;
 }) {
   return (
     <OnlineLayout
-      intro={<OnlineIntro departments={departments} />}
-      map={<DepartmentMap departments={departments} />}
+      intro={
+        <OnlineIntro departments={departments} debateCounts={debateCounts} />
+      }
+      map={
+        <DepartmentMap departments={departments} debateCounts={debateCounts} />
+      }
       areas={<AreaTags departments={departments} />}
     />
   );
@@ -175,12 +199,25 @@ export function OnlineSectionFallback() {
 // s'affiche. Le détail de l'erreur reste dans les logs du serveur.
 export async function OnlineSection() {
   await connection();
-  const departments = await readOnlineDepartments();
+  const [departments, debateCounts] = await Promise.all([
+    readOnlineDepartments(),
+    readDebateCounts(),
+  ]);
   return departments === undefined ? (
     <OnlineSectionUnavailable />
   ) : (
-    <OnlineSectionView departments={departments} />
+    <OnlineSectionView departments={departments} debateCounts={debateCounts} />
   );
+}
+
+// Sans compte du Grand Débat, la carte reste celle des cahiers.
+async function readDebateCounts(): Promise<DebateCounts> {
+  try {
+    return await countDebateByDepartment();
+  } catch (error) {
+    console.error("Accueil : contributions du Grand Débat illisibles", error);
+    return {};
+  }
 }
 
 async function readOnlineDepartments(): Promise<

@@ -31,6 +31,15 @@ describe("departmentTooltip", () => {
     ).toBe("Doubs (25) · 3 cahiers en ligne");
   });
 
+  it("ajoute les contributions du Grand Débat quand il y en a", () => {
+    expect(departmentTooltip("Yonne", "89", undefined, 1)).toBe(
+      "Yonne (89) · Cahiers à venir · 1 contribution du Grand Débat",
+    );
+    expect(departmentTooltip("Yonne", "89", undefined, 0)).toBe(
+      "Yonne (89) · Cahiers à venir",
+    );
+  });
+
   it("annonce à venir un département sans cahier publié", () => {
     expect(departmentTooltip("Paris", "75", undefined)).toBe(
       "Paris (75) · Cahiers à venir",

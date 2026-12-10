@@ -1,38 +1,21 @@
 import type { AlbertClient } from "../albert";
-import { chatModelName, getAlbert } from "./albert-config";
+import { getAlbert } from "./albert-config";
 import { fuseRankings } from "./fusion";
-import { buildAnswerMessages } from "./prompt";
 import { type Candidate, searchByVector, searchFullText } from "./retrieval";
 
 export const MAX_QUESTION_LENGTH = 500;
 export const CANDIDATE_COUNT = 30;
-export const SOURCE_COUNT = 5;
+export const PASSAGE_COUNT = 10;
 // Score du reclasseur (0 à 1) sous lequel un passage ne répond pas à la
 // question : la recherche vectorielle renvoie toujours des voisins, même
 // pour une question hors sujet, qui obtiennent alors moins de 0,001.
 export const MIN_RELEVANCE = 0.01;
 
-export interface Source extends Candidate {
-  number: number;
-}
-
 export type SearchOutcome =
   | { status: "no-results"; notices: string[] }
-  | {
-      status: "answered";
-      answer: string;
-      chatModel: string;
-      sources: Source[];
-      notices: string[];
-    }
-  | {
-      status: "sources-only";
-      reason: string;
-      sources: Source[];
-      notices: string[];
-    };
+  | { status: "found"; passages: Candidate[]; notices: string[] };
 
-// Albert configuré et question vectorisée : reclassement et réponse possibles.
+// Albert configuré et question vectorisée : reclassement possible.
 interface SemanticSearch {
   albert: AlbertClient;
   vector: number[];
@@ -54,9 +37,11 @@ async function embedQuestion(
   notices: string[],
 ): Promise<SemanticSearch | undefined> {
   const albert = getAlbert();
+  // Sans clé, c'est la configuration du serveur, pas un incident à montrer
+  // au visiteur : on le dit dans les logs et on cherche les mots seuls.
   if (albert === undefined) {
-    notices.push(
-      "La recherche par le sens n'est pas configurée : seuls les mots de la question ont été cherchés.",
+    console.warn(
+      "Recherche : ALBERT_API_KEY absente, recherche par les mots seulement",
     );
     return undefined;
   }
@@ -95,13 +80,13 @@ async function selectBest(
   semantic: SemanticSearch | undefined,
   notices: string[],
 ): Promise<Candidate[]> {
-  const fallback = candidates.slice(0, SOURCE_COUNT);
+  const fallback = candidates.slice(0, PASSAGE_COUNT);
   if (semantic === undefined) return fallback;
   try {
     const ranked = await semantic.albert.rerank(
       question,
       candidates.map((candidate) => candidate.content),
-      SOURCE_COUNT,
+      PASSAGE_COUNT,
     );
     return ranked
       .filter(({ relevanceScore }) => relevanceScore >= MIN_RELEVANCE)
@@ -115,48 +100,10 @@ async function selectBest(
   }
 }
 
-async function answerFromSources(
-  question: string,
-  sources: Source[],
-  semantic: SemanticSearch | undefined,
-  notices: string[],
-): Promise<SearchOutcome> {
-  if (semantic === undefined) {
-    return {
-      status: "sources-only",
-      reason:
-        "La réponse rédigée n'est pas disponible pour le moment. Voici les passages les plus proches de votre question.",
-      sources,
-      notices,
-    };
-  }
-  try {
-    const answer = await semantic.albert.chat(
-      buildAnswerMessages(question, sources),
-    );
-    return {
-      status: "answered",
-      answer,
-      chatModel: chatModelName(),
-      sources,
-      notices,
-    };
-  } catch (error) {
-    logFailure("génération", error);
-    return {
-      status: "sources-only",
-      reason:
-        "Le service de rédaction des réponses est momentanément indisponible. Voici les passages les plus proches de votre question.",
-      sources,
-      notices,
-    };
-  }
-}
-
-// Embedding de la question, recherche hybride, reclassement, puis réponse
-// rédigée à partir des 5 meilleurs passages. Chaque appel à Albert peut
-// échouer sans faire tomber la page : on se replie sur ce qui reste (plein
-// texte seul, ordre RRF, sources sans réponse) et on le signale.
+// Embedding de la question, recherche hybride, puis reclassement : les
+// passages sortent tels qu'ils sont dans les cahiers, sans texte rédigé.
+// Chaque appel à Albert peut échouer sans faire tomber la page : on se replie
+// sur ce qui reste (plein texte seul, ordre RRF) et on le signale.
 export async function searchNotebooks(
   question: string,
 ): Promise<SearchOutcome> {
@@ -164,11 +111,7 @@ export async function searchNotebooks(
   const semantic = await embedQuestion(question, notices);
   const candidates = await findCandidates(question, semantic);
   if (candidates.length === 0) return { status: "no-results", notices };
-  const best = await selectBest(question, candidates, semantic, notices);
-  if (best.length === 0) return { status: "no-results", notices };
-  const sources = best.map((candidate, index) => ({
-    ...candidate,
-    number: index + 1,
-  }));
-  return answerFromSources(question, sources, semantic, notices);
+  const passages = await selectBest(question, candidates, semantic, notices);
+  if (passages.length === 0) return { status: "no-results", notices };
+  return { status: "found", passages, notices };
 }

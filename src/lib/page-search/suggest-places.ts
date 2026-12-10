@@ -13,6 +13,7 @@ interface PlaceRow extends Record<string, unknown> {
   department_code: string;
   department_name: string | null;
   page_count: number;
+  contribution_count: number;
   // Vide hors des anciennes communes.
   current_name: string;
 }
@@ -87,7 +88,8 @@ function formerMunicipalities(input: PlaceInput, pattern: string): SQL {
 
 // Départements, communes actuelles et anciennes, y compris ceux sans page
 // publiée (« À venir ») : d'abord le département dont le code ou le nom est
-// exactement la saisie, puis par nombre de pages, puis par population (une
+// exactement la saisie, puis par nombre de pages, de contributions du Grand
+// Débat, puis par population (une
 // ancienne commune n'en a plus : elle passe après les communes actuelles sans
 // page).
 export function placeSuggestionsQuery(input: PlaceInput): SQL {
@@ -112,10 +114,13 @@ export function placeSuggestionsQuery(input: PlaceInput): SQL {
     )
     select f.kind, f.code, f.name, f.department_code, f.department_name,
       coalesce(c.page_count, 0) as page_count,
+      coalesce(cc.contribution_count, 0) as contribution_count,
       coalesce(f.current_name, '') as current_name
     from found f
     left join place_page_counts c on c.place = f.code
-    order by f.exact desc, page_count desc, f.population desc nulls last, f.name
+    left join place_contribution_counts cc on cc.place = f.code
+    order by f.exact desc, page_count desc, contribution_count desc,
+      f.population desc nulls last, f.name
     limit ${MAX_PLACE_SUGGESTIONS}`;
 }
 
@@ -126,6 +131,7 @@ function toSuggestion(row: PlaceRow): PlaceSuggestion {
     departmentCode: row.department_code,
     departmentName: row.department_name,
     pageCount: row.page_count,
+    contributionCount: row.contribution_count,
   };
   if (row.kind === "formerMunicipality") {
     return {

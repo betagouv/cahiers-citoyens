@@ -17,9 +17,11 @@ import {
   type ReaderDisplay,
   pageSearchHref,
 } from "@/lib/page-search/search-params";
+import type { SearchSource } from "@/lib/page-search/search-source";
 import { NoPages } from "./no-pages";
 import { NotAWord } from "./not-a-word";
 import { ReaderPageCard } from "./reader-page-card";
+import { ReadingNotice } from "./reading-notice";
 import { ResultsFilter, ResultsHeader } from "./results-toolbar";
 
 // Pages lues par écran : une, ou dix à la suite.
@@ -34,26 +36,7 @@ interface PlaceResultsProps {
   pageIndex: number;
   notebookId: string;
   display: ReaderDisplay;
-}
-
-function ReadingNotice() {
-  return (
-    <p className="fr-text--sm fr-mb-2w flex items-start gap-2">
-      <span
-        aria-hidden="true"
-        className={`${fr.cx("fr-icon-information-line", "fr-icon--sm")} flex h-6 shrink-0 items-center`}
-      />
-      <span>
-        Vous lisez la transcription des pages manuscrites.{" "}
-        <Link
-          href="/understanding"
-          className="text-[var(--text-action-high-blue-france)]"
-        >
-          Comprendre les cahiers
-        </Link>
-      </span>
-    </p>
-  );
+  source: SearchSource;
 }
 
 interface ReaderProps {
@@ -114,6 +97,7 @@ interface ReaderSectionProps {
   notebooks: readonly PlaceNotebook[];
   notebookId: string;
   display: ReaderDisplay;
+  source: SearchSource;
   title: string;
 }
 
@@ -126,6 +110,7 @@ function ReaderSection({
   notebooks,
   notebookId,
   display,
+  source,
   title,
 }: ReaderSectionProps) {
   const selected = selectedNotebookId(notebooks, notebookId);
@@ -135,7 +120,7 @@ function ReaderSection({
   const screens = Math.ceil(shown / PAGES_PER_SCREEN[display]);
   const placeCode = formatPlaceCodes(codes);
   function pageHref(page: number): string {
-    return pageSearchHref(placeCode, keyword, page, selected, display);
+    return pageSearchHref(placeCode, keyword, page, selected, display, source);
   }
   return (
     <>
@@ -151,6 +136,7 @@ function ReaderSection({
         placeCode={placeCode}
         keyword={keyword}
         display={display}
+        source={source}
       />
       <div className="bg-[var(--background-alt-brown-opera)] px-4 pt-4 pb-8 md:px-8">
         <ReadingNotice />
@@ -186,6 +172,7 @@ export async function PlaceResults({
   pageIndex,
   notebookId,
   display,
+  source,
 }: PlaceResultsProps) {
   const { codes } = place;
   const notebooks = await listPlaceNotebooks(codes, keyword);
@@ -218,6 +205,7 @@ export async function PlaceResults({
           notebooks={notebooks}
           notebookId={notebookId}
           display={display}
+          source={source}
           title={title}
         />
       )}

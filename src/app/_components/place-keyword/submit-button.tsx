@@ -3,6 +3,7 @@ import {
   type PageCountState,
   submitLabel,
 } from "@/lib/page-search/submit-label";
+import type { SearchSource } from "@/lib/page-search/search-source";
 
 // Roue de chargement décorative : le libellé « Voir les pages » dit déjà
 // que le nombre arrive.
@@ -27,15 +28,21 @@ function Spinner() {
   );
 }
 
-export function SubmitButton({ count }: { count: PageCountState }) {
+export function SubmitButton({
+  count,
+  source,
+}: {
+  count: PageCountState;
+  source?: SearchSource;
+}) {
   return (
     <Button
       type="submit"
       size="large"
-      className="w-full justify-center md:w-auto md:min-w-[14.5rem]"
+      className="w-full justify-center xl:w-[19.5rem]"
     >
       {count.status === "loading" && <Spinner />}
-      {submitLabel(count)}
+      {submitLabel(count, source)}
     </Button>
   );
 }

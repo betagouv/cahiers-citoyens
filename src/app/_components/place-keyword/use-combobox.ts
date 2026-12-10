@@ -14,6 +14,8 @@ interface ComboboxOptions<Option> {
   options: readonly Option[];
   optionKey: (option: Option) => string;
   onSelect: (option: Option) => void;
+  // Vider le champ (croix ou Échap) ; à défaut, `onValueChange("")`.
+  onClear: (() => void) | undefined;
   // La liste s'ouvre aussi sans option, pour dire que rien ne correspond.
   showsEmpty: boolean;
   // Le champ, qui reprend le focus quand on le vide.
@@ -28,6 +30,7 @@ export function useCombobox<Option>({
   options,
   optionKey,
   onSelect,
+  onClear,
   showsEmpty,
   inputRef,
 }: ComboboxOptions<Option>) {
@@ -46,7 +49,8 @@ export function useCombobox<Option>({
 
   function clear() {
     setOpen(false);
-    onValueChange("");
+    if (onClear === undefined) onValueChange("");
+    else onClear();
     inputRef.current?.focus();
   }
 

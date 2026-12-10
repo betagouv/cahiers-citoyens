@@ -4,6 +4,7 @@ import {
   type ReaderDisplay,
   pageSearchHref,
 } from "@/lib/page-search/search-params";
+import type { SearchSource } from "@/lib/page-search/search-source";
 import { DisplayControl } from "./display-control";
 import { NotebookFilter } from "./notebook-filter";
 import { ShareButton } from "./share-button";
@@ -68,23 +69,25 @@ export function ResultsFilter({
   placeCode,
   keyword,
   display,
+  source,
 }: {
   notebooks: readonly PlaceNotebook[];
   selected: string;
   placeCode: string;
   keyword: string;
   display: ReaderDisplay;
+  source: SearchSource;
 }) {
   const withPages = notebooks.filter((notebook) => notebook.pageCount > 0);
   const items = [
     {
       label: "Tous les cahiers",
-      href: pageSearchHref(placeCode, keyword, 1, "", display),
+      href: pageSearchHref(placeCode, keyword, 1, "", display, source),
       current: selected === "",
     },
     ...withPages.map((notebook) => ({
       label: `${notebook.label} (${pagesLabel(notebook.pageCount)})`,
-      href: pageSearchHref(placeCode, keyword, 1, notebook.id, display),
+      href: pageSearchHref(placeCode, keyword, 1, notebook.id, display, source),
       current: notebook.id === selected,
     })),
   ];
@@ -98,13 +101,21 @@ export function ResultsFilter({
       <DisplayControl
         current={display}
         hrefs={{
-          single: pageSearchHref(placeCode, keyword, 1, selected, "single"),
+          single: pageSearchHref(
+            placeCode,
+            keyword,
+            1,
+            selected,
+            "single",
+            source,
+          ),
           continuous: pageSearchHref(
             placeCode,
             keyword,
             1,
             selected,
             "continuous",
+            source,
           ),
         }}
       />

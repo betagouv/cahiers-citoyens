@@ -21,11 +21,11 @@ function titleId(page: ReaderPage): string {
 // La transcription, puis l'avis sur les passages masqués en bas de colonne.
 function ReaderPageText({
   text,
-  keyword,
+  words,
   target,
 }: {
   text: string;
-  keyword: string;
+  words: ReadonlySet<string>;
   target: ReportTarget;
 }) {
   if (text === "") {
@@ -36,25 +36,41 @@ function ReaderPageText({
     );
   }
   return (
-    <div className="flex h-full flex-col justify-between gap-6">
+    <div className="flex flex-1 flex-col justify-between gap-6">
       <p className="fr-mb-0 max-w-[680px] whitespace-pre-line">
-        <TranscriptionText text={text} words={keywordWords(keyword)} />
+        <TranscriptionText text={text} words={words} />
       </p>
       <MaskedPassagesDialog target={target} />
     </div>
   );
 }
 
+// Ce qui a fait remonter une page trouvée par une question : les mots de la
+// question qu'elle contient, ou le sens seul.
+function MatchedWords({ words }: { words: readonly string[] }) {
+  return (
+    <p className="fr-text--sm fr-mb-0 text-[var(--text-mention-grey)]">
+      {words.length === 0
+        ? "Trouvée par le sens de la question, sans mot en commun."
+        : `Mots de votre question sur cette page : ${words.join(", ")}`}
+    </p>
+  );
+}
+
 // Une page trouvée, lue en entier : sa transcription, le mot-clé surligné,
-// la page numérisée en vignette, puis la source (cahier et page).
+// la page numérisée en vignette, puis la source (cahier et page). Pour une
+// question, `matchedWords` remplace le mot-clé : ces mots sont surlignés et
+// listés sous le badge.
 export function ReaderPageCard({
   page,
   notebookLabel,
   keyword,
+  matchedWords,
 }: {
   page: ReaderPage;
   notebookLabel: string;
   keyword: string;
+  matchedWords?: readonly string[];
 }) {
   return (
     <article
@@ -64,11 +80,26 @@ export function ReaderPageCard({
       <h2 id={titleId(page)} className={fr.cx("fr-sr-only")}>
         {notebookLabel}, page {page.number}
       </h2>
-      <div className="flex flex-col gap-6 px-4 pt-6 pb-6 md:flex-row md:px-10 md:pt-10">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col gap-6 px-4 pt-6 pb-8 md:flex-row md:pt-10 md:pr-10 md:pl-14">
+        <div className="flex min-w-0 flex-1 flex-col gap-6">
+          <p
+            className={fr.cx(
+              "fr-badge",
+              "fr-badge--sm",
+              "fr-badge--brown-opera",
+              "fr-mb-0",
+            )}
+          >
+            Cahier citoyen
+          </p>
+          {matchedWords !== undefined && <MatchedWords words={matchedWords} />}
           <ReaderPageText
             text={page.text}
-            keyword={keyword}
+            words={
+              matchedWords === undefined
+                ? keywordWords(keyword)
+                : new Set(matchedWords)
+            }
             target={reportTarget(page)}
           />
         </div>

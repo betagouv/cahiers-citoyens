@@ -1,41 +1,42 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { suggestWords } from "@/lib/page-search/suggest-words";
+import { suggestKeywords } from "@/lib/page-search/suggest-keywords";
 import { GET } from "./route";
 
-vi.mock("@/lib/page-search/suggest-words", () => ({ suggestWords: vi.fn() }));
+vi.mock("@/lib/page-search/suggest-keywords", () => ({
+  suggestKeywords: vi.fn(),
+}));
+
+const retraite = { word: "retraite", pageCount: 7, contributionCount: 40 };
 
 beforeEach(() => {
-  vi.mocked(suggestWords).mockReset();
-  vi.mocked(suggestWords).mockResolvedValue([
-    { word: "retraite", pageCount: 7 },
-  ]);
+  vi.mocked(suggestKeywords).mockReset();
+  vi.mocked(suggestKeywords).mockResolvedValue([retraite]);
 });
 
 function get(query: string) {
   return GET(new Request(`http://localhost/api/suggestions/words?${query}`));
 }
 
-it("cherche les mots d'une commune", async () => {
-  const response = await get("q=retr&place=71106");
+it("cherche les mots d'une commune dans la source choisie", async () => {
+  const response = await get("q=retr&place=71106&source=debate");
 
-  expect(suggestWords).toHaveBeenCalledWith("retr", {
-    kind: "municipality",
-    code: "71106",
-  });
-  await expect(response.json()).resolves.toEqual({
-    suggestions: [{ word: "retraite", pageCount: 7 }],
-  });
+  expect(suggestKeywords).toHaveBeenCalledWith(
+    "retr",
+    { kind: "municipality", code: "71106" },
+    "debate",
+  );
+  await expect(response.json()).resolves.toEqual({ suggestions: [retraite] });
 });
 
-it("cherche dans toute la France sans lieu", async () => {
+it("cherche partout dans toute la France par défaut", async () => {
   await get("q=retr");
 
-  expect(suggestWords).toHaveBeenCalledWith("retr", undefined);
+  expect(suggestKeywords).toHaveBeenCalledWith("retr", undefined, "all");
 });
 
 it("refuse un lieu invalide", async () => {
   const response = await get("q=retr&place=Charolles");
 
   expect(response.status).toBe(400);
-  expect(suggestWords).not.toHaveBeenCalled();
+  expect(suggestKeywords).not.toHaveBeenCalled();
 });

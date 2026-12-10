@@ -14,6 +14,7 @@ const charolles: PlaceSuggestion = {
   departmentCode: "71",
   departmentName: "Saône-et-Loire",
   pageCount: 286,
+  contributionCount: 0,
 };
 
 const charente: PlaceSuggestion = {
@@ -23,6 +24,7 @@ const charente: PlaceSuggestion = {
   departmentCode: "16",
   departmentName: "Charente",
   pageCount: 1312,
+  contributionCount: 0,
 };
 
 const beon: PlaceSuggestion = {
@@ -32,6 +34,7 @@ const beon: PlaceSuggestion = {
   departmentCode: "01",
   departmentName: "Ain",
   pageCount: 3,
+  contributionCount: 0,
   currentName: "Culoz-Béon",
 };
 
