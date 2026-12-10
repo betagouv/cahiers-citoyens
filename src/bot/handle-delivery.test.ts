@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
+import {
+  DELIVERY_TAKEN_REPLY,
+  failedReply,
+  receivedReply,
+} from "./delivery-messages";
 import { type PendingDelivery, handleDelivery } from "./handle-delivery";
+import type { FormattedText } from "./markdown-message";
 import { threadReply } from "./page-action";
 import { BOT, NOW, ROOM, fakeDeps } from "./test-bot-deps";
 
@@ -15,11 +21,11 @@ const DELIVERY = {
   sender: MODERATOR,
 } as const;
 
-function reply(text: string) {
+function reply(message: FormattedText) {
   return [
     "send",
     ROOM,
-    { ...threadReply(text, "$z", "$z"), "m.mentions": {} },
+    { ...threadReply(message.body, "$z", "$z"), ...message, "m.mentions": {} },
     "delivery-$z",
   ];
 }
@@ -51,8 +57,13 @@ describe("handleDelivery", () => {
       ["offer"],
       ["upload", "https://s3.example.test/put", "PK"],
       ["notify"],
+      ["name", MODERATOR],
       reply(
-        "Dépôt reçu : cahiers-novembre.zip est enregistré sous delivery-2026-12-10-0931.zip. Je publie le rapport ici dès qu’il est prêt (quelques minutes).",
+        receivedReply(
+          "cahiers-novembre.zip",
+          "delivery-2026-12-10-0931.zip",
+          "Camille",
+        ),
       ),
       audit({ delivery: "delivery-2026-12-10-0931.zip" }, "received"),
       ["typing", ROOM, BOT, false],
@@ -99,9 +110,7 @@ describe("handleDelivery", () => {
           error: "dépôt de la minute déjà pris",
         },
       ],
-      reply(
-        "Un dépôt vient déjà d’être reçu cette minute. Renvoyez le fichier dans une minute.",
-      ),
+      reply(DELIVERY_TAKEN_REPLY),
       audit({}, "taken"),
       ["typing", ROOM, BOT, false],
     ]);
@@ -126,9 +135,7 @@ describe("handleDelivery", () => {
           error: "Stockage en 403",
         },
       ],
-      reply(
-        "Je n’ai pas pu déposer ce fichier : l’envoi vers le stockage a échoué.",
-      ),
+      reply(failedReply("upload")),
       audit({ error: "Stockage en 403" }, "failed"),
       ["typing", ROOM, BOT, false],
     ]);
@@ -152,9 +159,7 @@ describe("handleDelivery", () => {
           error: "Tchap en 404",
         },
       ],
-      reply(
-        "Je n’ai pas pu déposer ce fichier : je n’arrive pas à le télécharger depuis Tchap.",
-      ),
+      reply(failedReply("download")),
       audit({ error: "Tchap en 404" }, "failed"),
       ["typing", ROOM, BOT, false],
     ]);

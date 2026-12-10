@@ -20,6 +20,32 @@ describe("askInstructions", () => {
     );
   });
 
+  it("demande des messages aérés, jamais de pavé", () => {
+    expect(instructions).toContain("Jamais de pavé de texte.");
+    expect(instructions).toContain(
+      "D’abord la réponse directe, en une phrase. Puis une ligne vide avant les détails",
+    );
+    expect(instructions).toContain(
+      "Phrases courtes, une idée par ligne. Au plus 3 lignes par paragraphe.",
+    );
+    expect(instructions).toContain(
+      "Dès qu’il y a 2 éléments ou plus, fais une liste à puces",
+    );
+    expect(instructions).toContain(
+      "Mets en gras les chiffres et les éléments clés.",
+    );
+  });
+
+  it("donne le prénom de qui pose la question, à utiliser de temps en temps", () => {
+    const named = askInstructions(undefined, "Camille");
+
+    expect(named).toContain(
+      "Tu parles à Camille. Utilise son prénom de temps en temps",
+    );
+    expect(named).toContain("Pas dans chaque message.");
+    expect(instructions).not.toContain("Tu parles à");
+  });
+
   it("demande du Markdown court, des mots et des dates de Paris", () => {
     expect(instructions).toContain("en Markdown court");
     expect(instructions).toContain("Pas de titre (#), pas de tableau");

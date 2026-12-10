@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  HELP_REPLY,
-  NOT_A_MODERATOR_ASK_REPLY,
-  NOT_A_MODERATOR_REPLY,
-  OUTSIDE_THREAD_REPLY,
-  decide,
-} from "./decide";
+import { decide } from "./decide";
 import type { RoomMessage, RoomReaction } from "./matrix-sync";
 
 const BOT = "@bot:matrix.test";
@@ -48,7 +42,7 @@ const REPLY = {
   inReplyTo: "$question",
   threadRootId: "$question",
   sender: "@alice:matrix.test",
-  text: "Bonjour, je suis l’assistant des cahiers citoyens. Sous un signalement, un modérateur clique sur la réaction « Masquer la page » pour masquer la page, puis sur « Remettre en ligne » pour annuler, ou sur « Laisser en ligne » si elle ne pose pas de problème. Sous un signalement sans ce bouton, mentionnez-moi dans son fil avec « masque » ou « démasque ». Un modérateur peut aussi me poser une question sur les cahiers, par exemple « combien de cahiers sont publiés ? », ou déposer des cahiers en envoyant un fichier .zip dans ce salon.",
+  reply: "help",
 };
 
 describe("decide, pour un message", () => {
@@ -68,7 +62,6 @@ describe("decide, pour un message", () => {
     ],
   ])("donne l'aide à une mention %s sans commande", (_case, overrides) => {
     expect(decide(message(overrides), CONTEXT)).toEqual(REPLY);
-    expect(HELP_REPLY).toBe(REPLY.text);
   });
 
   it("dans un fil, répond dans le même fil", () => {
@@ -120,11 +113,8 @@ describe("decide, pour un message", () => {
     ).toEqual({
       ...REPLY,
       threadRootId: "$racine",
-      text: "Seul un modérateur peut masquer une page ou la remettre en ligne.",
+      reply: "not-a-moderator",
     });
-    expect(NOT_A_MODERATOR_REPLY).toBe(
-      "Seul un modérateur peut masquer une page ou la remettre en ligne.",
-    );
   });
 
   it("renvoie une commande hors fil vers le fil d'un signalement", () => {
@@ -132,11 +122,8 @@ describe("decide, pour un message", () => {
       decide(message({ body: "masque", mentionedUserIds: [BOT] }), CONTEXT),
     ).toEqual({
       ...REPLY,
-      text: "Utilisez cette commande dans le fil d’un signalement.",
+      reply: "outside-thread",
     });
-    expect(OUTSIDE_THREAD_REPLY).toBe(
-      "Utilisez cette commande dans le fil d’un signalement.",
-    );
   });
 
   it.each([
@@ -177,11 +164,8 @@ describe("decide, pour un message", () => {
       ),
     ).toEqual({
       ...REPLY,
-      text: "Seul un modérateur peut me poser des questions sur les cahiers.",
+      reply: "not-a-moderator-ask",
     });
-    expect(NOT_A_MODERATOR_ASK_REPLY).toBe(
-      "Seul un modérateur peut me poser des questions sur les cahiers.",
-    );
   });
 
   it("ignore ses propres messages, même s'ils le mentionnent", () => {

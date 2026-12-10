@@ -6,6 +6,8 @@ import type { BotAction } from "./decide";
 import { type FormattedText, formatMarkdown } from "./markdown-message";
 import { threadReply } from "./page-action";
 import { acknowledged, errorMessage, sendReply } from "./respond";
+import { richMessage } from "./rich-message";
+import { senderFirstName } from "./sender-name";
 import { questionHistory } from "./thread-history";
 import { truncate } from "./truncate";
 
@@ -18,21 +20,25 @@ export const MAX_ANSWER_LENGTH = 3000;
 const MAX_QUESTION_LENGTH = 500;
 const MAX_PARAM_LENGTH = 1000;
 
-export const ASK_FAILED_REPLY =
-  "Je n’ai pas pu répondre à cette question. Réessayez dans un moment, ou reformulez-la.";
+export const ASK_FAILED_REPLY = richMessage(
+  ["Désolé, je n’ai pas pu répondre à cette question."],
+  ["Réessayez dans un moment, ou reformulez-la."],
+);
 
-export const ASK_UNCONFIGURED_REPLY =
-  "Je ne peux pas encore répondre aux questions : l’accès au modèle de langue n’est pas configuré.";
+export const ASK_UNCONFIGURED_REPLY = richMessage(
+  ["Je ne peux pas encore répondre aux questions."],
+  ["L’accès au modèle de langue n’est pas configuré."],
+);
 
-// La réponse du modèle est en Markdown ; les messages fixes, en texte.
-function replyOf(outcome: BotAskOutcome): FormattedText | { body: string } {
+// La réponse du modèle est en Markdown ; les messages fixes, déjà mis en page.
+function replyOf(outcome: BotAskOutcome): FormattedText {
   switch (outcome.status) {
     case "answered":
       return formatMarkdown(truncate(outcome.answer, MAX_ANSWER_LENGTH));
     case "failed":
-      return { body: ASK_FAILED_REPLY };
+      return ASK_FAILED_REPLY;
     case "unconfigured":
-      return { body: ASK_UNCONFIGURED_REPLY };
+      return ASK_UNCONFIGURED_REPLY;
   }
 }
 
@@ -60,7 +66,11 @@ async function answer(
   deps: BotDeps,
 ): Promise<void> {
   const { roomId, inReplyTo: eventId } = action;
-  const outcome = await deps.ask(action.question, history);
+  const outcome = await deps.ask(
+    action.question,
+    history,
+    await senderFirstName(action.sender, deps),
+  );
   if (outcome.status === "failed") {
     deps.log({ event: "bot.ask-failed", error: outcome.error });
   }

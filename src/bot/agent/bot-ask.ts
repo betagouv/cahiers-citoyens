@@ -17,7 +17,7 @@ export function createBotAsk(
     return async () => ({ status: "unconfigured" });
   }
   const model = createAskModel(config, fetch);
-  return (question, history) =>
+  return (question, history, firstName) =>
     askDatabase(
       question,
       {
@@ -26,5 +26,6 @@ export function createBotAsk(
         siteUrl: config.siteUrl,
       },
       history,
+      firstName,
     );
 }

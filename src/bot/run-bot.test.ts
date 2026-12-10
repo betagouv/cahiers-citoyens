@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { HELP_REPLY } from "./decide";
+import { mentionReply } from "./mention-replies";
 import type { RoomMessage } from "./matrix-sync";
 import { runBot } from "./run-bot";
 import { BOT, ROOM, batch, fakeDeps } from "./test-bot-deps";
@@ -57,12 +57,13 @@ describe("runBot", () => {
       ["sync", "s1"],
       ["react", ROOM, "$q2", "👀", "react-$q2"],
       ["typing", ROOM, BOT, true],
+      ["name", "@alice:matrix.test"],
       [
         "send",
         ROOM,
         {
           msgtype: "m.text",
-          body: HELP_REPLY,
+          ...mentionReply("help", "Camille"),
           "m.relates_to": {
             rel_type: "m.thread",
             event_id: "$racine",
@@ -102,7 +103,11 @@ describe("runBot", () => {
 
     await runBot(SETTINGS, deps);
 
-    expect(deps.trace).toContainEqual(["ask", "combien de cahiers ?"]);
+    expect(deps.trace).toContainEqual([
+      "ask",
+      "combien de cahiers ?",
+      { firstName: "Camille" },
+    ]);
   });
 
   it("relit le fil d'une relance de modérateur, et s'y tait hors d'un fil de question", async () => {
@@ -151,6 +156,7 @@ describe("runBot", () => {
     expect(deps.trace.slice(2)).toEqual([
       ["react", ROOM, "$q", "👀", "react-$q"],
       ["typing", ROOM, BOT, true],
+      ["name", "@alice:matrix.test"],
       ["log", { event: "bot.reply-failed", error: "Tchap en 403" }],
       [
         "audit",
@@ -178,6 +184,7 @@ describe("runBot", () => {
     expect(deps.trace.slice(2)).toEqual([
       ["react", ROOM, "$q", "👀", "react-$q"],
       ["log", { event: "bot.typing-failed", error: "Tchap en 429" }],
+      ["name", "@alice:matrix.test"],
       ["send", ROOM, expect.anything(), "reply-$q"],
       [
         "audit",
@@ -207,6 +214,7 @@ describe("runBot", () => {
     expect(trace.slice(2)).toEqual([
       ["react", ROOM, "$q", "👀", "react-$q"],
       ["typing", ROOM, BOT, true],
+      ["name", "@alice:matrix.test"],
       ["send", ROOM, expect.anything(), "reply-$q"],
       ["audit", expect.objectContaining({ outcome: "replied" })],
       ["log", { event: "bot.typing-failed", error: "Tchap en 429" }],
@@ -225,6 +233,7 @@ describe("runBot", () => {
     expect(deps.trace.slice(2)).toEqual([
       ["log", { event: "bot.react-failed", error: "Tchap en 403" }],
       ["typing", ROOM, BOT, true],
+      ["name", "@alice:matrix.test"],
       ["send", ROOM, expect.anything(), "reply-$q"],
       ["audit", expect.objectContaining({ outcome: "replied" })],
       ["typing", ROOM, BOT, false],
