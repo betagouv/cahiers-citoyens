@@ -15,8 +15,10 @@ import { fetchDisplayName } from "../lib/tchap-profile";
 import { createBotAsk } from "./agent/bot-ask";
 import { type BotApi, createBotApi } from "./bot-api";
 import { type BotConfig, type BotVariable, parseBotConfig } from "./bot-config";
-import { readSyncToken } from "../lib/bot-api/sync-token-store";
+import { readCryptoState } from "../lib/bot-api/crypto-state-store";
+import { sendKeysRequest } from "../lib/tchap-keys";
 import type { BotDeps, BotEvent } from "./bot-deps";
+import { openBotDevice } from "./crypto-device";
 import { fetchDeliveryReport, uploadDelivery } from "./delivery-transfer";
 import { syncOnce } from "./matrix-sync";
 import { runBot } from "./run-bot";
@@ -53,7 +55,7 @@ export function nodeRuntime(): BotRuntime {
 // Lectures sur la base en lecture seule, écritures par l'API du site,
 // questions par Albert, dépôts par les URL signées que donne le site.
 function botDeps(
-  { tchap, ask }: BotConfig,
+  { tchap, ask, cryptoPassphrase }: BotConfig,
   db: Database,
   api: BotApi,
   { fetch, log, sleep }: BotRuntime,
@@ -61,6 +63,12 @@ function botDeps(
 ): BotDeps {
   return {
     whoAmI: () => whoAmI(tchap, { fetch }),
+    openDevice: (identity, store) =>
+      openBotDevice(identity, cryptoPassphrase, store, {
+        sendKeysRequest: (request) =>
+          sendKeysRequest(tchap, request, { fetch }),
+        log,
+      }),
     sync: (since) => syncOnce(tchap, since, { fetch, timeoutMs: LONG_POLL_MS }),
     join: (roomId) => joinRoom(tchap, roomId, { fetch }),
     react: (roomId, eventId, key, txnId) =>
@@ -84,7 +92,7 @@ function botDeps(
       fetchDeliveryReport(reportUrl, { fetch }),
     now: () => Date.now(),
     ask: createBotAsk(ask, db.$client, fetch, log),
-    readSyncToken: () => readSyncToken(db),
+    readCryptoState: () => readCryptoState(db),
     sleep,
     log,
     shouldStop,

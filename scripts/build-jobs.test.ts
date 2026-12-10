@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -37,6 +37,8 @@ async function runNode(file: string, cwd: string): Promise<ProcessResult> {
 }
 
 const JOBS = ["ingest.mjs", "load-geography.mjs", "tchap-bot.mjs"];
+// Le WebAssembly du chiffrement de l'assistant, chargé à côté du job.
+const WASM = "pkg/matrix_sdk_crypto_wasm_bg.wasm";
 
 describe("build-jobs", () => {
   let isolated = "";
@@ -44,8 +46,10 @@ describe("build-jobs", () => {
   beforeAll(async () => {
     await import("./build-jobs.mjs");
     isolated = await mkdtemp(join(tmpdir(), "jobs-"));
-    for (const job of JOBS) {
-      await copyFile(join("dist/jobs", job), join(isolated, job));
+    for (const file of [...JOBS, "pkg"]) {
+      await cp(join("dist/jobs", file), join(isolated, file), {
+        recursive: true,
+      });
     }
   }, 30_000);
 
@@ -53,8 +57,13 @@ describe("build-jobs", () => {
     await rm(isolated, { recursive: true, force: true });
   });
 
-  it("produit un seul fichier par job", async () => {
-    expect((await readdir("dist/jobs")).sort()).toEqual(JOBS);
+  it("produit un seul fichier par job, et le WebAssembly du chiffrement", async () => {
+    expect((await readdir("dist/jobs")).sort()).toEqual(
+      [...JOBS, "pkg"].sort(),
+    );
+    expect(WebAssembly.validate(await readFile(join("dist/jobs", WASM)))).toBe(
+      true,
+    );
   });
 
   it("tourne sous Node sans node_modules, yauzl et le SDK S3 compris, et journalise l'échec en JSON", async () => {
@@ -84,6 +93,7 @@ describe("build-jobs", () => {
         "DATABASE_READONLY_URL",
         "BOT_API_URL",
         "BOT_API_TOKEN",
+        "BOT_CRYPTO_PASSPHRASE",
       ],
     });
   });

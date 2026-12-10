@@ -1,4 +1,5 @@
 import type { AuditRow } from "./audit-store";
+import type { CryptoState } from "./crypto-state-store";
 import {
   type HandledReportStatus,
   type ReportTarget,
@@ -12,7 +13,7 @@ export const BOT_API_PATHS = {
   hidePage: "/api/bot/pages/hide",
   showPage: "/api/bot/pages/show",
   audit: "/api/bot/audit",
-  syncToken: "/api/bot/sync-token",
+  cryptoState: "/api/bot/crypto-state",
   reportStatus: "/api/bot/reports/status",
   deliveries: "/api/bot/deliveries",
   deliveryNotify: "/api/bot/deliveries/notify",
@@ -78,9 +79,28 @@ export function parseAuditRow(body: unknown): AuditRow | undefined {
   return isText(confirmedBy) ? { ...row, confirmedBy } : undefined;
 }
 
-// `{value}` : le jeton de synchronisation Matrix à garder.
-export function parseSyncToken(body: unknown): string | undefined {
-  return isRecord(body) && isText(body.value) ? body.value : undefined;
+// L'instantané d'un appareil neuf pèse une vingtaine de Ko ; il grossit avec
+// les clés de salon reçues.
+const MAX_STORE_LENGTH = 8 * 1024 * 1024;
+
+function isBase64(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= MAX_STORE_LENGTH &&
+    value.length % 4 === 0 &&
+    /^[A-Za-z0-9+/]+={0,2}$/.test(value)
+  );
+}
+
+// `{token, deviceId, store}` : le jeton de synchronisation Matrix d'un lot et
+// l'appareil de chiffrement après ce lot, son stockage en base64.
+export function parseCryptoState(body: unknown): CryptoState | undefined {
+  if (!isRecord(body)) return undefined;
+  const { token, deviceId, store } = body;
+  if (!isText(token) || !isText(deviceId) || !isBase64(store)) {
+    return undefined;
+  }
+  return { token, device: { deviceId, store } };
 }
 
 // `{reportId, status, handledBy}` : la décision d'un modérateur sur un

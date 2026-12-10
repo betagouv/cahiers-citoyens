@@ -36,11 +36,26 @@ export interface RoomFile {
 
 export type RoomEvent = RoomMessage | RoomReaction | RoomFile;
 
+// Ce que l'appareil de chiffrement lit dans chaque lot.
+export interface SyncCryptoChanges {
+  // Messages entre appareils (clés de salon, sessions Olm), tels que reçus.
+  toDeviceEvents: Record<string, unknown>[];
+  // Comptes dont les appareils ont changé, ou qui ne partagent plus de salon
+  // chiffré.
+  changedUserIds: string[];
+  leftUserIds: string[];
+  // Clés à usage unique encore disponibles sur le serveur, par algorithme.
+  oneTimeKeyCounts: Record<string, number>;
+  // `undefined` quand le serveur ne le dit pas.
+  unusedFallbackKeyTypes: string[] | undefined;
+}
+
 export interface SyncBatch {
   nextBatch: string;
   // Dans l'ordre de la chronologie de chaque salon.
   events: RoomEvent[];
   invitedRoomIds: string[];
+  crypto: SyncCryptoChanges;
 }
 
 // Le serveur garde la requête ouverte jusqu'à `timeout` : on lui laisse cette
@@ -190,6 +205,34 @@ function timelineEvents(room: unknown): unknown[] {
   return Array.isArray(events) ? events : [];
 }
 
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter(isString) : [];
+}
+
+function keyCounts(value: unknown): Record<string, number> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, number] => typeof entry[1] === "number",
+    ),
+  );
+}
+
+function parseCryptoChanges(json: Record<string, unknown>): SyncCryptoChanges {
+  const toDevice = isRecord(json.to_device) ? json.to_device.events : [];
+  const deviceLists = isRecord(json.device_lists) ? json.device_lists : {};
+  const fallback = json.device_unused_fallback_key_types;
+  return {
+    toDeviceEvents: Array.isArray(toDevice) ? toDevice.filter(isRecord) : [],
+    changedUserIds: stringList(deviceLists.changed),
+    leftUserIds: stringList(deviceLists.left),
+    oneTimeKeyCounts: keyCounts(json.device_one_time_keys_count),
+    unusedFallbackKeyTypes: Array.isArray(fallback)
+      ? stringList(fallback)
+      : undefined,
+  };
+}
+
 export function parseSyncResponse(json: unknown): SyncBatch {
   if (!isRecord(json) || !isString(json.next_batch)) {
     throw new Error("Tchap : réponse de synchronisation invalide");
@@ -202,6 +245,7 @@ export function parseSyncResponse(json: unknown): SyncBatch {
       timelineEvents(room).flatMap((event) => parseEvent(roomId, event)),
     ),
     invitedRoomIds: isRecord(rooms.invite) ? Object.keys(rooms.invite) : [],
+    crypto: parseCryptoChanges(json),
   };
 }
 

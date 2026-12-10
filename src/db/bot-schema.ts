@@ -1,7 +1,8 @@
 import { integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 // Clé et valeur de l'assistant Tchap : le jeton `next_batch` de `/sync`, pour
-// reprendre après un redémarrage sans relire l'historique.
+// reprendre après un redémarrage sans relire l'historique, et l'instantané
+// chiffré de son appareil, écrit avec le jeton (`crypto-state-store.ts`).
 export const botState = pgTable("bot_state", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),

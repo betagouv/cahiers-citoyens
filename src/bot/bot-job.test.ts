@@ -1,3 +1,4 @@
+import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nodeRuntime, runBotJob } from "./bot-job";
 import { ENV, REPORT_ID, click, matrixRuntime } from "./test-matrix-runtime";
@@ -8,24 +9,36 @@ const fake = await vi.hoisted(async () => {
 });
 vi.mock("postgres", () => ({ default: fake.connect }));
 
+// Chaque lancement part d'un processus neuf : IndexedDB vide.
 beforeEach(() => {
   fake.reset();
+  vi.stubGlobal("indexedDB", new IDBFactory());
 });
+
+const STATE_QUERY =
+  'select "key", "value" from "bot_state" where "bot_state"."key" in ($1, $2, $3)';
 
 describe("runBotJob", () => {
   it("répond à une mention, lit le jeton en lecture seule, écrit par l'API et ferme la base à l'arrêt", async () => {
     const runtime = matrixRuntime();
-    fake.reply([["s1"]]);
+    fake.reply([["sync.next_batch", "s1"]]);
 
     await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
 
-    expect(runtime.lines).toEqual([
+    expect(runtime.lines).toMatchObject([
       { event: "bot.ask-unconfigured" },
-      { event: "bot.started", user: "@bot:matrix.test" },
+      {
+        event: "bot.started",
+        user: "@bot:matrix.test",
+        device: "BOTDEVICE",
+        restored: false,
+      },
     ]);
     expect(runtime.urls).toEqual([
       "https://matrix.test/_matrix/client/v3/account/whoami",
       "https://matrix.test/_matrix/client/v3/sync",
+      "https://matrix.test/_matrix/client/v3/keys/upload",
+      "https://matrix.test/_matrix/client/v3/keys/query",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/join",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.reaction/react-%24q",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
@@ -33,9 +46,7 @@ describe("runBotJob", () => {
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/reply-%24q",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
     ]);
-    expect(fake.queries.map(({ sql }) => sql)).toEqual([
-      'select "value" from "bot_state" where "bot_state"."key" = $1',
-    ]);
+    expect(fake.queries.map(({ sql }) => sql)).toEqual([STATE_QUERY]);
     expect(fake.urls).toEqual(["postgres://lecteur@test/app"]);
     expect(
       runtime.api.map(({ method, path, authorization }) => [
@@ -45,11 +56,11 @@ describe("runBotJob", () => {
       ]),
     ).toEqual([
       ["POST", "/api/bot/audit", "Bearer jeton-api-fictif"],
-      ["PUT", "/api/bot/sync-token", "Bearer jeton-api-fictif"],
+      ["PUT", "/api/bot/crypto-state", "Bearer jeton-api-fictif"],
     ]);
-    expect(runtime.api.map(({ body }) => body)).toEqual([
-      expect.objectContaining({ tool: "mention" }),
-      { value: "s2" },
+    expect(runtime.api.map(({ body }) => body)).toMatchObject([
+      { tool: "mention" },
+      { token: "s2", deviceId: "BOTDEVICE" },
     ]);
     expect(fake.ended).toBe(true);
   });
@@ -67,11 +78,11 @@ describe("runBotJob", () => {
         },
       },
     ]);
-    fake.reply([["s1"]]);
+    fake.reply([["sync.next_batch", "s1"]]);
 
     await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
 
-    expect(runtime.urls.slice(3)).toEqual([
+    expect(runtime.urls.slice(5)).toEqual([
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/event/%24signalement",
       "https://matrix.test/_matrix/client/v1/rooms/!equipe%3Amatrix.test/relations/%24signalement/m.thread",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.reaction/react-%24f",
@@ -87,7 +98,7 @@ describe("runBotJob", () => {
       click("$c1", "$signalement", "Masquer la page"),
       click("$c2", "$reponse", "Remettre en ligne"),
     ]);
-    fake.reply([["s1"]]);
+    fake.reply([["sync.next_batch", "s1"]]);
 
     await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
 
@@ -111,7 +122,11 @@ describe("runBotJob", () => {
         "/api/bot/audit",
         expect.objectContaining({ tool: "show_page" }),
       ],
-      ["PUT", "/api/bot/sync-token", { value: "s2" }],
+      [
+        "PUT",
+        "/api/bot/crypto-state",
+        expect.objectContaining({ token: "s2" }),
+      ],
     ]);
     expect(fake.queries).toHaveLength(1);
   });
@@ -120,7 +135,7 @@ describe("runBotJob", () => {
     const runtime = matrixRuntime([
       click("$c1", "$enbase", "Laisser en ligne"),
     ]);
-    fake.reply([["s1"]]);
+    fake.reply([["sync.next_batch", "s1"]]);
 
     await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
 
@@ -142,7 +157,11 @@ describe("runBotJob", () => {
         "/api/bot/audit",
         expect.objectContaining({ tool: "report_status", outcome: "updated" }),
       ],
-      ["PUT", "/api/bot/sync-token", { value: "s2" }],
+      [
+        "PUT",
+        "/api/bot/crypto-state",
+        expect.objectContaining({ token: "s2" }),
+      ],
     ]);
     expect(runtime.urls).toContain(
       "https://matrix.test/_matrix/client/v3/profile/%40modo%3Amatrix.test/displayname",
@@ -165,7 +184,7 @@ describe("runBotJob", () => {
         },
       },
     ]);
-    fake.reply([["s1"]]);
+    fake.reply([["sync.next_batch", "s1"]]);
 
     await expect(runBotJob(ENV, runtime)).resolves.toBe(0);
 
@@ -186,7 +205,11 @@ describe("runBotJob", () => {
         "/api/bot/audit",
         expect.objectContaining({ tool: "delivery", outcome: "received" }),
       ],
-      ["PUT", "/api/bot/sync-token", { value: "s2" }],
+      [
+        "PUT",
+        "/api/bot/crypto-state",
+        expect.objectContaining({ token: "s2" }),
+      ],
       [
         "POST",
         "/api/bot/audit",

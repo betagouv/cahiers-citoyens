@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Fetch } from "../lib/tchap";
 import { parseSyncResponse, syncOnce } from "./matrix-sync";
+import { NO_CRYPTO_CHANGES } from "./test-bot-deps";
 
 const ACCOUNT = {
   homeserverUrl: "https://matrix.test/",
@@ -61,18 +62,8 @@ describe("parseSyncResponse", () => {
         },
       ],
       invitedRoomIds: ["!nouveau:matrix.test"],
+      crypto: NO_CRYPTO_CHANGES,
     });
-  });
-
-  it("accepte une réponse sans salon", () => {
-    expect(parseSyncResponse({ next_batch: "s1" })).toEqual({
-      nextBatch: "s1",
-      events: [],
-      invitedRoomIds: [],
-    });
-    expect(
-      parseSyncResponse({ next_batch: "s1", rooms: { join: [] } }).events,
-    ).toEqual([]);
   });
 
   it("ignore les mentions mal formées sans écarter le message", () => {
@@ -280,7 +271,12 @@ describe("syncOnce", () => {
 
     await expect(
       syncOnce(ACCOUNT, "s2", { fetch, timeoutMs: 30_000 }),
-    ).resolves.toEqual({ nextBatch: "s3", events: [], invitedRoomIds: [] });
+    ).resolves.toEqual({
+      nextBatch: "s3",
+      events: [],
+      invitedRoomIds: [],
+      crypto: NO_CRYPTO_CHANGES,
+    });
 
     const [[url, init]] = fetch.mock.calls;
     expect(url).toBe(

@@ -16,12 +16,17 @@ const CONFIG = {
 };
 
 describe("whoAmI", () => {
-  it("renvoie l'identifiant du compte qui détient le jeton", async () => {
+  it("renvoie le compte et l'appareil qui détiennent le jeton", async () => {
     const fetch = vi.fn<Fetch>(() =>
-      Promise.resolve(Response.json({ user_id: "@bot:matrix.test" })),
+      Promise.resolve(
+        Response.json({ user_id: "@bot:matrix.test", device_id: "BOTDEVICE" }),
+      ),
     );
 
-    await expect(whoAmI(CONFIG, { fetch })).resolves.toBe("@bot:matrix.test");
+    await expect(whoAmI(CONFIG, { fetch })).resolves.toEqual({
+      userId: "@bot:matrix.test",
+      deviceId: "BOTDEVICE",
+    });
 
     const [[url, init]] = fetch.mock.calls;
     expect(url).toBe("https://matrix.test/_matrix/client/v3/account/whoami");
@@ -41,8 +46,12 @@ describe("whoAmI", () => {
   });
 
   it.each([
-    ["sans user_id", {}],
-    ["avec un user_id non textuel", { user_id: 1 }],
+    ["sans user_id", { device_id: "BOTDEVICE" }],
+    ["avec un user_id non textuel", { user_id: 1, device_id: "BOTDEVICE" }],
+    [
+      "sans appareil, comme un jeton d'application",
+      { user_id: "@bot:matrix.test" },
+    ],
     ["avec un corps null", null],
   ])("lève sur une réponse %s", async (_case, json) => {
     const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json(json)));

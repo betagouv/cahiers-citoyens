@@ -22,7 +22,7 @@ export type BotApi = Pick<
   | "showPage"
   | "setReportStatus"
   | "recordAudit"
-  | "writeSyncToken"
+  | "writeCryptoState"
   | "offerDelivery"
   | "notifyDelivery"
 >;
@@ -143,8 +143,8 @@ export function createBotApi(
     async recordAudit(row) {
       await call("POST", BOT_API_PATHS.audit, row);
     },
-    async writeSyncToken(value) {
-      await call("PUT", BOT_API_PATHS.syncToken, { value });
+    async writeCryptoState({ token, device }) {
+      await call("PUT", BOT_API_PATHS.cryptoState, { token, ...device });
     },
     async offerDelivery() {
       const response = await call("POST", BOT_API_PATHS.deliveries, {}, [409]);

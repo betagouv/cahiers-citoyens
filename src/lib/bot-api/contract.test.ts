@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
   BOT_API_PATHS,
   parseAuditRow,
+  parseCryptoState,
   parsePageTarget,
   parseReportStatusChange,
-  parseSyncToken,
 } from "./contract";
 
 const AUDIT = {
@@ -79,17 +79,29 @@ describe("parseAuditRow", () => {
   });
 });
 
-describe("parseSyncToken", () => {
-  it("lit le jeton", () => {
-    expect(parseSyncToken({ value: "s2" })).toBe("s2");
+describe("parseCryptoState", () => {
+  const STATE = { token: "s2", deviceId: "BOTDEVICE", store: "c3RvY2s=" };
+
+  it("lit le jeton et l'appareil", () => {
+    expect(parseCryptoState(STATE)).toEqual({
+      token: "s2",
+      device: { deviceId: "BOTDEVICE", store: "c3RvY2s=" },
+    });
   });
 
-  it.each([null, "s2", {}, { value: "" }, { value: 2 }])(
-    "refuse %j",
-    (body) => {
-      expect(parseSyncToken(body)).toBeUndefined();
-    },
-  );
+  it.each([
+    null,
+    { value: "s2" },
+    { ...STATE, token: "" },
+    { ...STATE, deviceId: 2 },
+    { ...STATE, store: undefined },
+    { ...STATE, store: "" },
+    { ...STATE, store: "c3RvY2s" },
+    { ...STATE, store: "c3Rv Y2s=" },
+    { ...STATE, store: "A".repeat(8 * 1024 * 1024 + 4) },
+  ])("refuse %j", (body) => {
+    expect(parseCryptoState(body)).toBeUndefined();
+  });
 });
 
 describe("parseReportStatusChange", () => {

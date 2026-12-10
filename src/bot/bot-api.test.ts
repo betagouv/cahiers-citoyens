@@ -121,15 +121,18 @@ describe("createBotApi", () => {
     });
   });
 
-  it("garde le jeton de synchronisation par PUT", async () => {
+  it("garde le jeton de synchronisation avec l'appareil par PUT", async () => {
     const fetch = fakeFetch(() => new Response(null, { status: 204 }));
 
-    await createBotApi(CONFIG, { fetch }).writeSyncToken("s2");
+    await createBotApi(CONFIG, { fetch }).writeCryptoState({
+      token: "s2",
+      device: { deviceId: "BOTDEVICE", store: "c3RvY2s=" },
+    });
 
     expect(sentRequest(fetch)).toMatchObject({
-      url: "https://site.test/api/bot/sync-token",
+      url: "https://site.test/api/bot/crypto-state",
       method: "PUT",
-      body: { value: "s2" },
+      body: { token: "s2", deviceId: "BOTDEVICE", store: "c3RvY2s=" },
     });
   });
 
@@ -205,7 +208,10 @@ describe("createBotApi", () => {
     );
 
     await expect(
-      createBotApi(CONFIG, { fetch }).writeSyncToken("s2"),
+      createBotApi(CONFIG, { fetch }).writeCryptoState({
+        token: "s2",
+        device: { deviceId: "BOTDEVICE", store: "c3RvY2s=" },
+      }),
     ).rejects.toThrow(/^API du site en 503$/);
   });
 
