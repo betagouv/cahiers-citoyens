@@ -27,6 +27,6 @@ Pas de page : agent-browser ne sert pas ici.
 ## Gotchas
 
 - Tchap ne se teste qu'en production, après fusion : aucun serveur Matrix de recette n'est branché en local. Les tests (`src/bot/crypto-device.test.ts`, `src/bot/bot-job.test.ts`) font tourner le vrai `OlmMachine` contre un faux serveur.
-- Changer `BOT_CRYPTO_PASSPHRASE` rend l'instantané illisible : l'assistant ne démarre plus. Effacer les lignes `crypto.device_id` et `crypto.store` de `bot_state` (avec un utilisateur qui peut écrire) le fait repartir d'un appareil vide, au même jeton.
+- Changer `BOT_CRYPTO_PASSPHRASE` rend l'instantané illisible : l'assistant sort en `bot.failed` au démarrage. Pour repartir, créer un nouveau jeton d'accès (`TCHAP_ACCESS_TOKEN`), donc un nouvel appareil : l'assistant écarte l'ancien instantané (`bot.device-changed`). Effacer seulement l'instantané ne suffit pas : un appareil neuf sous le même `device_id` publierait des clés à usage unique aux mêmes identifiants que les anciennes, que le serveur refuse.
 - Un nouveau jeton d'accès crée un nouvel appareil : supprimer l'ancien dans les sessions du compte, sinon il reste « non vérifié » dans Tchap.
 - Le WebAssembly est lu dans `dist/jobs/pkg/` à côté de `tchap-bot.mjs` : copier `tchap-bot.mjs` seul ailleurs donne `ENOENT … matrix_sdk_crypto_wasm_bg.wasm` au premier lot.

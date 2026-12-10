@@ -36,7 +36,7 @@ Le jeton n'avance donc jamais sans les clés reçues dans le même lot. Si Doli 
 
 Les valeurs du stockage sont chiffrées par `OlmMachine` avec une phrase secrète, `BOT_CRYPTO_PASSPHRASE`. Cette variable n'existe que dans l'application du worker, pas dans celle du site. Ni la base ni le site ne peuvent donc lire les clés de Doli : l'API stocke un bloc opaque.
 
-L'instantané est lié au `device_id` du jeton d'accès de Doli (`/whoami`). Un nouveau jeton donne un nouvel appareil : Doli repart alors d'un stockage vide, et l'ancien appareil est à supprimer dans Tchap.
+L'instantané est lié au `device_id` du jeton d'accès de Doli (`/whoami`). Un nouveau jeton donne un nouvel appareil : Doli repart alors d'un stockage vide, et l'ancien appareil est à supprimer dans Tchap. C'est aussi la seule façon de repartir quand l'instantané ne s'ouvre plus (phrase secrète changée) : sous le même `device_id`, un stockage vide publierait des clés à usage unique aux identifiants déjà pris, que le serveur refuse.
 
 ### Mesuré dans un prototype
 
