@@ -50,7 +50,7 @@ L'autorisation reste celle du compte : le salon seul ne donne rien, et un admin 
 
 ## La liste des salons en un seul endroit
 
-`decide` lit un ensemble chargé de `bot_rooms` au démarrage, que le worker met à jour après chaque écriture acceptée par le site. Un salon accepté compte dès le lot suivant, sans redémarrage. Un salon retiré à la main en base compte au redémarrage suivant.
+`decide` lit un ensemble chargé de `bot_rooms` au démarrage (le worker attend la table si la migration du site n'est pas encore passée : `bot.waiting-for-schema`, voir README), que le worker met à jour après chaque écriture acceptée par le site. Un salon accepté compte dès le lot suivant, sans redémarrage. Un salon retiré à la main en base compte au redémarrage suivant.
 
 ### Reprise de `TCHAP_BOT_ROOM_IDS`
 

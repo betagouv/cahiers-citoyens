@@ -22,6 +22,8 @@ export interface FakeClient {
 export interface FakePostgres {
   connect(url: string): FakeClient;
   reply(...rowSets: unknown[][]): void;
+  // La requête suivante échoue avec `error`, comme l'erreur du pilote.
+  fail(error: unknown): void;
   reset(): void;
   readonly urls: string[];
   readonly queries: RecordedQuery[];
@@ -31,17 +33,21 @@ export interface FakePostgres {
 export function createFakePostgres(): FakePostgres {
   const urls: string[] = [];
   const queries: RecordedQuery[] = [];
-  const replies: unknown[][] = [];
+  const replies: (unknown[] | { error: unknown })[] = [];
   let ended = false;
 
   const client: FakeClient = {
     options: { parsers: {}, serializers: {} },
     unsafe(sql, params) {
       queries.push({ sql, params });
-      const rows = replies.shift() ?? [];
-      return Object.assign(Promise.resolve(rows), {
-        values: () => Promise.resolve(rows),
-      });
+      const next = replies.shift() ?? [];
+      const rows = Array.isArray(next)
+        ? Promise.resolve(next)
+        : Promise.reject(next.error);
+      // Drizzle n'attend que l'une des deux promesses : l'autre ne doit pas
+      // compter comme un rejet non traité.
+      rows.catch(() => undefined);
+      return Object.assign(rows, { values: () => rows });
     },
     async begin(transaction) {
       queries.push({ sql: "begin", params: [] });
@@ -61,6 +67,9 @@ export function createFakePostgres(): FakePostgres {
     },
     reply(...rowSets) {
       replies.push(...rowSets);
+    },
+    fail(error) {
+      replies.push({ error });
     },
     reset() {
       urls.length = 0;

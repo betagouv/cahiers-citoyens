@@ -30,12 +30,14 @@ Pas de page : agent-browser ne sert pas ici.
 - **Autre compte.** Depuis un compte hors de `TCHAP_ADMIN_IDS` invité dans la conversation, cliquer ✅ : rien ne se passe.
 - **Redémarrage.** Inviter l'assistant, redémarrer le `worker` avant de cliquer, puis cliquer ✅ : il rejoint le salon comme sans redémarrage.
 - **Sceau.** `update bot_rooms set mac = 'AAAA' where room_id = '<salon>';` puis redémarrer : `bot.room-seal-invalid` pour ce salon, et l'assistant n'y répond plus. Le réinviter pour qu'un admin l'accepte de nouveau.
+- **Tables absentes.** Sur une base jetable sans migration, lancer le bundle : `bot.waiting-for-schema` toutes les 5 à 60 s, sans `bot.failed`. Appliquer les migrations : le worker démarre (`bot.started`). `kill -TERM <pid>` pendant l'attente l'arrête aussitôt, en code 0.
 - **Sans Tchap.** Le site standalone sur une base jetable, un faux serveur Matrix qui sert `/whoami`, `/keys/*` et un `/sync` avec `rooms.invite`, puis le bundle : `bot.room-allowed` pour `TCHAP_BOT_ROOM_IDS`, rien au second démarrage, `bot.room-seal-invalid` pour une ligne insérée à la main, et sans `TCHAP_ADMIN_IDS`, aucun `createRoom` pour l'invitation.
 
 ## Gotchas
 
 - La décision se lit dans le message de l'assistant, pas en base : seul compte un message de son propre compte qui porte la clé `fr.gouv.cahiers-citoyens.room-request`. Supprimer la ligne de `bot_room_requests` ne bloque pas un clic.
 - Le lecteur en lecture seule doit lire `bot_rooms` et `bot_room_requests` (`GRANT SELECT`, README, « Mise en place de l'assistant ») : sans ce droit, `bot.failed` au démarrage.
+- Une table encore absente (migration du site pas passée, code Postgres `42P01`) ne fait pas échouer le démarrage : `{"event":"bot.waiting-for-schema","relation":"bot_rooms","retryInMs":5000}`, puis de nouveaux essais jusqu'à 60 s d'écart, et `bot.started` une fois la table créée. Testé par `src/bot/bot-job-schema.test.ts` (erreur du pilote sous celle de Drizzle) ; non exercé contre un vrai Postgres.
 - Changer `BOT_CRYPTO_PASSPHRASE` invalide tous les sceaux : chaque salon est à réaccepter, sauf ceux encore listés dans `TCHAP_BOT_ROOM_IDS`.
 - `Membres : inconnu` veut dire que le serveur ne sert pas `GET /_matrix/client/v1/room_summary/<salon>`.
 - Tchap peut refuser la création d'une conversation privée selon ses règles d'accès : `bot.room-request-failed` avec l'erreur. Non exercé contre Tchap.

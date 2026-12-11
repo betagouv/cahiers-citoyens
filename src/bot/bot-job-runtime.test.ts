@@ -35,7 +35,18 @@ describe("nodeRuntime", () => {
   it("attend le délai demandé, avec le fetch de Node", async () => {
     const runtime = nodeRuntime();
 
-    await expect(runtime.sleep(1)).resolves.toBeUndefined();
+    await expect(
+      runtime.sleep(1, new AbortController().signal),
+    ).resolves.toBeUndefined();
     expect(runtime.fetch).toBe(fetch);
+  });
+
+  it("écourte l'attente au signal d'arrêt", async () => {
+    const stop = new AbortController();
+    const waiting = nodeRuntime().sleep(60_000, stop.signal);
+
+    stop.abort();
+
+    await expect(waiting).resolves.toBeUndefined();
   });
 });

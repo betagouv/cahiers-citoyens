@@ -17,6 +17,8 @@ import { checkPendingDeliveries } from "./pending-deliveries";
 import { errorMessage } from "./respond";
 import { migrateEnvRooms, openRoomRegistry } from "./room-registry";
 import type { RoomSeal } from "./room-seal";
+import { waitForSchema } from "./wait-for-schema";
+import type { SavedRooms } from "../lib/bot-api/room-request";
 import type { FencedWriteResult } from "../lib/bot-api/epoch-fence";
 
 export interface BotSettings {
@@ -102,32 +104,36 @@ async function checkDeliveries(
   return saveState(session, token);
 }
 
-// Relus après la prise de génération, comme l'état de l'appareil.
 async function openRooms(
   { envRoomIds, adminIds, seal }: BotSettings,
+  saved: SavedRooms,
   start: StartDeps,
   epoch: number,
   botUserId: string,
 ): Promise<RoomSession> {
-  const rooms = openRoomRegistry(await start.readRooms(), {
-    ...start,
-    epoch,
-    seal,
-  });
+  const rooms = openRoomRegistry(saved, { ...start, epoch, seal });
   await migrateEnvRooms(rooms, envRoomIds);
   const adminRooms = await openAdminRooms(botUserId, adminIds, start);
   return { rooms, adminIds, adminRooms };
 }
 
-// La génération est prise avant de relire l'état : toute écriture d'un worker
-// précédent est alors soit déjà visible, soit refusée.
+// La génération est prise avant de relire l'état et les salons : toute
+// écriture d'un worker précédent est alors soit déjà visible, soit refusée.
 async function startSession(
   settings: BotSettings,
   start: StartDeps,
-): Promise<{ session: Session; token: string | undefined }> {
+): Promise<{ session: Session; token: string | undefined } | "stopped"> {
   const identity = await start.whoAmI();
   const epoch = await start.claimEpoch();
-  const saved = await start.readCryptoState();
+  const read = await waitForSchema(
+    async () => ({
+      saved: await start.readCryptoState(),
+      savedRooms: await start.readRooms(),
+    }),
+    start,
+  );
+  if (read.status === "stopped") return "stopped";
+  const { saved, savedRooms } = read.value;
   const previous = saved.device?.deviceId;
   if (previous !== undefined && previous !== identity.deviceId) {
     start.log({
@@ -152,7 +158,13 @@ async function startSession(
   const { sync, fetchEvent, fetchThread } = reads;
   const { send, react } = writes;
   const deps = { ...start, sync, fetchEvent, fetchThread, send, react };
-  const rooms = await openRooms(settings, start, epoch, identity.userId);
+  const rooms = await openRooms(
+    settings,
+    savedRooms,
+    start,
+    epoch,
+    identity.userId,
+  );
   const context = {
     botUserId: identity.userId,
     roomIds: rooms.rooms.allowed,
@@ -209,7 +221,9 @@ export async function runBot(
   settings: BotSettings,
   start: StartDeps,
 ): Promise<void> {
-  const { session, token } = await startSession(settings, start);
+  const started = await startSession(settings, start);
+  if (started === "stopped") return;
+  const { session, token } = started;
   const resumed: Resumed =
     token === undefined
       ? await firstSync(session)
