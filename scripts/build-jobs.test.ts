@@ -89,7 +89,6 @@ describe("build-jobs", () => {
       missing: [
         "TCHAP_HOMESERVER_URL",
         "TCHAP_ACCESS_TOKEN",
-        "TCHAP_BOT_ROOM_IDS",
         "DATABASE_READONLY_URL",
         "BOT_API_URL",
         "BOT_API_TOKEN",

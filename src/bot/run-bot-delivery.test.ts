@@ -1,14 +1,9 @@
 import { expect, it } from "vitest";
-import type { CryptoWriteResult } from "../lib/bot-api/crypto-state-store";
+import type { FencedWriteResult } from "../lib/bot-api/epoch-fence";
 import type { DeliveryReport } from "./delivery-transfer";
 import type { RoomFile } from "./matrix-sync";
 import { runBot } from "./run-bot";
-import { EPOCH, ROOM, batch, fakeDeps } from "./test-bot-deps";
-
-const SETTINGS = {
-  roomIds: new Set([ROOM]),
-  moderatorIds: new Set(["@modo:matrix.test"]),
-};
+import { EPOCH, ROOM, SETTINGS, batch, fakeDeps } from "./test-bot-deps";
 
 const ZIP: RoomFile = {
   kind: "file",
@@ -65,7 +60,7 @@ it("dépose le ZIP d'un modérateur, puis poste le rapport après un lot suivant
 
 it("cesse quand l'état gardé après la relecture d'un dépôt est refusé", async () => {
   const deps = fakeDeps("s1", [batch("s2", { events: [ZIP] }), batch("s3")]);
-  const results: CryptoWriteResult[] = ["written", "superseded"];
+  const results: FencedWriteResult[] = ["written", "superseded"];
   deps.writeCryptoState = async (state) => {
     deps.trace.push(["state", state.token]);
     return results.shift() ?? "written";

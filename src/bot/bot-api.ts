@@ -3,6 +3,7 @@ import {
   SHOW_PAGE_RESULTS,
 } from "../ingestion/page-visibility";
 import { BOT_API_PATHS, isEpoch } from "../lib/bot-api/contract";
+import type { FencedWriteResult } from "../lib/bot-api/epoch-fence";
 import type { RequestOptions } from "../lib/tchap";
 import type { BotDeps, ReportStatusResult } from "./bot-deps";
 import type { DeliveryOffer } from "./delivery-transfer";
@@ -24,6 +25,9 @@ export type BotApi = Pick<
   | "recordAudit"
   | "claimEpoch"
   | "writeCryptoState"
+  | "writeAllowedRoom"
+  | "removeAllowedRoom"
+  | "writeRoomRequest"
   | "offerDelivery"
   | "notifyDelivery"
 >;
@@ -105,7 +109,7 @@ function parseOffer(json: unknown): DeliveryOffer {
 
 // `expected` : les statuts hors 2xx que l'appelant lit lui-même.
 type ApiCall = (
-  method: "POST" | "PUT",
+  method: "POST" | "PUT" | "DELETE",
   path: string,
   body: unknown,
   expected?: readonly number[],
@@ -131,6 +135,17 @@ function apiCall(
     }
     return response;
   };
+}
+
+// 409 : une génération plus récente a pris la main, rien n'est écrit.
+async function fencedCall(
+  call: ApiCall,
+  method: "PUT" | "DELETE",
+  path: string,
+  body: unknown,
+): Promise<FencedWriteResult> {
+  const response = await call(method, path, body, [409]);
+  return response.status === 409 ? "superseded" : "written";
 }
 
 export function createBotApi(
@@ -164,15 +179,24 @@ export function createBotApi(
       const response = await call("POST", BOT_API_PATHS.epoch, {});
       return parseEpoch(await response.json());
     },
-    async writeCryptoState({ epoch, token, device }) {
-      const response = await call(
-        "PUT",
-        BOT_API_PATHS.cryptoState,
-        { epoch, token, ...device },
-        [409],
-      );
-      return response.status === 409 ? "superseded" : "written";
-    },
+    writeCryptoState: ({ epoch, token, device }) =>
+      fencedCall(call, "PUT", BOT_API_PATHS.cryptoState, {
+        epoch,
+        token,
+        ...device,
+      }),
+    writeAllowedRoom: (epoch, room) =>
+      fencedCall(call, "PUT", BOT_API_PATHS.allowedRooms, { epoch, ...room }),
+    removeAllowedRoom: (epoch, roomId) =>
+      fencedCall(call, "DELETE", BOT_API_PATHS.allowedRooms, {
+        epoch,
+        roomId,
+      }),
+    writeRoomRequest: (epoch, request) =>
+      fencedCall(call, "PUT", BOT_API_PATHS.roomRequests, {
+        epoch,
+        ...request,
+      }),
     async offerDelivery() {
       const response = await call("POST", BOT_API_PATHS.deliveries, {}, [409]);
       if (response.status === 409) return { kind: "taken" };

@@ -153,6 +153,56 @@ describe("createBotApi", () => {
     ).resolves.toBe("superseded");
   });
 
+  it("inscrit, retire un salon et garde une demande, sous sa génération", async () => {
+    const fetch = fakeFetch(() => new Response(null, { status: 204 }));
+    const api = createBotApi(CONFIG, { fetch });
+    const room = {
+      roomId: "!nord:matrix.test",
+      approvedBy: "@admin:matrix.test",
+      approvedAt: "2026-12-11T09:30:00.000Z",
+      mac: "ONww8uKkUYIEndG/vmKyGYTRsQQ499g7poDYKM+cDwM=",
+    };
+    const request = {
+      status: "pending" as const,
+      roomId: "!nord:matrix.test",
+      inviter: "@alice:matrix.test",
+    };
+
+    await expect(api.writeAllowedRoom(3, room)).resolves.toBe("written");
+    await expect(api.removeAllowedRoom(3, "!nord:matrix.test")).resolves.toBe(
+      "written",
+    );
+    await expect(api.writeRoomRequest(3, request)).resolves.toBe("written");
+
+    expect(
+      fetch.mock.calls.map(([url, init]): unknown[] => [
+        url,
+        init.method,
+        JSON.parse(String(init.body)),
+      ]),
+    ).toEqual([
+      ["https://site.test/api/bot/rooms/allowed", "PUT", { epoch: 3, ...room }],
+      [
+        "https://site.test/api/bot/rooms/allowed",
+        "DELETE",
+        { epoch: 3, roomId: "!nord:matrix.test" },
+      ],
+      [
+        "https://site.test/api/bot/rooms/requests",
+        "PUT",
+        { epoch: 3, ...request },
+      ],
+    ]);
+  });
+
+  it("apprend par un 409 que l'écriture d'un salon est refusée", async () => {
+    const fetch = fakeFetch(() => new Response(null, { status: 409 }));
+
+    await expect(
+      createBotApi(CONFIG, { fetch }).removeAllowedRoom(3, "!nord:matrix.test"),
+    ).resolves.toBe("superseded");
+  });
+
   it("prend une génération par POST", async () => {
     const fetch = fakeFetch(() => Response.json({ epoch: 4 }));
 

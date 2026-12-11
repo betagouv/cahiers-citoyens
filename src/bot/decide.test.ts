@@ -8,6 +8,7 @@ const CONTEXT = {
   botUserId: BOT,
   roomIds: new Set(["!equipe:matrix.test"]),
   moderatorIds: new Set([MODERATOR]),
+  adminIds: new Set(["@admin:matrix.test"]),
 };
 
 function message(overrides: Partial<RoomMessage>): RoomMessage {
@@ -267,5 +268,50 @@ describe("decide, pour une réaction", () => {
     expect(decide(reaction({ roomId: "!autre:matrix.test" }), CONTEXT)).toEqual(
       { kind: "ignore", reason: "room-not-allowed" },
     );
+  });
+});
+
+describe("decide, pour la décision d'un admin", () => {
+  const ADMIN = "@admin:matrix.test";
+
+  it.each([
+    ["✅", "accept"],
+    ["❌", "refuse"],
+    [" ✅\uFE0F ", "accept"],
+  ])(
+    "lit « %s » d'un admin comme une décision, dans tout salon",
+    (key, decision) => {
+      expect(
+        decide(
+          reaction({ key, sender: ADMIN, roomId: "!prive:matrix.test" }),
+          CONTEXT,
+        ),
+      ).toEqual({
+        kind: "room-decision",
+        decision,
+        roomId: "!prive:matrix.test",
+        reactionEventId: "$reaction",
+        promptEventId: "$signalement",
+        admin: ADMIN,
+      });
+    },
+  );
+
+  it("ignore ✅ d'un modérateur ou d'un membre qui n'est pas admin", () => {
+    for (const sender of [MODERATOR, "@alice:matrix.test"]) {
+      expect(
+        decide(
+          reaction({ key: "✅", sender, roomId: "!prive:matrix.test" }),
+          CONTEXT,
+        ),
+      ).toEqual({ kind: "ignore", reason: "room-not-allowed" });
+    }
+  });
+
+  it("ignore ses propres boutons ✅ et ❌", () => {
+    expect(decide(reaction({ key: "✅", sender: BOT }), CONTEXT)).toEqual({
+      kind: "ignore",
+      reason: "own-event",
+    });
   });
 });

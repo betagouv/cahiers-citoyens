@@ -179,10 +179,32 @@ function roomServer(
     : undefined;
 }
 
+// Un lot avec une invitation, les événements donnés dans `!equipe` et les
+// messages `toDevice` pour l'appareil.
+function defaultSync(events: unknown[], toDevice: unknown[]) {
+  return {
+    next_batch: "s2",
+    to_device: { events: toDevice },
+    device_one_time_keys_count: { signed_curve25519: 50 },
+    rooms: {
+      join: { "!equipe:matrix.test": { timeline: { events } } },
+      invite: { "!equipe:matrix.test": {} },
+    },
+  };
+}
+
+// `sync` remplace le corps de `/sync`, `routes` répond avant le serveur
+// factice quand il rend une réponse.
+export interface RuntimeOverrides {
+  sync?: Record<string, unknown>;
+  routes?: (url: string, init: RequestInit) => Response | undefined;
+}
+
 export function matrixRuntime(
   events: unknown[] = [MENTION],
   toDevice: unknown[] = [],
   encrypted?: EncryptedRoom,
+  { sync, routes }: RuntimeOverrides = {},
 ): BotRuntime & {
   lines: BotLogLine[];
   urls: string[];
@@ -198,21 +220,15 @@ export function matrixRuntime(
     if (url.startsWith(ENV.BOT_API_URL)) return siteApi(url, init, api);
     if (url.startsWith(STORAGE_URL)) return storage(url, init, stored);
     urls.push(url.replace(/\?.*/, ""));
+    if (url.includes("/sync")) stop?.();
+    const routed = routes?.(url, init);
+    if (routed !== undefined) return routed;
     if (url.endsWith("/whoami")) return Response.json(WHOAMI);
     const room = roomServer(url, init, encrypted);
     if (room !== undefined) return room;
     if (url.includes("/keys/")) return Response.json(KEYS_ANSWER);
     if (url.includes("/sync")) {
-      stop?.();
-      return Response.json({
-        next_batch: "s2",
-        to_device: { events: toDevice },
-        device_one_time_keys_count: { signed_curve25519: 50 },
-        rooms: {
-          join: { "!equipe:matrix.test": { timeline: { events } } },
-          invite: { "!equipe:matrix.test": {} },
-        },
-      });
+      return Response.json(sync ?? defaultSync(events, toDevice));
     }
     if (url.includes("/relations/")) return Response.json({ chunk: [] });
     if (url.includes("/media/download/")) return new Response("PK");

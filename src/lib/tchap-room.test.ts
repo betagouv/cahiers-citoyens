@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Fetch } from "./tchap";
-import { fetchRoomMembers, fetchStateContent } from "./tchap-room";
+import {
+  fetchJoinedMemberCount,
+  fetchRoomMembers,
+  fetchStateContent,
+} from "./tchap-room";
 
 const ACCOUNT = {
   homeserverUrl: "https://matrix.test/",
@@ -11,6 +15,35 @@ const ROOM = "!salon:matrix.test";
 function answering(response: Response) {
   return vi.fn<Fetch>(() => Promise.resolve(response));
 }
+
+describe("fetchJoinedMemberCount", () => {
+  it("lit le nombre de membres dans le résumé du salon", async () => {
+    const fetch = answering(Response.json({ num_joined_members: 4 }));
+
+    await expect(
+      fetchJoinedMemberCount(ACCOUNT, ROOM, { fetch }),
+    ).resolves.toBe(4);
+    const [[url, init]] = fetch.mock.calls;
+    expect(url).toBe(
+      "https://matrix.test/_matrix/client/v1/room_summary/!salon%3Amatrix.test",
+    );
+    expect(init).toMatchObject({
+      method: "GET",
+      headers: { authorization: "Bearer jeton-fictif" },
+    });
+  });
+
+  it.each([
+    new Response(null, { status: 404 }),
+    Response.json({ num_joined_members: "4" }),
+    Response.json({ num_joined_members: 1.5 }),
+    Response.json([]),
+  ])("ne sait pas quand le serveur ne le dit pas", async (response) => {
+    await expect(
+      fetchJoinedMemberCount(ACCOUNT, ROOM, { fetch: answering(response) }),
+    ).resolves.toBeUndefined();
+  });
+});
 
 describe("fetchStateContent", () => {
   it("lit le contenu de l'état à la clé vide, avec le jeton du compte", async () => {

@@ -3,6 +3,9 @@ import type { FetchedEvent } from "../lib/tchap-account";
 import type { BotAskOutcome, BotDeps } from "./bot-deps";
 import type { BotDevice } from "./crypto-device";
 import type { SyncBatch, SyncCryptoChanges } from "./matrix-sync";
+import type { RoomInvite } from "./room-invite";
+import type { BotSettings } from "./run-bot";
+import { SEAL, fakeRoomDeps, fakeRoomStore } from "./test-bot-rooms";
 
 // La génération que prend le faux worker au démarrage.
 export const EPOCH = 7;
@@ -11,6 +14,20 @@ export const BOT = "@bot:matrix.test";
 export const DEVICE = "BOTDEVICE";
 export const ROOM = "!equipe:matrix.test";
 export const HANDLED_AT = new Date("2026-12-09T10:00:00Z");
+
+// `ROOM` est en base, scellé ; aucun admin.
+export const SETTINGS: BotSettings = {
+  envRoomIds: new Set(),
+  moderatorIds: new Set(["@modo:matrix.test"]),
+  adminIds: new Set(),
+  seal: SEAL,
+};
+
+export const SEALED_ROOM = SEAL.seal({
+  roomId: ROOM,
+  approvedBy: "@admin:matrix.test",
+  approvedAt: "2026-12-01T09:00:00.000Z",
+});
 
 const ANSWER: BotAskOutcome = {
   status: "answered",
@@ -128,6 +145,20 @@ export const NO_CRYPTO_CHANGES: SyncCryptoChanges = {
   roomStates: {},
 };
 
+// Une invitation d'Alice dans un salon sans nom, en clair.
+export function invite(
+  roomId: string,
+  overrides: Partial<RoomInvite> = {},
+): RoomInvite {
+  return {
+    roomId,
+    inviter: "@alice:matrix.test",
+    name: undefined,
+    encrypted: false,
+    ...overrides,
+  };
+}
+
 export function batch(
   nextBatch: string,
   overrides: Partial<SyncBatch> = {},
@@ -135,18 +166,26 @@ export function batch(
   return {
     nextBatch,
     events: [],
-    invitedRoomIds: [],
+    invites: [],
+    leftRoomIds: [],
     ...overrides,
   };
 }
 
-// Le worker prend la génération `EPOCH`, relit `token` sans appareil, et
-// chaque écriture de l'état réussit.
+// Le worker prend la génération `EPOCH`, relit `token` sans appareil et
+// `ROOM` scellé, et chaque écriture de l'état réussit.
 function fakeStateDeps(
   trace: unknown[],
   token: string | undefined,
-): Pick<BotDeps, "claimEpoch" | "readCryptoState" | "writeCryptoState"> {
+): Pick<
+  BotDeps,
+  | "claimEpoch"
+  | "readCryptoState"
+  | "writeCryptoState"
+  | keyof ReturnType<typeof fakeRoomStore>
+> {
   return {
+    ...fakeRoomStore(trace, [SEALED_ROOM]),
     claimEpoch: vi.fn(async () => EPOCH),
     readCryptoState: async () => ({ token, device: undefined }),
     writeCryptoState: vi.fn<BotDeps["writeCryptoState"]>(async (state) => {
@@ -200,9 +239,7 @@ export function fakeDeps(
       if (next instanceof Error) throw next;
       return next;
     }),
-    join: vi.fn(async (roomId: string) => {
-      trace.push(["join", roomId]);
-    }),
+    ...fakeRoomDeps(trace, BOT),
     react: vi.fn(async (roomId, eventId, key, txnId) => {
       trace.push(["react", roomId, eventId, key, txnId]);
     }),

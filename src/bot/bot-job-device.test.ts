@@ -52,6 +52,7 @@ it("garde son appareil par l'API et le retrouve au redémarrage, sans republier 
   expect(second.lines).toMatchObject([
     { event: "bot.ask-unconfigured" },
     { event: "bot.started", device: "BOTDEVICE", restored: true },
+    { event: "bot.room-allowed", room: "!equipe:matrix.test" },
   ]);
   expect([first.urls, second.urls].map((urls) => urls.slice(0, 4))).toEqual([
     [
@@ -139,6 +140,7 @@ it("répond à une mention dans un salon chiffré, dont la clé arrive dans le m
   });
   expect(second.api.map(({ path }) => path)).toEqual([
     "/api/bot/epoch",
+    "/api/bot/rooms/allowed",
     "/api/bot/audit",
     "/api/bot/crypto-state",
   ]);

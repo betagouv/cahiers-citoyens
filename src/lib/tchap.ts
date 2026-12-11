@@ -56,6 +56,16 @@ export interface ReportKeyContent {
   report_id?: string;
 }
 
+// Le salon d'une invitation soumise à l'admin par l'assistant, sur le message
+// qui la lui présente : la décision de l'admin s'y relit.
+export const ROOM_REQUEST_KEY = "fr.gouv.cahiers-citoyens.room-request";
+
+export interface RoomRequestKeyContent {
+  room_id: string;
+  inviter: string;
+  name?: string;
+}
+
 export const PAGE_ACTION_KINDS = ["hide", "show", "keep"] as const;
 
 export type PageActionKind = (typeof PAGE_ACTION_KINDS)[number];
@@ -87,6 +97,7 @@ export interface TchapTextContent {
   // des comptes : les clients n'y cherchent plus de nom.
   "m.mentions"?: { user_ids?: string[] };
   [REPORT_KEY]?: ReportKeyContent;
+  [ROOM_REQUEST_KEY]?: RoomRequestKeyContent;
 }
 
 export interface TchapImageContent {

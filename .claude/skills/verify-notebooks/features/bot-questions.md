@@ -1,6 +1,6 @@
 # Assistant Tchap : questions sur la base
 
-Un modérateur (compte de `TCHAP_MODERATOR_IDS`) mentionne l'assistant avec une question dans un salon de `TCHAP_BOT_ROOM_IDS`, dans un fil ou hors fil. L'assistant pose 👀 sur le message, s'affiche « en train d'écrire », puis répond en français, en Markdown court mis en page et sans SQL, dans le fil du message (ou dans un nouveau fil dont le message devient la racine). Il interroge la base par le modèle d'Albert, avec l'outil `query_database`, sur la connexion en lecture seule (`DATABASE_READONLY_URL`). Pas d'interface web : la vérification passe par Tchap ou par la commande `src/bot/agent/ask-cli.ts`.
+Un modérateur (compte de `TCHAP_MODERATOR_IDS`) mentionne l'assistant avec une question dans un salon autorisé (voir `bot-room-approval.md`), dans un fil ou hors fil. L'assistant pose 👀 sur le message, s'affiche « en train d'écrire », puis répond en français, en Markdown court mis en page et sans SQL, dans le fil du message (ou dans un nouveau fil dont le message devient la racine). Il interroge la base par le modèle d'Albert, avec l'outil `query_database`, sur la connexion en lecture seule (`DATABASE_READONLY_URL`). Pas d'interface web : la vérification passe par Tchap ou par la commande `src/bot/agent/ask-cli.ts`.
 
 ## Sub-features
 
@@ -21,7 +21,7 @@ Un modérateur (compte de `TCHAP_MODERATOR_IDS`) mentionne l'assistant avec une 
 
 ## How to get to it (user POV)
 
-- Dans Tchap, mentionner le compte de l'assistant dans un salon de `TCHAP_BOT_ROOM_IDS`, avec un compte modérateur, suivi d'une question.
+- Dans Tchap, mentionner le compte de l'assistant dans un salon autorisé, avec un compte modérateur, suivi d'une question.
 - En ligne de commande, sans Tchap : `src/bot/agent/ask-cli.ts`.
 
 ## Driving it with agent-browser

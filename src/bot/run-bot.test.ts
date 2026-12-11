@@ -2,12 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { mentionReply } from "./mention-replies";
 import type { RoomMessage } from "./matrix-sync";
 import { runBot } from "./run-bot";
-import { BOT, EPOCH, ROOM, batch, fakeDeps } from "./test-bot-deps";
-
-const SETTINGS = {
-  roomIds: new Set([ROOM]),
-  moderatorIds: new Set(["@modo:matrix.test"]),
-};
+import {
+  BOT,
+  EPOCH,
+  ROOM,
+  SETTINGS,
+  batch,
+  fakeDeps,
+  invite,
+} from "./test-bot-deps";
 
 function mention(eventId: string): RoomMessage {
   return {
@@ -27,7 +30,7 @@ describe("runBot", () => {
     const deps = fakeDeps(undefined, [
       batch("s1", {
         events: [mention("$ancien")],
-        invitedRoomIds: [ROOM, "!autre:matrix.test"],
+        invites: [invite(ROOM), invite("!autre:matrix.test")],
       }),
     ]);
 
@@ -283,7 +286,7 @@ describe("runBot", () => {
   });
 
   it("journalise une invitation qui échoue sans arrêter le cycle", async () => {
-    const deps = fakeDeps("s1", [batch("s2", { invitedRoomIds: [ROOM] })]);
+    const deps = fakeDeps("s1", [batch("s2", { invites: [invite(ROOM)] })]);
     deps.join = async () => {
       throw "refus";
     };

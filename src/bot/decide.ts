@@ -13,6 +13,7 @@ import type {
   RoomReaction,
 } from "./matrix-sync";
 import { mentionText } from "./mention-text";
+import { type AdminDecision, decisionOf } from "./room-prompt";
 
 interface ReplyTarget {
   roomId: string;
@@ -53,6 +54,16 @@ export type BotAction =
       reactionEventId: string;
       targetEventId: string;
       moderator: string;
+    }
+  // Clic d'un admin sur ✅ ou ❌ : le message visé, à relire, doit être une
+  // demande de l'assistant pour rejoindre un salon.
+  | {
+      kind: "room-decision";
+      decision: AdminDecision;
+      roomId: string;
+      reactionEventId: string;
+      promptEventId: string;
+      admin: string;
     };
 
 export interface DecideContext {
@@ -60,6 +71,8 @@ export interface DecideContext {
   roomIds: ReadonlySet<string>;
   // Comptes qui peuvent masquer une page ou la remettre en ligne.
   moderatorIds: ReadonlySet<string>;
+  // Comptes qui décident des salons où l'assistant entre.
+  adminIds: ReadonlySet<string>;
 }
 
 // Selon le client, la mention arrive par `m.mentions`, par un lien
@@ -179,10 +192,33 @@ function decideFile(
   };
 }
 
+// La décision d'un admin compte quel que soit le salon : seul son compte
+// l'autorise, jamais le salon où elle est posée.
+function adminDecision(
+  reaction: RoomReaction,
+  { adminIds }: DecideContext,
+): BotAction | undefined {
+  const decision = decisionOf(reaction.key);
+  if (decision === undefined || !adminIds.has(reaction.sender)) {
+    return undefined;
+  }
+  return {
+    kind: "room-decision",
+    decision,
+    roomId: reaction.roomId,
+    reactionEventId: reaction.eventId,
+    promptEventId: reaction.targetEventId,
+    admin: reaction.sender,
+  };
+}
+
 export function decide(event: RoomEvent, context: DecideContext): BotAction {
   if (event.sender === context.botUserId) {
     return { kind: "ignore", reason: "own-event" };
   }
+  const decision =
+    event.kind === "reaction" ? adminDecision(event, context) : undefined;
+  if (decision !== undefined) return decision;
   if (!context.roomIds.has(event.roomId)) {
     return { kind: "ignore", reason: "room-not-allowed" };
   }
