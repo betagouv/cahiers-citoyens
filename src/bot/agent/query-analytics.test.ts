@@ -150,6 +150,18 @@ describe("runAnalyticsQuery", () => {
     ).toEqual({ status: "error", error: "Matomo en 403" });
   });
 
+  it("rend l'erreur d'un Matomo injoignable", async () => {
+    expect(
+      await runAnalyticsQuery(
+        CONFIG,
+        { method: "VisitsSummary.get", period: "day", date: "today" },
+        vi.fn<typeof fetch>(async () => {
+          throw new Error("connexion refusée");
+        }),
+      ),
+    ).toEqual({ status: "error", error: "connexion refusée" });
+  });
+
   it("coupe un rapport trop long et le signale", async () => {
     const rows = Array.from({ length: 500 }, (_, n) => ({
       label: `/notebooks/${n}`,

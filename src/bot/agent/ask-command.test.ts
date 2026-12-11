@@ -46,6 +46,17 @@ function toolCall(id: string, sql: string) {
   };
 }
 
+function analyticsCall(id: string, method: string) {
+  return {
+    id,
+    type: "function",
+    function: {
+      name: "query_analytics",
+      arguments: JSON.stringify({ method, period: "day", date: "today" }),
+    },
+  };
+}
+
 // Albert répond dans l'ordre de `replies` ; la base rend 60 lignes à
 // `select`, une erreur à `select nope`.
 function fakeRuntime(replies: Response[]) {
@@ -134,6 +145,47 @@ describe("runAskCli", () => {
     await runAskCli(["?"], ENV, fake.runtime);
 
     expect(fake.out[0]).toBe("-- Requête 1\nselect 1 from t\n-- 1 ligne(s)\n");
+  });
+
+  it("affiche chaque demande à Matomo et la taille de son rapport", async () => {
+    const fake = fakeRuntime([
+      completion(
+        {
+          content: null,
+          tool_calls: [
+            analyticsCall("a1", "VisitsSummary.get"),
+            analyticsCall("a2", "Actions.getPageUrls"),
+          ],
+        },
+        "tool_calls",
+      ),
+      completion({ content: "42 visites." }, "stop"),
+    ]);
+    const albert = fake.runtime.fetch;
+    fake.runtime.fetch = async (url, init) => {
+      if (!url.startsWith("https://stats.test/")) return albert(url, init);
+      const method = new URLSearchParams(String(init.body)).get("method");
+      return Response.json(
+        method === "VisitsSummary.get" ? { nb_visits: 42 } : "x".repeat(9000),
+      );
+    };
+
+    await runAskCli(
+      ["combien de visites ?"],
+      {
+        ...ENV,
+        BOT_MATOMO_URL: "https://stats.test",
+        BOT_MATOMO_SITE_ID: "7",
+        BOT_MATOMO_TOKEN: "jeton-matomo-fictif",
+      },
+      fake.runtime,
+    );
+
+    expect(fake.out).toEqual([
+      "-- Requête 1\nmatomo VisitsSummary.get period=day date=today\n-- 16 caractères\n",
+      "-- Requête 2\nmatomo Actions.getPageUrls period=day date=today\n-- 8000 caractères (coupé)\n",
+      "42 visites.",
+    ]);
   });
 
   it("sort en échec quand Albert échoue, et ferme la base", async () => {
