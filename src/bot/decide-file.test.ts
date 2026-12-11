@@ -8,6 +8,7 @@ const CONTEXT = {
   roomIds: new Set(["!equipe:matrix.test"]),
   moderatorIds: new Set([MODERATOR]),
   adminIds: new Set(["@admin:matrix.test"]),
+  adminRoomIds: new Set(["!prive:matrix.test"]),
 };
 
 function file(overrides: Partial<RoomFile>): RoomFile {

@@ -139,7 +139,11 @@ describe("runBot et les invitations", () => {
 
     await runBot(ADMINS, deps);
 
-    expect(deps.trace.slice(3)).toEqual([
+    expect(deps.trace[1]).toEqual([
+      "log",
+      { event: "bot.lookup-failed", error: "Tchap en 500" },
+    ]);
+    expect(deps.trace.slice(4)).toEqual([
       [
         "log",
         {

@@ -1,4 +1,4 @@
-import { adminRooms } from "./admin-room";
+import { openAdminRooms } from "./admin-room";
 import type { BotDeps, StartDeps } from "./bot-deps";
 import type { BotDevice } from "./crypto-device";
 import { type DecideContext, decide } from "./decide";
@@ -115,7 +115,8 @@ async function openRooms(
     seal,
   });
   await migrateEnvRooms(rooms, envRoomIds);
-  return { rooms, adminIds, adminRoom: adminRooms(botUserId, start) };
+  const adminRooms = await openAdminRooms(botUserId, adminIds, start);
+  return { rooms, adminIds, adminRooms };
 }
 
 // La génération est prise avant de relire l'état : toute écriture d'un worker
@@ -157,6 +158,7 @@ async function startSession(
     roomIds: rooms.rooms.allowed,
     moderatorIds: settings.moderatorIds,
     adminIds: settings.adminIds,
+    adminRoomIds: rooms.adminRooms.ids,
   };
   return {
     session: { context, epoch, device, deps, rooms },

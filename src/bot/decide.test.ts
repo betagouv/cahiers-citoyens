@@ -9,6 +9,7 @@ const CONTEXT = {
   roomIds: new Set(["!equipe:matrix.test"]),
   moderatorIds: new Set([MODERATOR]),
   adminIds: new Set(["@admin:matrix.test"]),
+  adminRoomIds: new Set(["!prive:matrix.test"]),
 };
 
 function message(overrides: Partial<RoomMessage>): RoomMessage {
