@@ -77,13 +77,21 @@ export async function postDeliveryReply(
   });
 }
 
+// L'empreinte d'un fichier chiffré se vérifie avant de demander un lien au
+// site : un fichier altéré ne prend pas le dépôt de la minute.
 async function deposit(
-  { mxcUrl }: DeliveryAction,
+  { source }: DeliveryAction,
   deps: BotDeps,
 ): Promise<Deposit> {
+  if (source.kind === "rejected") {
+    return { status: "failed", step: "decrypt", error: source.reason };
+  }
   let step: DepositFailure = "download";
   try {
-    const bytes = await deps.downloadMedia(mxcUrl);
+    const downloaded = await deps.downloadMedia(source.mxcUrl);
+    step = "decrypt";
+    const bytes =
+      source.kind === "encrypted" ? source.open(downloaded) : downloaded;
     step = "offer";
     const offer = await deps.offerDelivery();
     if (offer.kind === "taken") return { status: "taken" };

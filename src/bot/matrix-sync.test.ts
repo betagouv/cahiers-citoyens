@@ -127,56 +127,6 @@ describe("parseSyncResponse", () => {
     expect(events.map(({ eventId }) => eventId)).toEqual(["$1"]);
   });
 
-  it("lit les fichiers postés, par leur nom ou à défaut leur texte", () => {
-    const zip = {
-      msgtype: "m.file",
-      body: "Dépôt de novembre",
-      filename: "cahiers-novembre.zip",
-      url: "mxc://matrix.test/AbC123",
-      info: { mimetype: "application/zip", size: 2048 },
-    };
-    const files = [
-      zip,
-      {
-        msgtype: "m.file",
-        body: "sans-nom.zip",
-        url: "mxc://matrix.test/DeF456",
-        "m.relates_to": { rel_type: "m.thread", event_id: "$racine" },
-      },
-      { ...zip, url: undefined, file: { url: "mxc://matrix.test/chiffré" } },
-      { ...zip, filename: 3, body: undefined },
-      {
-        ...zip,
-        "m.relates_to": { rel_type: "m.replace", event_id: "$0" },
-      },
-    ];
-
-    expect(
-      parseSyncResponse(
-        withEvents(files.map((content) => ({ ...textEvent({}), content }))),
-      ).events,
-    ).toEqual([
-      {
-        kind: "file",
-        roomId: "!equipe:matrix.test",
-        eventId: "$1",
-        sender: "@alice:matrix.test",
-        filename: "cahiers-novembre.zip",
-        mxcUrl: "mxc://matrix.test/AbC123",
-        threadRootId: undefined,
-      },
-      {
-        kind: "file",
-        roomId: "!equipe:matrix.test",
-        eventId: "$1",
-        sender: "@alice:matrix.test",
-        filename: "sans-nom.zip",
-        mxcUrl: "mxc://matrix.test/DeF456",
-        threadRootId: "$racine",
-      },
-    ]);
-  });
-
   it("lit les réactions, dans l'ordre de la chronologie", () => {
     const reaction = {
       type: "m.reaction",

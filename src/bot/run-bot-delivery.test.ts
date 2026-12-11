@@ -16,7 +16,7 @@ const ZIP: RoomFile = {
   eventId: "$z",
   sender: "@modo:matrix.test",
   filename: "cahiers.zip",
-  mxcUrl: "mxc://matrix.test/AbC123",
+  source: { kind: "plain", mxcUrl: "mxc://matrix.test/AbC123" },
   threadRootId: undefined,
 };
 

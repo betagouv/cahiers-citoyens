@@ -19,7 +19,7 @@ import type { SyncBatch } from "./matrix-sync";
 
 // Étape d'un dépôt envoyé dans Tchap.
 export type DeliveryStep =
-  "download" | "offer" | "upload" | "notify" | "report";
+  "download" | "decrypt" | "offer" | "upload" | "notify" | "report";
 
 export type BotEvent =
   // `restored` : l'appareil a retrouvé son stockage, donc ses clés.

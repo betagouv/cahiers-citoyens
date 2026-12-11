@@ -14,7 +14,7 @@ const MODERATOR = "@modo:matrix.test";
 const DELIVERY = {
   kind: "delivery",
   filename: "cahiers-novembre.zip",
-  mxcUrl: "mxc://matrix.test/AbC123",
+  source: { kind: "plain", mxcUrl: "mxc://matrix.test/AbC123" },
   roomId: ROOM,
   inReplyTo: "$z",
   threadRootId: "$z",
@@ -161,6 +161,30 @@ describe("handleDelivery", () => {
       ],
       reply(failedReply("download")),
       audit({ error: "Tchap en 404" }, "failed"),
+      ["typing", ROOM, BOT, false],
+    ]);
+  });
+
+  it("répond qu'un fichier chiffré refusé ne se déchiffre pas, sans le télécharger", async () => {
+    const deps = fakeDeps("s1", []);
+    const source = {
+      kind: "rejected",
+      reason: "clé de pièce jointe invalide",
+    } as const;
+
+    await handleDelivery({ ...DELIVERY, source }, BOT, [], deps);
+
+    expect(deps.trace.slice(2)).toEqual([
+      [
+        "log",
+        {
+          event: "bot.delivery-failed",
+          step: "decrypt",
+          error: "clé de pièce jointe invalide",
+        },
+      ],
+      reply(failedReply("decrypt")),
+      audit({ error: "clé de pièce jointe invalide" }, "failed"),
       ["typing", ROOM, BOT, false],
     ]);
   });

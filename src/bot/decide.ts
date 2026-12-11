@@ -4,6 +4,7 @@ import {
   type PageActionKind,
 } from "../lib/tchap";
 import { parseMention } from "./commands";
+import type { FileSource } from "./file-source";
 import type { MentionReply } from "./mention-replies";
 import type {
   RoomEvent,
@@ -42,7 +43,7 @@ export type BotAction =
   // fil, à relire, porte une réponse de l'assistant à une question.
   | ({ kind: "follow-up"; question: string } & ReplyTarget)
   // ZIP posté par un modérateur : un dépôt de cahiers à transmettre au site.
-  | ({ kind: "delivery"; filename: string; mxcUrl: string } & ReplyTarget)
+  | ({ kind: "delivery"; filename: string; source: FileSource } & ReplyTarget)
   // Clic d'un modérateur sur un bouton : le message visé, à relire, doit
   // porter une page.
   | {
@@ -173,7 +174,7 @@ function decideFile(
   return {
     kind: "delivery",
     filename: file.filename,
-    mxcUrl: file.mxcUrl,
+    source: file.source,
     ...target,
   };
 }
