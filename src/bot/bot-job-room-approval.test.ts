@@ -1,14 +1,20 @@
-import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, expect, it, vi } from "vitest";
 import { runBotJob } from "./bot-job";
 import { parseSealedRoom } from "../lib/bot-api/contract";
 import { promptContent } from "./room-prompt";
 import { createRoomSeal } from "./room-seal";
-import { ALICE, ALICE_DEVICE, aliceInRoom } from "./test-alice";
+import { ALICE } from "./test-alice";
+import {
+  ADMIN_ENV,
+  BOT,
+  DM,
+  adminInDm,
+  newProcess,
+  savedState,
+} from "./test-admin-dm";
 import {
   ENV,
   matrixRuntime,
-  publishedKeys,
   sentBodies,
   sentStore,
   sentToDevice,
@@ -20,34 +26,12 @@ const fake = await vi.hoisted(async () => {
 });
 vi.mock("postgres", () => ({ default: fake.connect }));
 
-function newProcess(): void {
-  vi.stubGlobal("indexedDB", new IDBFactory());
-}
-
 beforeEach(() => {
   fake.reset();
   newProcess();
 });
 
-const BOT = { userId: "@bot:matrix.test", deviceId: "BOTDEVICE" };
-const DM = "!prive:matrix.test";
 const NORD = "!nord:matrix.test";
-
-// Alice est l'admin ; l'ancienne liste des salons n'existe plus.
-const ADMIN_ENV = {
-  ...ENV,
-  TCHAP_BOT_ROOM_IDS: undefined,
-  TCHAP_ADMIN_IDS: ALICE,
-};
-
-// L'état gardé par le worker précédent : jeton et instantané.
-function savedState(token: string, store: string): string[][] {
-  return [
-    ["sync.next_batch", token],
-    ["crypto.device_id", BOT.deviceId],
-    ["crypto.store", store],
-  ];
-}
 
 const INVITE = {
   invite_state: {
@@ -83,23 +67,6 @@ function directRoutes(url: string, init: RequestInit): Response | undefined {
   return undefined;
 }
 
-// Un premier démarrage publie les clés de l'assistant ; Alice ouvre avec
-// lui une session Olm et lui envoie la clé du salon privé.
-async function adminInDm() {
-  const first = matrixRuntime([]);
-  fake.reply([]);
-  await runBotJob(ADMIN_ENV, first);
-  const alice = await aliceInRoom(DM, BOT, publishedKeys(first));
-  const encrypted = {
-    members: [ALICE, BOT.userId],
-    directory: {
-      [ALICE]: { [ALICE_DEVICE]: alice.published },
-      [BOT.userId]: { [BOT.deviceId]: publishedKeys(first) },
-    },
-  };
-  return { first, alice, encrypted };
-}
-
 function adminClick(key: string) {
   return {
     type: "m.reaction",
@@ -116,7 +83,7 @@ function adminClick(key: string) {
 }
 
 it("demande en privé et chiffré à l'admin, puis rejoint après son ✅, même après un redémarrage entre les deux", async () => {
-  const { first, alice, encrypted } = await adminInDm();
+  const { first, alice, encrypted } = await adminInDm(fake);
 
   newProcess();
   const invited = matrixRuntime([], [], encrypted, {
@@ -233,7 +200,7 @@ it("demande en privé et chiffré à l'admin, puis rejoint après son ✅, même
 });
 
 it("❌ : refuse l'invitation, et une nouvelle demande part dans le salon privé que donne m.direct", async () => {
-  const { first, alice, encrypted } = await adminInDm();
+  const { first, alice, encrypted } = await adminInDm(fake);
   const prompt = {
     type: "m.room.message",
     event_id: "$demande",

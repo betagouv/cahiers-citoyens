@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RoomMember } from "../lib/tchap-room";
-import { type AdminRoomDeps, adminRooms } from "./admin-room";
+import { type AdminRoomDeps, openAdminRooms } from "./admin-room";
 
 const BOT = "@bot:matrix.test";
 const ADMIN = "@admin:matrix.test";
@@ -30,6 +30,9 @@ function setUp(
       trace.push(["create", inviteeId]);
       return "!cree:matrix.test";
     }),
+    log: vi.fn((line) => {
+      trace.push(["log", line]);
+    }),
     members: vi.fn(async (roomId: string) =>
       room(roomId).members.map((userId): RoomMember => ({
         userId,
@@ -44,8 +47,10 @@ function setUp(
   };
 }
 
-describe("adminRooms", () => {
-  it("retrouve le salon privé le plus récent où l'admin est, chiffré, une fois par processus", async () => {
+const ADMINS = new Set([ADMIN]);
+
+describe("openAdminRooms", () => {
+  it("retrouve au démarrage le salon privé le plus récent où l'admin est, chiffré, une fois par processus", async () => {
     const deps = setUp(
       { [ADMIN]: ["!ancien:matrix.test", "!recent:matrix.test"] },
       {
@@ -53,12 +58,51 @@ describe("adminRooms", () => {
         "!recent:matrix.test": { members: [BOT, ADMIN], encrypted: true },
       },
     );
-    const roomOf = adminRooms(BOT, deps);
+    const rooms = await openAdminRooms(BOT, ADMINS, deps);
 
-    await expect(roomOf(ADMIN)).resolves.toBe("!recent:matrix.test");
-    await expect(roomOf(ADMIN)).resolves.toBe("!recent:matrix.test");
+    expect([...rooms.ids]).toEqual(["!recent:matrix.test"]);
+    await expect(rooms.roomOf(ADMIN)).resolves.toBe("!recent:matrix.test");
+    await expect(rooms.roomOf(ADMIN)).resolves.toBe("!recent:matrix.test");
 
     expect(deps.trace).toEqual([["direct", BOT]]);
+  });
+
+  it("sans admin, ne lit rien", async () => {
+    const deps = setUp({}, {});
+
+    const rooms = await openAdminRooms(BOT, new Set(), deps);
+
+    expect(rooms.ids.size).toBe(0);
+    expect(deps.trace).toEqual([]);
+  });
+
+  it("démarre quand m.direct est illisible, et retrouve le salon à la première demande", async () => {
+    const deps = setUp(
+      { [ADMIN]: ["!prive:matrix.test"] },
+      { "!prive:matrix.test": { members: [BOT, ADMIN], encrypted: true } },
+    );
+    deps.directRooms = vi
+      .fn<AdminRoomDeps["directRooms"]>()
+      .mockRejectedValueOnce(new Error("Tchap en 500"))
+      .mockResolvedValue({ [ADMIN]: ["!prive:matrix.test"] });
+
+    const rooms = await openAdminRooms(BOT, ADMINS, deps);
+
+    expect(rooms.ids.size).toBe(0);
+    expect(deps.trace).toEqual([
+      ["log", { event: "bot.lookup-failed", error: "Tchap en 500" }],
+    ]);
+    await expect(rooms.roomOf(ADMIN)).resolves.toBe("!prive:matrix.test");
+    expect([...rooms.ids]).toEqual(["!prive:matrix.test"]);
+  });
+
+  it("ne crée rien au démarrage, et ajoute le salon créé à la première demande", async () => {
+    const deps = setUp({}, {});
+    const rooms = await openAdminRooms(BOT, ADMINS, deps);
+
+    expect(rooms.ids.size).toBe(0);
+    await expect(rooms.roomOf(ADMIN)).resolves.toBe("!cree:matrix.test");
+    expect([...rooms.ids]).toEqual(["!cree:matrix.test"]);
   });
 
   it("crée un salon chiffré et l'inscrit dans m.direct quand aucun ne sert plus", async () => {
@@ -77,11 +121,11 @@ describe("adminRooms", () => {
       },
     );
 
-    await expect(adminRooms(BOT, deps)(ADMIN)).resolves.toBe(
-      "!cree:matrix.test",
-    );
+    const rooms = await openAdminRooms(BOT, ADMINS, deps);
+    await expect(rooms.roomOf(ADMIN)).resolves.toBe("!cree:matrix.test");
 
     expect(deps.trace).toEqual([
+      ["direct", BOT],
       ["direct", BOT],
       ["create", ADMIN],
       [
@@ -103,7 +147,7 @@ describe("adminRooms", () => {
   it("crée le premier salon privé avec un admin", async () => {
     const deps = setUp({}, {});
 
-    await adminRooms(BOT, deps)(ADMIN);
+    await (await openAdminRooms(BOT, ADMINS, deps)).roomOf(ADMIN);
 
     expect(deps.trace.at(-1)).toEqual([
       "save",

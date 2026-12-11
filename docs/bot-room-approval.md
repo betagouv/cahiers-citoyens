@@ -40,11 +40,17 @@ L'état de la demande, lui, vit en base. Il sert à ne pas redemander un salon d
 
 ## Le salon privé avec l'admin
 
-Doli le cherche dans la liste `m.direct` de son compte, comme le fait un client Matrix : le dernier salon où l'admin est présent ou invité, et qui est chiffré. À défaut, il en crée un (`is_direct`, preset `trusted_private_chat`, `m.room.encryption` dès la création), invite l'admin et l'inscrit dans `m.direct`. Le serveur garde donc cette liste ; Doli n'en copie rien en base.
+Doli le cherche dans la liste `m.direct` de son compte, comme le fait un client Matrix : le dernier salon où l'admin est présent ou invité, et qui est chiffré. Il le cherche au démarrage, pour chaque admin, sans rien créer. À la première demande pour un admin qui n'en a pas, il en crée un (`is_direct`, preset `trusted_private_chat`, `m.room.encryption` dès la création), invite l'admin et l'inscrit dans `m.direct`. Le serveur garde donc cette liste ; Doli n'en copie rien en base. Une liste illisible au démarrage écrit `bot.lookup-failed` et ne bloque pas le démarrage : la conversation se retrouve à la première demande.
+
+### Un seul canal pour l'admin
+
+La conversation privée sert aussi à parler à Doli. `decide` reçoit les salons privés retrouvés ou créés (`adminRoomIds`), un ensemble que tient `openAdminRooms` (`src/bot/admin-room.ts`) et qui grandit quand Doli crée une conversation. Un message d'un compte de `TCHAP_ADMIN_IDS` dans l'un d'eux se traite comme une mention dans un salon autorisé, sans mention à écrire : dans une conversation à deux, chaque message s'adresse à Doli. Questions, relances dans un fil, commandes et boutons suivent les règles d'un salon autorisé, contrôle de `TCHAP_MODERATOR_IDS` compris. Tout autre compte y est ignoré (`room-not-allowed`), même s'il mentionne Doli. Le salon n'entre pas dans `bot_rooms`. Les réponses partent par le même envoi que les autres, chiffrées.
+
+L'autorisation reste celle du compte : le salon seul ne donne rien, et un admin qui écrit dans un autre salon hors liste reste ignoré.
 
 ## La liste des salons en un seul endroit
 
-`decide` lit un ensemble chargé de `bot_rooms` au démarrage, que le worker met à jour après chaque écriture acceptée par le site. Un salon accepté compte dès le lot suivant, sans redémarrage. Un salon retiré à la main en base compte au redémarrage suivant.
+`decide` lit un ensemble chargé de `bot_rooms` au démarrage (le worker attend la table si la migration du site n'est pas encore passée : `bot.waiting-for-schema`, voir README), que le worker met à jour après chaque écriture acceptée par le site. Un salon accepté compte dès le lot suivant, sans redémarrage. Un salon retiré à la main en base compte au redémarrage suivant.
 
 ### Reprise de `TCHAP_BOT_ROOM_IDS`
 
@@ -61,9 +67,12 @@ Les trois écritures (`PUT` et `DELETE /api/bot/rooms/allowed`, `PUT /api/bot/ro
 - **L'identifiant de la demande en base, relu au clic.** La base pourrait détourner un ✅ vers un autre salon. Le message de Doli porte le salon, et lui seul compte.
 - **Relire `bot_rooms` à chaque lot.** `DATABASE_READONLY_URL` peut viser un réplica en retard : un salon tout juste accepté y manquerait.
 - **Le salon privé en base.** `m.direct` est l'endroit où Matrix le range, et la sécurité n'en dépend pas.
+- **Le salon privé dans `bot_rooms`.** Tout compte invité dans la conversation y serait servi. Le canal de l'admin ne vaut que pour les comptes de `TCHAP_ADMIN_IDS`.
+- **Tout salon de `m.direct` comme canal.** Seul compte le salon que Doli retient pour écrire à l'admin : chiffré, et l'admin y est.
 
 ## Limites
 
 - Le nombre de membres vient du résumé de salon de Matrix 1.15 (`/_matrix/client/v1/room_summary`). Un serveur qui ne le fournit pas donne « Membres : inconnu ».
 - Tchap peut imposer ses propres règles d'accès aux salons privés. La création de la conversation n'a été vérifiée que contre un faux serveur.
 - Pendant le chevauchement de deux workers au redémarrage, l'ancien peut envoyer une demande que le nouveau renverra : l'admin la reçoit alors deux fois.
+- Une conversation que l'admin ouvre lui-même avec Doli est une invitation comme une autre : elle passe par la demande d'accord, et ne devient pas le canal de l'admin. Le canal reste celui que donne `m.direct`.

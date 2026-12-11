@@ -48,7 +48,8 @@ export interface BotRuntime {
   log(line: BotLogLine): void;
   // Appelé au signal d'arrêt : le cycle en cours se termine, puis le bot s'arrête.
   onStop(listener: () => void): void;
-  sleep(ms: number): Promise<void>;
+  // Rend la main au délai écoulé, ou dès que `signal` est levé.
+  sleep(ms: number, signal: AbortSignal): Promise<void>;
 }
 
 const LONG_POLL_MS = 30_000;
@@ -61,7 +62,10 @@ export function nodeRuntime(): BotRuntime {
       process.once("SIGTERM", listener);
       process.once("SIGINT", listener);
     },
-    sleep: (ms) => setTimeout(ms),
+    // Interrompu, le délai rejette une `AbortError` : l'arrêt n'est pas une
+    // erreur.
+    sleep: (ms, signal) =>
+      setTimeout(ms, undefined, { signal }).catch(() => undefined),
   };
 }
 
@@ -88,7 +92,7 @@ function botDeps(
   db: Database,
   api: BotApi,
   { fetch, log, sleep }: BotRuntime,
-  shouldStop: () => boolean,
+  stopped: AbortSignal,
 ): StartDeps {
   return {
     whoAmI: () => whoAmI(tchap, { fetch }),
@@ -136,9 +140,10 @@ function botDeps(
     answersAnalytics: ask?.analytics !== undefined,
     readCryptoState: () => readCryptoState(db),
     readRooms: () => readRooms(db),
-    sleep,
+    // Le signal d'arrêt écourte une attente : jusqu'à 60 s entre deux essais.
+    sleep: (ms) => sleep(ms, stopped),
     log,
-    shouldStop,
+    shouldStop: () => stopped.aborted,
   };
 }
 
@@ -152,9 +157,9 @@ async function runWithDatabase(
   );
   const api = createBotApi(config.api, { fetch: runtime.fetch });
   const db = createDatabase(url);
-  let stopping = false;
+  const stop = new AbortController();
   runtime.onStop(() => {
-    stopping = true;
+    stop.abort();
   });
   try {
     await runBot(
@@ -164,7 +169,7 @@ async function runWithDatabase(
         adminIds: config.adminIds,
         seal: createRoomSeal(config.cryptoPassphrase),
       },
-      botDeps(config, db, api, runtime, () => stopping),
+      botDeps(config, db, api, runtime, stop.signal),
     );
     return 0;
   } finally {

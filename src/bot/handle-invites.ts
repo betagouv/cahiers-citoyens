@@ -1,5 +1,5 @@
 import type { BotDeps } from "./bot-deps";
-import type { AdminRoom } from "./admin-room";
+import type { AdminRooms } from "./admin-room";
 import { ROOM_BUTTONS, type RoomFacts, promptContent } from "./room-prompt";
 import type { RoomInvite } from "./room-invite";
 import type { RoomRegistry } from "./room-registry";
@@ -10,7 +10,7 @@ export interface RoomSession {
   rooms: RoomRegistry;
   // Vide : les invitations hors liste restent ignorées, comme avant l'admin.
   adminIds: ReadonlySet<string>;
-  adminRoom: AdminRoom;
+  adminRooms: AdminRooms;
 }
 
 async function quietly<T>(task: () => Promise<T>): Promise<T | undefined> {
@@ -43,10 +43,10 @@ async function prompt(
   adminId: string,
   facts: RoomFacts,
   txnId: string,
-  { adminRoom }: RoomSession,
+  { adminRooms }: RoomSession,
   deps: BotDeps,
 ): Promise<void> {
-  const roomId = await adminRoom(adminId);
+  const roomId = await adminRooms.roomOf(adminId);
   const eventId = await deps.send(roomId, promptContent(facts), txnId);
   for (const [decision, key] of Object.entries(ROOM_BUTTONS)) {
     await bestEffort(

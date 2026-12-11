@@ -73,6 +73,19 @@ export interface DecideContext {
   moderatorIds: ReadonlySet<string>;
   // Comptes qui décident des salons où l'assistant entre.
   adminIds: ReadonlySet<string>;
+  // Conversations privées de l'assistant avec un admin, tenues à jour quand
+  // il en crée une.
+  adminRoomIds: ReadonlySet<string>;
+}
+
+// Dans sa conversation privée avec l'assistant, un admin agit comme dans un
+// salon autorisé, et chacun de ses messages s'adresse à l'assistant. Un autre
+// compte n'y obtient rien.
+function fromAdminInPrivate(
+  event: RoomEvent,
+  { adminIds, adminRoomIds }: DecideContext,
+): boolean {
+  return adminRoomIds.has(event.roomId) && adminIds.has(event.sender);
 }
 
 // Selon le client, la mention arrive par `m.mentions`, par un lien
@@ -111,9 +124,10 @@ function decideUnmentioned(
 
 function decideMessage(
   message: RoomMessage,
-  { botUserId, moderatorIds }: DecideContext,
+  context: DecideContext,
 ): BotAction {
-  if (!mentions(message, botUserId)) {
+  const { botUserId, moderatorIds } = context;
+  if (!mentions(message, botUserId) && !fromAdminInPrivate(message, context)) {
     return decideUnmentioned(message, moderatorIds);
   }
   const target = {
@@ -219,7 +233,10 @@ export function decide(event: RoomEvent, context: DecideContext): BotAction {
   const decision =
     event.kind === "reaction" ? adminDecision(event, context) : undefined;
   if (decision !== undefined) return decision;
-  if (!context.roomIds.has(event.roomId)) {
+  if (
+    !context.roomIds.has(event.roomId) &&
+    !fromAdminInPrivate(event, context)
+  ) {
     return { kind: "ignore", reason: "room-not-allowed" };
   }
   switch (event.kind) {

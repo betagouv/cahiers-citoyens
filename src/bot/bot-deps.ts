@@ -64,6 +64,9 @@ export type BotEvent =
   // Une génération plus récente écrit l'état : ce worker s'arrête.
   | { event: "bot.superseded"; epoch: number }
   | { event: "bot.cycle-failed"; error: string }
+  // Au démarrage, une table du site manque encore (migration pas encore
+  // passée) : l'assistant réessaie dans `retryInMs`.
+  | { event: "bot.waiting-for-schema"; relation: string; retryInMs: number }
   | { event: "bot.join-failed"; error: string }
   // Une ligne de `bot_rooms` dont le sceau ne se vérifie pas : ignorée.
   | { event: "bot.room-seal-invalid"; room: string }
