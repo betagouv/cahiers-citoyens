@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SearchOutcome } from "@/lib/search/search";
+import type { RequestIntent, ThemeSearch } from "@/lib/search/theme";
 import { renderToHtml } from "@/test/render";
 import { SearchSection } from "./search-section";
 
@@ -21,6 +22,20 @@ vi.mock("@/lib/search/search", async (importOriginal) => ({
   searchNotebooks,
 }));
 
+const classifyRequest = vi.hoisted(() =>
+  vi.fn<(question: string) => Promise<RequestIntent>>(),
+);
+vi.mock("@/lib/search/classify", () => ({ classifyRequest }));
+
+const redirect = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ redirect }));
+
+vi.mock("./theme-section", () => ({
+  ThemeSection: ({ search }: { search: ThemeSearch }) => (
+    <p>Thème {search.theme.include.join(", ")}</p>
+  ),
+}));
+
 function render(q?: string | string[]): Promise<string> {
   return renderToHtml(<SearchSection searchParams={Promise.resolve({ q })} />);
 }
@@ -28,6 +43,9 @@ function render(q?: string | string[]): Promise<string> {
 beforeEach(() => {
   searchNotebooks.mockReset();
   findPassagePages.mockReset();
+  redirect.mockReset();
+  classifyRequest.mockReset();
+  classifyRequest.mockResolvedValue({ kind: "question" });
 });
 
 describe("SearchSection", () => {
@@ -79,6 +97,45 @@ describe("SearchSection", () => {
     expect(findPassagePages).toHaveBeenCalledWith("médecin", passages);
     expect(html).toContain("1 page des cahiers");
     expect(html).toMatch(/Plus de <mark[^>]*>médecin<\/mark> au village\./);
+  });
+});
+
+describe("SearchSection, demande d'un thème", () => {
+  it("redirige vers la liste du thème, avec la demande d'origine", async () => {
+    classifyRequest.mockResolvedValue({
+      kind: "theme",
+      theme: { include: ["santé", "soins"], exclude: ["gendarmerie"] },
+    });
+    redirect.mockImplementation(() => {
+      throw new Error("NEXT_REDIRECT");
+    });
+
+    await render("montre la santé sauf gendarmerie");
+
+    expect(classifyRequest).toHaveBeenCalledWith(
+      "montre la santé sauf gendarmerie",
+    );
+    expect(redirect).toHaveBeenCalledWith(
+      "/search?in=sant%C3%A9&in=soins&out=gendarmerie&q=montre+la+sant%C3%A9+sauf+gendarmerie",
+    );
+    expect(searchNotebooks).not.toHaveBeenCalled();
+  });
+
+  it("affiche le thème de l'URL sans redemander à Albert, avant `place`", async () => {
+    const html = await renderToHtml(
+      <SearchSection
+        searchParams={Promise.resolve({
+          in: ["santé", "soins"],
+          place: "25",
+          q: "la santé",
+        })}
+      />,
+    );
+
+    expect(classifyRequest).not.toHaveBeenCalled();
+    expect(html).toContain("Thème santé, soins");
+    expect(html).toMatch(/<input[^>]*value="la santé"/);
+    expect(html).not.toContain("Recherche par lieu");
   });
 });
 

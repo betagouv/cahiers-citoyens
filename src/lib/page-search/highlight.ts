@@ -35,3 +35,12 @@ export function splitHighlights(excerpt: string): TextSegment[] {
     })
     .filter((segment) => segment.text !== "");
 }
+
+// Le premier mot surligné d'un extrait, tel qu'écrit sur la page : le mot à
+// surligner dans le cahier quand plusieurs mots ont été cherchés.
+export function firstHighlight(excerpt: string): string {
+  const segment = splitHighlights(excerpt).find(
+    ({ highlighted }) => highlighted,
+  );
+  return segment === undefined ? "" : segment.text.toLocaleLowerCase("fr");
+}

@@ -1,0 +1,68 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RESULTS_PAGE_SIZE } from "./list-pages";
+import { findThemePages } from "./theme-pages";
+
+const fake = await vi.hoisted(async () => {
+  const { createFakePostgres } = await import("../../test/fake-postgres");
+  return createFakePostgres();
+});
+vi.mock("postgres", () => ({ default: fake.connect }));
+vi.stubEnv("DATABASE_URL", "postgres://test/app");
+
+beforeEach(() => {
+  fake.reset();
+});
+
+describe("findThemePages", () => {
+  it("compte et liste les pages publiées d'un thème, sans les pages exclues", async () => {
+    fake.reply([[42]], [["nb-1", 3, "Nontron", "24", "le ⟦médecin⟧ de garde"]]);
+
+    await expect(
+      findThemePages(
+        { include: ["santé", "médecin"], exclude: ["gendarmerie"] },
+        2,
+      ),
+    ).resolves.toEqual({
+      total: 42,
+      hits: [
+        {
+          notebookId: "nb-1",
+          number: 3,
+          municipalityName: "Nontron",
+          departmentCode: "24",
+          excerpt: "le ⟦médecin⟧ de garde",
+        },
+      ],
+    });
+    const [count, list] = fake.queries;
+    expect(count.sql).toContain(
+      '"pages"."search" @@ (plainto_tsquery(\'french\', $2) || plainto_tsquery(\'french\', $3)) and not ("pages"."search" @@ (plainto_tsquery(\'french\', $4)))',
+    );
+    expect(count.params).toEqual([
+      "published",
+      "santé",
+      "médecin",
+      "gendarmerie",
+    ]);
+    expect(list.sql).toContain('ts_headline(\'french\', "pages"."text"');
+    expect(list.sql).toContain(
+      'order by ts_rank("pages"."search", plainto_tsquery',
+    );
+    expect(list.sql).toContain(
+      'desc, "pages"."notebook_id" asc, "pages"."number" asc',
+    );
+    expect(list.params).toContain("santé");
+    expect(list.params).toContain("gendarmerie");
+    expect(list.params.slice(-2)).toEqual([
+      RESULTS_PAGE_SIZE,
+      RESULTS_PAGE_SIZE,
+    ]);
+  });
+
+  it("n'interroge pas la base sans mot cherché", async () => {
+    await expect(
+      findThemePages({ include: [], exclude: ["police"] }, 1),
+    ).resolves.toEqual({ total: 0, hits: [] });
+    expect(fake.queries).toEqual([]);
+  });
+});

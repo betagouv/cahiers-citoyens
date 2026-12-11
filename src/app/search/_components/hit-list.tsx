@@ -8,8 +8,9 @@ interface HitListProps {
   hits: PageHit[];
   total: number;
   pageIndex: number;
-  // Mot surligné dans les extraits ; vide : début de page, sans surlignage.
-  highlight: string;
+  // Mot surligné dans l'extrait d'une page et dans le cahier ouvert depuis
+  // elle ; vide : début de page, sans surlignage.
+  keywordOf: (hit: PageHit) => string;
   pageHref: (page: number) => string;
 }
 
@@ -18,7 +19,7 @@ export function HitList({
   hits,
   total,
   pageIndex,
-  highlight,
+  keywordOf,
   pageHref,
 }: HitListProps) {
   const pageCount = Math.max(1, Math.ceil(total / RESULTS_PAGE_SIZE));
@@ -42,7 +43,7 @@ export function HitList({
           <PageHitItem
             key={`${hit.notebookId}-${hit.number}`}
             hit={hit}
-            keyword={highlight}
+            keyword={keywordOf(hit)}
           />
         ))}
       </ol>
