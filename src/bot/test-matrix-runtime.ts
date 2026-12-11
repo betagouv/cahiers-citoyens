@@ -1,6 +1,8 @@
 import { vi } from "vitest";
 import type { Fetch } from "../lib/tchap";
 import type { BotLogLine, BotRuntime } from "./bot-job";
+import { MEGOLM } from "./room-state";
+import { type KeyDirectory, queryAnswer } from "./test-alice";
 
 // Un environnement d'exécution factice pour `runBotJob` : serveur Matrix et
 // routes du site.
@@ -138,9 +140,44 @@ function storage(url: string, init: RequestInit, calls: string[]): Response {
 // événements donnés et les messages `toDevice` pour l'appareil, puis les
 // réponses aux appels suivants. Le signal d'arrêt arrive pendant la
 // synchronisation.
+// Le salon chiffré par Megolm, ses membres présents, et les appareils que le
+// serveur connaît.
+export interface EncryptedRoom {
+  members: string[];
+  directory: KeyDirectory;
+}
+
+// L'état, les membres et les clés du salon : sans `encrypted`, un salon en
+// clair dont le serveur ne connaît aucun appareil.
+function roomServer(
+  url: string,
+  init: RequestInit,
+  encrypted: EncryptedRoom | undefined,
+): Response | undefined {
+  if (url.includes("/state/")) {
+    return encrypted !== undefined && url.endsWith("/m.room.encryption/")
+      ? Response.json({ algorithm: MEGOLM })
+      : Response.json({ errcode: "M_NOT_FOUND" }, { status: 404 });
+  }
+  if (encrypted === undefined) return undefined;
+  if (url.includes("/members")) {
+    const chunk = encrypted.members.map((userId) => ({
+      type: "m.room.member",
+      state_key: userId,
+      content: { membership: "join" },
+    }));
+    return Response.json({ chunk });
+  }
+  // Alice a ouvert la session Olm avec l'assistant : rien à réclamer.
+  return url.endsWith("/keys/query")
+    ? Response.json(queryAnswer(String(init.body), encrypted.directory))
+    : undefined;
+}
+
 export function matrixRuntime(
   events: unknown[] = [MENTION],
   toDevice: unknown[] = [],
+  encrypted?: EncryptedRoom,
 ): BotRuntime & {
   lines: BotLogLine[];
   urls: string[];
@@ -157,6 +194,8 @@ export function matrixRuntime(
     if (url.startsWith(STORAGE_URL)) return storage(url, init, stored);
     urls.push(url.replace(/\?.*/, ""));
     if (url.endsWith("/whoami")) return Response.json(WHOAMI);
+    const room = roomServer(url, init, encrypted);
+    if (room !== undefined) return room;
     if (url.includes("/keys/")) return Response.json(KEYS_ANSWER);
     if (url.includes("/sync")) {
       stop?.();

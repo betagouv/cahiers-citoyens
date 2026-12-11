@@ -1,30 +1,29 @@
 import { expect, it } from "vitest";
+import type { CryptoWriteResult } from "../lib/bot-api/crypto-state-store";
 import type { DeliveryReport } from "./delivery-transfer";
+import type { RoomFile } from "./matrix-sync";
 import { runBot } from "./run-bot";
-import { ROOM, batch, fakeDeps } from "./test-bot-deps";
+import { EPOCH, ROOM, batch, fakeDeps } from "./test-bot-deps";
 
 const SETTINGS = {
   roomIds: new Set([ROOM]),
   moderatorIds: new Set(["@modo:matrix.test"]),
 };
 
+const ZIP: RoomFile = {
+  kind: "file",
+  roomId: ROOM,
+  eventId: "$z",
+  sender: "@modo:matrix.test",
+  filename: "cahiers.zip",
+  mxcUrl: "mxc://matrix.test/AbC123",
+  threadRootId: undefined,
+};
+
+// Un rapport posté dans un salon chiffré fait avancer l'appareil hors de tout
+// lot : l'état se garde après chaque relecture des dépôts en attente.
 it("dépose le ZIP d'un modérateur, puis poste le rapport après un lot suivant", async () => {
-  const deps = fakeDeps("s1", [
-    batch("s2", {
-      events: [
-        {
-          kind: "file",
-          roomId: ROOM,
-          eventId: "$z",
-          sender: "@modo:matrix.test",
-          filename: "cahiers.zip",
-          mxcUrl: "mxc://matrix.test/AbC123",
-          threadRootId: undefined,
-        },
-      ],
-    }),
-    batch("s3"),
-  ]);
+  const deps = fakeDeps("s1", [batch("s2", { events: [ZIP] }), batch("s3")]);
   const reports: (DeliveryReport | undefined)[] = [
     undefined,
     { status: "failed" },
@@ -54,10 +53,40 @@ it("dépose le ZIP d'un modérateur, puis poste le rapport après un lot suivant
     "typing",
     "state",
     "report",
+    "state",
     "sync",
     "state",
     "report",
     "delivery-report-$z",
     "audit",
+    "state",
   ]);
+});
+
+it("cesse quand l'état gardé après la relecture d'un dépôt est refusé", async () => {
+  const deps = fakeDeps("s1", [batch("s2", { events: [ZIP] }), batch("s3")]);
+  const results: CryptoWriteResult[] = ["written", "superseded"];
+  deps.writeCryptoState = async (state) => {
+    deps.trace.push(["state", state.token]);
+    return results.shift() ?? "written";
+  };
+  const superseded = ["log", { event: "bot.superseded", epoch: EPOCH }];
+  deps.shouldStop = () =>
+    deps.trace.some(
+      (entry) => JSON.stringify(entry) === JSON.stringify(superseded),
+    );
+
+  await runBot(SETTINGS, deps);
+
+  expect(
+    deps.trace.filter(
+      (entry) =>
+        Array.isArray(entry) && ["state", "sync"].includes(String(entry[0])),
+    ),
+  ).toEqual([
+    ["sync", "s1"],
+    ["state", "s2"],
+    ["state", "s2"],
+  ]);
+  expect(deps.trace.at(-1)).toEqual(superseded);
 });

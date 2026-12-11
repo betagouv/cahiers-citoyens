@@ -43,6 +43,7 @@ describe("runBotJob", () => {
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.reaction/react-%24q",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
       "https://matrix.test/_matrix/client/v3/profile/%40alice%3Amatrix.test/displayname",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/state/m.room.encryption/",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/reply-%24q",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
     ]);
@@ -90,6 +91,7 @@ describe("runBotJob", () => {
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.reaction/react-%24f",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
       "https://matrix.test/_matrix/client/v3/profile/%40modo%3Amatrix.test/displayname",
+      "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/state/m.room.encryption/",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/reply-%24f",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
     ]);
@@ -219,6 +221,11 @@ describe("runBotJob", () => {
         "POST",
         "/api/bot/audit",
         expect.objectContaining({ tool: "delivery", outcome: "applied" }),
+      ],
+      [
+        "PUT",
+        "/api/bot/crypto-state",
+        expect.objectContaining({ token: "s2" }),
       ],
     ]);
     expect(runtime.urls.filter((url) => url.includes("/send/"))).toEqual([

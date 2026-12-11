@@ -1,7 +1,13 @@
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, expect, it, vi } from "vitest";
 import { runBotJob } from "./bot-job";
-import { type PublishedKeys, aliceInRoom, isPublishedKeys } from "./test-alice";
+import {
+  ALICE,
+  ALICE_DEVICE,
+  type PublishedKeys,
+  aliceInRoom,
+  isPublishedKeys,
+} from "./test-alice";
 import { ENV, matrixRuntime } from "./test-matrix-runtime";
 
 const fake = await vi.hoisted(async () => {
@@ -92,6 +98,31 @@ function publishedKeys(
 
 const ROOM = "!equipe:matrix.test";
 
+// Les corps envoyés aux adresses qui contiennent `path`.
+function sentBodies(
+  runtime: ReturnType<typeof matrixRuntime>,
+  path: string,
+): unknown[] {
+  return vi
+    .mocked(runtime.fetch)
+    .mock.calls.filter(([url]) => url.includes(path))
+    .map(([, init]): unknown => JSON.parse(String(init.body)));
+}
+
+// Les messages entre appareils envoyés par l'assistant, par type.
+function sentToDevice(
+  runtime: ReturnType<typeof matrixRuntime>,
+): { eventType: string; body: unknown }[] {
+  return vi
+    .mocked(runtime.fetch)
+    .mock.calls.filter(([url]) => url.includes("/sendToDevice/"))
+    .map(([url, init]) => {
+      const body: unknown = JSON.parse(String(init.body));
+      const [type] = url.split("/sendToDevice/")[1].split("/");
+      return { eventType: decodeURIComponent(type), body };
+    });
+}
+
 const MENTION = {
   msgtype: "m.text",
   body: "Bonjour",
@@ -115,6 +146,13 @@ it("répond à une mention dans un salon chiffré, dont la clé arrive dans le m
       { ...(await alice.encrypt("$x", MENTION)), content: { algorithm: "?" } },
     ],
     alice.roomKeyEvents,
+    {
+      members: [ALICE, "@bot:matrix.test"],
+      directory: {
+        [ALICE]: { [ALICE_DEVICE]: alice.published },
+        "@bot:matrix.test": { BOTDEVICE: publishedKeys(first) },
+      },
+    },
   );
   fake.reply([
     ["sync.next_batch", "s2"],
@@ -125,8 +163,26 @@ it("répond à une mention dans un salon chiffré, dont la clé arrive dans le m
 
   expect(second.urls.filter((url) => url.includes("/send/"))).toEqual([
     `https://matrix.test/_matrix/client/v3/rooms/${encodeURIComponent(ROOM)}/send/m.reaction/react-%24q`,
-    `https://matrix.test/_matrix/client/v3/rooms/${encodeURIComponent(ROOM)}/send/m.room.message/reply-%24q`,
+    `https://matrix.test/_matrix/client/v3/rooms/${encodeURIComponent(ROOM)}/send/m.room.encrypted/reply-%24q`,
   ]);
+  const reply = sentBodies(second, "/send/m.room.encrypted/");
+  expect(JSON.stringify(reply)).not.toContain("Bonjour");
+  await expect(
+    alice.read(sentToDevice(second), {
+      type: "m.room.encrypted",
+      event_id: "$r",
+      sender: "@bot:matrix.test",
+      origin_server_ts: 1_765_360_000_000,
+      room_id: ROOM,
+      content: reply[0],
+    }),
+  ).resolves.toMatchObject({
+    type: "m.room.message",
+    content: {
+      msgtype: "m.text",
+      "m.relates_to": { rel_type: "m.thread", event_id: "$q" },
+    },
+  });
   expect(second.lines).toContainEqual({
     event: "bot.decrypt-failed",
     room: ROOM,

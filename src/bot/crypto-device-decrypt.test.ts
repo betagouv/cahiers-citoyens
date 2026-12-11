@@ -19,6 +19,7 @@ const SYNCED: SyncCryptoChanges = {
   leftUserIds: [],
   oneTimeKeyCounts: { signed_curve25519: 50 },
   unusedFallbackKeyTypes: ["signed_curve25519"],
+  roomStates: {},
 };
 
 beforeEach(() => {
@@ -44,6 +45,8 @@ async function openDoli(): Promise<{
         failures: {},
       });
     },
+    fetchStateContent: async () => undefined,
+    fetchMembers: async () => [],
     log: (line) => lines.push(line),
   });
   await device.receiveSync({ ...SYNCED, oneTimeKeyCounts: {} });
@@ -92,6 +95,8 @@ describe("openBotDevice, dans un salon chiffré", () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     const restarted = await openBotDevice(BOT, "phrase-fictive", store, {
       sendKeysRequest: async () => "{}",
+      fetchStateContent: async () => undefined,
+      fetchMembers: async () => [],
       log: () => {},
     });
     const event = await alice.encrypt("$apres", QUESTION);
@@ -100,6 +105,37 @@ describe("openBotDevice, dans un salon chiffré", () => {
       type: "m.room.message",
       content: QUESTION,
     });
+  });
+
+  it("garde dans son instantané qu'un salon est chiffré : après un redémarrage, il le sait sans relire son état", async () => {
+    const { device } = await openDoli();
+    await device.receiveSync({
+      ...SYNCED,
+      roomStates: {
+        [ROOM]: {
+          encryption: {
+            algorithm: "m.megolm.v1.aes-sha2",
+            rotationPeriodMs: undefined,
+            rotationPeriodMessages: undefined,
+          },
+        },
+      },
+    });
+    const { store } = await device.snapshot();
+
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const fetchStateContent = vi.fn(async () => undefined);
+    const restarted = await openBotDevice(BOT, "phrase-fictive", store, {
+      sendKeysRequest: async () => "{}",
+      fetchStateContent,
+      fetchMembers: async () => [],
+      log: () => {},
+    });
+
+    await expect(restarted.resolveRoom(ROOM)).resolves.toMatchObject({
+      kind: "encrypted",
+    });
+    expect(fetchStateContent).not.toHaveBeenCalled();
   });
 
   it("rend tel quel un événement en clair", async () => {
