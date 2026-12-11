@@ -1,7 +1,13 @@
 import { type LanguageModel, generateText, isStepCount, tool } from "ai";
 import { z } from "zod";
 import { errorMessage } from "../respond";
-import { QUERY_TOOL, askInstructions } from "./instructions";
+import { ANALYTICS_TOOL, QUERY_TOOL, askInstructions } from "./instructions";
+import {
+  type AnalyticsReader,
+  type AnalyticsResult,
+  PERIODS,
+  describeAnalyticsRequest,
+} from "./query-analytics";
 import type { QueryResult } from "./query-database";
 
 // Appels au modèle au plus, requêtes comprises. Le dernier se fait sans
@@ -24,42 +30,95 @@ export interface ConversationTurn {
 export interface AskDatabaseDeps {
   model: LanguageModel;
   runQuery(sql: string): Promise<QueryResult>;
-  onQuery?(sql: string, result: QueryResult): void;
+  // Matomo. Sans lui, le modèle n'a pas l'outil d'audience.
+  analytics?: AnalyticsReader;
+  // Chaque appel d'outil : le SQL, ou la demande à Matomo, et son résultat.
+  onCall?(call: string, result: QueryResult | AnalyticsResult): void;
   // Adresse du site, pour lier les pages citées.
   siteUrl?: string;
+}
+
+// Note l'appel avant de le lancer, pour que le journal le garde même s'il
+// lève, puis passe son résultat à `onCall`.
+type Logged = <R extends QueryResult | AnalyticsResult>(
+  call: string,
+  run: () => Promise<R>,
+) => Promise<R>;
+
+function queryDatabaseTool(
+  runQuery: AskDatabaseDeps["runQuery"],
+  logged: Logged,
+) {
+  return tool({
+    description:
+      "Lance une requête SQL SELECT sur la base PostgreSQL des cahiers citoyens, en lecture seule, et renvoie les lignes en JSON.",
+    inputSchema: z.object({
+      sql: z.string().describe("Une seule instruction SELECT PostgreSQL."),
+    }),
+    execute: ({ sql }) => logged(sql, () => runQuery(sql)),
+  });
+}
+
+function queryAnalyticsTool(analytics: AnalyticsReader, logged: Logged) {
+  return tool({
+    description:
+      "Lit un rapport de la mesure d’audience du site public (Matomo, API Reporting) et le renvoie en JSON.",
+    inputSchema: z.object({
+      method: z
+        .string()
+        .describe(
+          "Méthode d’un rapport du catalogue, par exemple VisitsSummary.get.",
+        ),
+      period: z.enum(PERIODS),
+      date: z
+        .string()
+        .describe(
+          "today, yesterday, lastN, previousN, AAAA-MM-JJ, ou AAAA-MM-JJ,AAAA-MM-JJ avec period=range.",
+        ),
+      segment: z.string().optional(),
+      params: z
+        .record(z.string(), z.string())
+        .optional()
+        .describe(
+          "Paramètres du rapport (ceux du catalogue, comme idGoal) ou de la méthode : flat, filter_limit, apiModule…",
+        ),
+    }),
+    execute: (request) =>
+      logged(describeAnalyticsRequest(request), () => analytics.run(request)),
+  });
 }
 
 // Ne lève jamais : un échec du modèle ou de la base devient `failed`, avec
 // les requêtes déjà lancées, pour le journal.
 export async function askDatabase(
   question: string,
-  { model, runQuery, onQuery, siteUrl }: AskDatabaseDeps,
+  { model, runQuery, analytics, onCall, siteUrl }: AskDatabaseDeps,
   history: readonly ConversationTurn[] = [],
   firstName?: string,
 ): Promise<AskOutcome> {
   const queries: string[] = [];
-  const queryDatabase = tool({
-    description:
-      "Lance une requête SQL SELECT sur la base PostgreSQL des cahiers citoyens, en lecture seule, et renvoie les lignes en JSON.",
-    inputSchema: z.object({
-      sql: z.string().describe("Une seule instruction SELECT PostgreSQL."),
-    }),
-    async execute({ sql }) {
-      queries.push(sql);
-      const result = await runQuery(sql);
-      onQuery?.(sql, result);
-      return result;
-    },
-  });
+  async function logged<R extends QueryResult | AnalyticsResult>(
+    call: string,
+    run: () => Promise<R>,
+  ): Promise<R> {
+    queries.push(call);
+    const result = await run();
+    onCall?.(call, result);
+    return result;
+  }
+  const queryAnalytics = analytics && queryAnalyticsTool(analytics, logged);
   try {
     const { text } = await generateText({
       model,
-      instructions: askInstructions(siteUrl, firstName),
+      instructions: askInstructions(siteUrl, firstName, analytics?.catalogue),
       messages: [
         ...history.map(({ role, text }) => ({ role, content: text })),
         { role: "user", content: question },
       ],
-      tools: { [QUERY_TOOL]: queryDatabase },
+      tools: {
+        [QUERY_TOOL]: queryDatabaseTool(runQuery, logged),
+        ...(queryAnalytics && { [ANALYTICS_TOOL]: queryAnalytics }),
+      },
       stopWhen: isStepCount(MAX_STEPS),
       prepareStep: ({ stepNumber }) =>
         stepNumber === MAX_STEPS - 1 ? { toolChoice: "none" } : {},

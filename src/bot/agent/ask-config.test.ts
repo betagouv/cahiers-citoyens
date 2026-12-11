@@ -19,6 +19,7 @@ describe("parseAskConfig", () => {
       apiKey: "cle-fictive",
       model: "gpt-oss-120b",
       siteUrl: undefined,
+      analytics: undefined,
     });
   });
 
@@ -30,12 +31,20 @@ describe("parseAskConfig", () => {
         ALBERT_CHAT_MODEL: "modele-du-site",
         BOT_CHAT_MODEL: "modele-de-l-assistant",
         BOT_API_URL: "https://cahiers.test/ ",
+        BOT_MATOMO_URL: "https://stats.test/",
+        BOT_MATOMO_SITE_ID: "7",
+        BOT_MATOMO_TOKEN: "jeton-matomo-fictif",
       }),
     ).toEqual({
       baseUrl: "https://albert.test/v1",
       apiKey: "cle-fictive",
       model: "modele-de-l-assistant",
       siteUrl: "https://cahiers.test",
+      analytics: {
+        apiUrl: "https://stats.test/index.php",
+        siteId: "7",
+        token: "jeton-matomo-fictif",
+      },
     });
   });
 });
@@ -63,6 +72,7 @@ describe("createAskModel", () => {
         apiKey: "cle-fictive",
         model: "modele-fictif",
         siteUrl: undefined,
+        analytics: undefined,
       },
       fetch,
     );

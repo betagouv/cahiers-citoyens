@@ -4,6 +4,7 @@ import type { Fetch } from "../../lib/tchap";
 import { errorMessage } from "../respond";
 import { askDatabase } from "./ask-database";
 import { createAskModel, parseAskConfig } from "./ask-config";
+import { type AnalyticsResult, openAnalytics } from "./query-analytics";
 import {
   type QueryResult,
   type SqlPool,
@@ -29,14 +30,18 @@ export function nodeAskRuntime(): AskCliRuntime {
   };
 }
 
-function resultLine(result: QueryResult): string {
+function resultLine(result: QueryResult | AnalyticsResult): string {
   if (result.status === "error") return `-- erreur : ${result.error}`;
+  if (result.status === "data") {
+    return `-- ${result.data.length} caractères${result.truncated ? " (coupé)" : ""}`;
+  }
   const shown = result.truncatedRows ? ` (${result.rows.length} rendues)` : "";
   return `-- ${result.rowCount} ligne(s)${shown}`;
 }
 
 // La question posée comme dans Tchap, sur la base en lecture seule
-// (DATABASE_READONLY_URL), avec chaque requête lancée puis la réponse.
+// (DATABASE_READONLY_URL) et Matomo s'il est configuré, avec chaque requête
+// lancée puis la réponse.
 // Renvoie le code de sortie.
 export async function runAskCli(
   args: readonly string[],
@@ -60,16 +65,22 @@ export async function runAskCli(
     runtime.err(errorMessage(error));
     return 1;
   }
+  const analytics =
+    config.analytics && (await openAnalytics(config.analytics, runtime.fetch));
+  if (analytics?.status === "error") {
+    runtime.err(`Matomo indisponible : ${analytics.error}`);
+  }
   const pool = runtime.connect(url);
   try {
     let count = 0;
     const outcome = await askDatabase(question, {
       model: createAskModel(config, runtime.fetch),
       runQuery: (sql) => runReadOnlyQuery(pool, sql),
+      analytics: analytics?.status === "ready" ? analytics.reader : undefined,
       siteUrl: config.siteUrl,
-      onQuery(sql, result) {
+      onCall(call, result) {
         count += 1;
-        runtime.out(`-- Requête ${count}\n${sql}\n${resultLine(result)}\n`);
+        runtime.out(`-- Requête ${count}\n${call}\n${resultLine(result)}\n`);
       },
     });
     if (outcome.status === "failed") {

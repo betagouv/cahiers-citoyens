@@ -63,6 +63,7 @@ export type BotEvent =
   | { event: "bot.edit-failed"; error: string }
   | { event: "bot.ask-failed"; error: string }
   | { event: "bot.ask-unconfigured" }
+  | { event: "bot.analytics-unavailable"; error: string }
   | { event: "bot.delivery-failed"; step: DeliveryStep; error: string };
 
 // `handledAt` : la date inscrite en base, que reprend le message modifié.
@@ -128,6 +129,8 @@ export interface StartDeps {
     history: readonly ConversationTurn[],
     firstName: string | undefined,
   ): Promise<BotAskOutcome>;
+  // Matomo est configuré : l'aide annonce les questions d'audience.
+  answersAnalytics: boolean;
   readCryptoState(): Promise<SavedCryptoState>;
   writeCryptoState(state: CryptoState): Promise<CryptoWriteResult>;
   recordAudit(row: AuditRow): Promise<void>;

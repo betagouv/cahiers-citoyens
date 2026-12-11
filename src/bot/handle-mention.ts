@@ -123,7 +123,7 @@ async function replyFixed(action: ReplyAction, deps: BotDeps): Promise<void> {
       : undefined;
   await replyText(
     action,
-    mentionReply(action.reply, firstName),
+    mentionReply(action.reply, firstName, deps.answersAnalytics),
     "replied",
     {},
     deps,

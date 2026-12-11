@@ -79,4 +79,49 @@ describe("askInstructions", () => {
     );
     expect(instructions).not.toContain("/notebooks/");
   });
+
+  it("ne parle de Matomo que si l'outil d'audience est là", () => {
+    expect(instructions).not.toContain("query_analytics");
+  });
+
+  it("donne le catalogue de Matomo par catégorie, et comment le présenter", () => {
+    const withAnalytics = askInstructions(undefined, undefined, [
+      {
+        category: "Visiteurs",
+        name: "Visites",
+        method: "VisitsSummary.get",
+        parameters: {},
+      },
+      {
+        category: "Objectifs",
+        name: "Inscription",
+        method: "Goals.get",
+        parameters: { idGoal: "4" },
+      },
+      {
+        category: "Visiteurs",
+        name: "Pays",
+        method: "UserCountry.getCountry",
+        parameters: {},
+      },
+    ]);
+
+    expect(withAnalytics).toContain(
+      "utilise l’outil query_analytics, qui lit les rapports de Matomo",
+    );
+    expect(withAnalytics).toContain("Chaque rapport rend 30 lignes au plus");
+    expect(withAnalytics).toContain(
+      "présente les catégories du catalogue en mots simples, chacune avec une question d’exemple",
+    );
+    expect(withAnalytics).toContain(
+      [
+        "Catalogue des rapports de ce site :",
+        "- Visiteurs :",
+        "  - Visites : VisitsSummary.get",
+        "  - Pays : UserCountry.getCountry",
+        "- Objectifs :",
+        "  - Inscription : Goals.get idGoal=4",
+      ].join("\n"),
+    );
+  });
 });
