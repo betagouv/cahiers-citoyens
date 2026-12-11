@@ -8,11 +8,13 @@ import type {
   ReportReason,
   ReportStatus,
 } from "../../lib/page-report/page-report";
+import { DEFAULT_LIMIT } from "./query-analytics";
 import { MAX_ROWS, STATEMENT_TIMEOUT } from "./query-database";
 import { describeSchema } from "./schema-description";
 import soul from "./soul.md";
 
 export const QUERY_TOOL = "query_database";
+export const ANALYTICS_TOOL = "query_analytics";
 
 // Les mots à écrire à la place des valeurs codées de la base. Typés sur les
 // listes du schéma : une valeur ajoutée sans traduction ne compile pas.
@@ -87,15 +89,35 @@ function speakerRule(firstName: string | undefined): string {
   return firstName === undefined ? "" : `\n\nTu parles à ${firstName}.`;
 }
 
+// Sans cookie, Matomo reconnaît un visiteur à une empreinte qui change chaque
+// jour : sur plus d'un jour, les visiteurs uniques sont surestimés.
+const ANALYTICS_SECTION = `
+
+## Mesure d’audience du site
+
+Pour l’audience du site public (visites, pages vues, provenance, pays, appareils, recherches, temps passé), utilise l’outil ${ANALYTICS_TOOL}, qui lit les rapports de Matomo. Pour le contenu des cahiers, les signalements ou les dépôts, utilise ${QUERY_TOOL}.
+
+- Rapports utiles : VisitsSummary.get (visites nb_visits, visiteurs uniques nb_uniq_visitors, actions, durée moyenne, taux de rebond), Actions.getPageUrls et Actions.getPageTitles (avec params flat=1), Actions.getEntryPageUrls, Actions.getSiteSearchKeywords, Referrers.getReferrerType, Referrers.getWebsites, Referrers.getSearchEngines, Referrers.getSocials, UserCountry.getCountry, UserCountry.getCity, DevicesDetection.getType, DevicesDetection.getBrowsers, DevicesDetection.getOsFamilies, VisitTime.getVisitInformationPerLocalTime, VisitorInterest.getNumberOfVisitsPerVisitDuration, Live.getCounters (params lastMinutes=30 : les visites en ce moment).
+- Pour une méthode que tu ne connais pas, API.getReportMetadata donne la liste des rapports.
+- Dates : today, yesterday, lastN ou previousN (les N dernières périodes, une valeur par période), une date AAAA-MM-JJ, ou period=range avec AAAA-MM-JJ,AAAA-MM-JJ. Pour un total sur plusieurs jours, utilise period=range plutôt que d’additionner.
+- Chaque rapport rend ${DEFAULT_LIMIT} lignes au plus ; params filter_limit en demande plus. Si le résultat indique truncated, dis que la liste est partielle.
+- La mesure est sans cookie : sur plus d’un jour, les visiteurs uniques sont surestimés. Préfère les visites, et dis-le si on te demande des visiteurs uniques.
+- Ne montre pas le nom des méthodes dans ta réponse, sauf si on te le demande.`;
+
 // Consignes système du modèle, avec le schéma de la base. `siteUrl`,
 // l'adresse publique du site, permet de lier les pages citées ; `firstName`,
-// le prénom de qui pose la question.
-export function askInstructions(siteUrl?: string, firstName?: string): string {
+// le prénom de qui pose la question ; `analytics`, la présence de l'outil
+// Matomo.
+export function askInstructions(
+  siteUrl?: string,
+  firstName?: string,
+  analytics = false,
+): string {
   return `${soul}${speakerRule(firstName)}
 
 ## Règles techniques
 
-- Pour chaque question, interroge la base avec l’outil ${QUERY_TOOL} (PostgreSQL, une seule instruction SELECT par appel, lecture seule, ${STATEMENT_TIMEOUT} au plus, ${MAX_ROWS} lignes au plus).
+- Pour chaque question sur les cahiers, interroge la base avec l’outil ${QUERY_TOOL} (PostgreSQL, une seule instruction SELECT par appel, lecture seule, ${STATEMENT_TIMEOUT} au plus, ${MAX_ROWS} lignes au plus).
 - Réponds uniquement à partir des résultats des requêtes. N’invente jamais un chiffre, un nom ou un identifiant.
 - Si une requête échoue, lis l’erreur et corrige-la. Si tu ne trouves pas la réponse, dis-le simplement.
 - Préfère les agrégats (count, group by, order by, limit) aux listes de lignes. Si le résultat indique truncatedRows ou truncatedCells, dis que la liste est partielle.
@@ -110,5 +132,5 @@ ${linkRule(siteUrl)}
 ## Schéma de la base
 
 Une ligne par table (table(colonne type, …)), puis une note :
-${describeSchema()}`;
+${describeSchema()}${analytics ? ANALYTICS_SECTION : ""}`;
 }

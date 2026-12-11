@@ -79,4 +79,13 @@ describe("askInstructions", () => {
     );
     expect(instructions).not.toContain("/notebooks/");
   });
+
+  it("ne parle de Matomo que si l'outil d'audience est là", () => {
+    expect(instructions).not.toContain("query_analytics");
+    const withAnalytics = askInstructions(undefined, undefined, true);
+    expect(withAnalytics).toContain(
+      "utilise l’outil query_analytics, qui lit les rapports de Matomo",
+    );
+    expect(withAnalytics).toContain("Chaque rapport rend 30 lignes au plus");
+  });
 });

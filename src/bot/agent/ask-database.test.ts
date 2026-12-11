@@ -18,12 +18,12 @@ describe("askDatabase", () => {
       { text: " 12 cahiers sont publiés. \n" },
     ]);
     const runQuery = vi.fn(async () => ROWS);
-    const onQuery = vi.fn();
+    const onCall = vi.fn();
 
     const outcome = await askDatabase("Combien de cahiers ?", {
       model,
       runQuery,
-      onQuery,
+      onCall,
     });
 
     expect(outcome).toEqual({
@@ -34,7 +34,7 @@ describe("askDatabase", () => {
     expect(runQuery).toHaveBeenCalledWith(
       "select count(*) as total from notebooks",
     );
-    expect(onQuery).toHaveBeenCalledWith(
+    expect(onCall).toHaveBeenCalledWith(
       "select count(*) as total from notebooks",
       ROWS,
     );

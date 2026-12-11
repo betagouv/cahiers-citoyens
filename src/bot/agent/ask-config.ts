@@ -2,6 +2,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
 import { ALBERT_BASE_URL } from "../../lib/albert";
 import type { Fetch } from "../../lib/tchap";
+import { type AnalyticsConfig, parseAnalyticsConfig } from "./query-analytics";
 
 // Albert, l'API de modèles de l'État, compatible OpenAI.
 export interface AskConfig {
@@ -10,6 +11,8 @@ export interface AskConfig {
   model: string;
   // Adresse publique du site, sans `/` final, pour lier les pages citées.
   siteUrl: string | undefined;
+  // Matomo, pour les questions sur l'audience du site. Facultatif.
+  analytics: AnalyticsConfig | undefined;
 }
 
 function read(
@@ -36,6 +39,7 @@ export function parseAskConfig(
     apiKey,
     model: read(env, "BOT_CHAT_MODEL") ?? DEFAULT_BOT_MODEL,
     siteUrl: read(env, "BOT_API_URL")?.replace(/\/+$/, ""),
+    analytics: parseAnalyticsConfig(env),
   };
 }
 
