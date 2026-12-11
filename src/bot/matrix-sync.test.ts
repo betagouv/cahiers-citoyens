@@ -45,6 +45,7 @@ describe("parseSyncResponse", () => {
             "!vide:matrix.test": {},
           },
           invite: { "!nouveau:matrix.test": {} },
+          leave: { "!parti:matrix.test": {} },
         },
       }),
     ).toEqual({
@@ -61,7 +62,15 @@ describe("parseSyncResponse", () => {
           threadRootId: undefined,
         },
       ],
-      invitedRoomIds: ["!nouveau:matrix.test"],
+      invites: [
+        {
+          roomId: "!nouveau:matrix.test",
+          inviter: undefined,
+          name: undefined,
+          encrypted: false,
+        },
+      ],
+      leftRoomIds: ["!parti:matrix.test"],
     });
   });
 

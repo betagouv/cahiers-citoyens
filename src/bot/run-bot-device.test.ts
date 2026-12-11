@@ -6,15 +6,12 @@ import {
   DEVICE,
   EPOCH,
   ROOM,
+  SETTINGS,
   batch,
   fakeDeps,
+  invite,
   fakeDevice,
 } from "./test-bot-deps";
-
-const SETTINGS = {
-  roomIds: new Set([ROOM]),
-  moderatorIds: new Set(["@modo:matrix.test"]),
-};
 
 // Un appareil qui trace chaque instantané pris, numérotés.
 function tracedDevice(deps: BotDeps & { trace: unknown[] }) {
@@ -48,7 +45,7 @@ describe("runBot et l'appareil de chiffrement", () => {
   it("prend sa génération avant de relire l'état, puis garde chaque jeton avec l'instantané du même lot, sous cette génération", async () => {
     const deps = fakeDeps(undefined, [
       batch("s1"),
-      batch("s2", { invitedRoomIds: [ROOM] }),
+      batch("s2", { invites: [invite(ROOM)] }),
     ]);
     deps.claimEpoch = async () => {
       deps.trace.push(["claim"]);

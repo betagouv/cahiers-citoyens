@@ -1,6 +1,6 @@
 import { IDBFactory } from "fake-indexeddb";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nodeRuntime, runBotJob } from "./bot-job";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { runBotJob } from "./bot-job";
 import { ENV, REPORT_ID, click, matrixRuntime } from "./test-matrix-runtime";
 
 const fake = await vi.hoisted(async () => {
@@ -18,6 +18,18 @@ beforeEach(() => {
 const STATE_QUERY =
   'select "key", "value" from "bot_state" where "bot_state"."key" in ($1, $2, $3)';
 
+const ROOM_QUERIES = [
+  'select "room_id", "approved_by", "approved_at", "mac" from "bot_rooms"',
+  'select "room_id", "status" from "bot_room_requests"',
+];
+
+// `TCHAP_BOT_ROOM_IDS` entre en base au démarrage, la base relue étant vide.
+const MIGRATED = [
+  "PUT",
+  "/api/bot/rooms/allowed",
+  expect.objectContaining({ epoch: 1, roomId: "!equipe:matrix.test" }),
+];
+
 describe("runBotJob", () => {
   it("répond à une mention, lit le jeton en lecture seule, écrit par l'API et ferme la base à l'arrêt", async () => {
     const runtime = matrixRuntime();
@@ -33,6 +45,11 @@ describe("runBotJob", () => {
         device: "BOTDEVICE",
         restored: false,
       },
+      {
+        event: "bot.room-allowed",
+        room: "!equipe:matrix.test",
+        by: "TCHAP_BOT_ROOM_IDS",
+      },
     ]);
     expect(runtime.urls).toEqual([
       "https://matrix.test/_matrix/client/v3/account/whoami",
@@ -47,7 +64,10 @@ describe("runBotJob", () => {
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/send/m.room.message/reply-%24q",
       "https://matrix.test/_matrix/client/v3/rooms/!equipe%3Amatrix.test/typing/%40bot%3Amatrix.test",
     ]);
-    expect(fake.queries.map(({ sql }) => sql)).toEqual([STATE_QUERY]);
+    expect(fake.queries.map(({ sql }) => sql)).toEqual([
+      STATE_QUERY,
+      ...ROOM_QUERIES,
+    ]);
     expect(fake.urls).toEqual(["postgres://lecteur@test/app"]);
     expect(
       runtime.api.map(({ method, path, authorization }) => [
@@ -57,11 +77,17 @@ describe("runBotJob", () => {
       ]),
     ).toEqual([
       ["POST", "/api/bot/epoch", "Bearer jeton-api-fictif"],
+      ["PUT", "/api/bot/rooms/allowed", "Bearer jeton-api-fictif"],
       ["POST", "/api/bot/audit", "Bearer jeton-api-fictif"],
       ["PUT", "/api/bot/crypto-state", "Bearer jeton-api-fictif"],
     ]);
     expect(runtime.api.map(({ body }) => body)).toMatchObject([
       {},
+      {
+        epoch: 1,
+        roomId: "!equipe:matrix.test",
+        approvedBy: "TCHAP_BOT_ROOM_IDS",
+      },
       { tool: "mention" },
       { epoch: 1, token: "s2", deviceId: "BOTDEVICE" },
     ]);
@@ -115,6 +141,7 @@ describe("runBotJob", () => {
       runtime.api.map(({ method, path, body }) => [method, path, body]),
     ).toEqual([
       ["POST", "/api/bot/epoch", {}],
+      MIGRATED,
       ["POST", "/api/bot/pages/hide", { notebookId: "CC_A", page: 3 }],
       [
         "POST",
@@ -133,7 +160,7 @@ describe("runBotJob", () => {
         expect.objectContaining({ token: "s2" }),
       ],
     ]);
-    expect(fake.queries).toHaveLength(1);
+    expect(fake.queries).toHaveLength(3);
   });
 
   it("inscrit par l'API la page laissée en ligne, puis l'affiche sur le signalement", async () => {
@@ -148,6 +175,7 @@ describe("runBotJob", () => {
       runtime.api.map(({ method, path, body }) => [method, path, body]),
     ).toEqual([
       ["POST", "/api/bot/epoch", {}],
+      MIGRATED,
       [
         "POST",
         "/api/bot/audit",
@@ -205,6 +233,7 @@ describe("runBotJob", () => {
       runtime.api.map(({ method, path, body }) => [method, path, body]),
     ).toEqual([
       ["POST", "/api/bot/epoch", {}],
+      MIGRATED,
       ["POST", "/api/bot/deliveries", {}],
       ["POST", "/api/bot/deliveries/notify", {}],
       [
@@ -247,7 +276,7 @@ describe("runBotJob", () => {
     expect(runtime.lines).toEqual([
       {
         event: "bot.unconfigured",
-        missing: ["TCHAP_BOT_ROOM_IDS", "BOT_API_TOKEN"],
+        missing: ["BOT_API_TOKEN"],
       },
     ]);
     expect(fake.urls).toEqual([]);
@@ -293,44 +322,5 @@ describe("runBotJob", () => {
       { event: "bot.ask-unconfigured" },
       { event: "bot.failed", error: "coupure" },
     ]);
-  });
-});
-
-describe("nodeRuntime", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("journalise une ligne JSON sur la sortie d'erreur", () => {
-    const error = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
-
-    nodeRuntime().log({ event: "bot.unconfigured", missing: ["BOT_API_URL"] });
-
-    expect(error).toHaveBeenCalledWith(
-      '{"event":"bot.unconfigured","missing":["BOT_API_URL"]}',
-    );
-  });
-
-  it.each(["SIGTERM", "SIGINT"] as const)(
-    "demande l'arrêt sur %s",
-    (signal) => {
-      const listener = vi.fn();
-
-      nodeRuntime().onStop(listener);
-      process.emit(signal);
-
-      expect(listener).toHaveBeenCalledOnce();
-      process.removeAllListeners("SIGTERM");
-      process.removeAllListeners("SIGINT");
-    },
-  );
-
-  it("attend le délai demandé, avec le fetch de Node", async () => {
-    const runtime = nodeRuntime();
-
-    await expect(runtime.sleep(1)).resolves.toBeUndefined();
-    expect(runtime.fetch).toBe(fetch);
   });
 });

@@ -4,14 +4,25 @@ import type {
 } from "../ingestion/page-visibility";
 import type { ReportStatusChange } from "../lib/page-report/report-store";
 import type { TchapOutgoingContent } from "../lib/tchap";
-import type { FetchedEvent, TchapIdentity } from "../lib/tchap-account";
+import type {
+  FetchedEvent,
+  MembershipResult,
+  TchapIdentity,
+} from "../lib/tchap-account";
+import type { DirectRooms } from "../lib/tchap-direct";
+import type { RoomMember } from "../lib/tchap-room";
 import type { AskOutcome, ConversationTurn } from "./agent/ask-database";
 import type { AuditRow } from "../lib/bot-api/audit-store";
 import type {
   CryptoState,
-  CryptoWriteResult,
   SavedCryptoState,
 } from "../lib/bot-api/crypto-state-store";
+import type { FencedWriteResult } from "../lib/bot-api/epoch-fence";
+import type {
+  RoomRequest,
+  SavedRooms,
+  SealedRoom,
+} from "../lib/bot-api/room-request";
 import type { BotDevice } from "./crypto-device";
 import type { KeysRequest } from "../lib/tchap-keys";
 import type { DeliveryOffer, DeliveryReport } from "./delivery-transfer";
@@ -54,6 +65,15 @@ export type BotEvent =
   | { event: "bot.superseded"; epoch: number }
   | { event: "bot.cycle-failed"; error: string }
   | { event: "bot.join-failed"; error: string }
+  // Une ligne de `bot_rooms` dont le sceau ne se vérifie pas : ignorée.
+  | { event: "bot.room-seal-invalid"; room: string }
+  // `by` : l'admin, ou `TCHAP_BOT_ROOM_IDS` pour un salon repris de la variable.
+  | { event: "bot.room-allowed"; room: string; by: string }
+  | { event: "bot.room-removed"; room: string }
+  // La demande d'un salon n'a pas pu partir vers un admin.
+  | { event: "bot.room-request-failed"; room: string; error: string }
+  // Rejoindre ou refuser après la décision de l'admin a échoué.
+  | { event: "bot.room-decision-failed"; room: string; error: string }
   | { event: "bot.reply-failed"; error: string }
   | { event: "bot.typing-failed"; error: string }
   | { event: "bot.react-failed"; error: string }
@@ -116,7 +136,20 @@ export interface StartDeps {
     identity: TchapIdentity,
     store: string | undefined,
   ): Promise<OpenedDevice>;
-  join(roomId: string): Promise<void>;
+  join(roomId: string): Promise<MembershipResult>;
+  leave(roomId: string): Promise<MembershipResult>;
+  // Membres d'un salon où l'assistant n'est qu'invité, quand le serveur le dit.
+  memberCount(roomId: string): Promise<number | undefined>;
+  // Salons où l'assistant est : membres présents et invités, état.
+  members(roomId: string): Promise<RoomMember[]>;
+  stateContent(
+    roomId: string,
+    eventType: string,
+  ): Promise<Record<string, unknown> | undefined>;
+  // La liste `m.direct` du compte `userId`, celui de l'assistant.
+  directRooms(userId: string): Promise<DirectRooms>;
+  saveDirectRooms(userId: string, rooms: DirectRooms): Promise<void>;
+  createDirectRoom(inviteeId: string): Promise<string>;
   typing(roomId: string, userId: string, on: boolean): Promise<void>;
   hidePage(notebookId: string, page: number): Promise<HidePageResult>;
   showPage(notebookId: string, page: number): Promise<ShowPageResult>;
@@ -132,7 +165,16 @@ export interface StartDeps {
   // Matomo est configuré : l'aide annonce les questions d'audience.
   answersAnalytics: boolean;
   readCryptoState(): Promise<SavedCryptoState>;
-  writeCryptoState(state: CryptoState): Promise<CryptoWriteResult>;
+  writeCryptoState(state: CryptoState): Promise<FencedWriteResult>;
+  // Salons autorisés et invitations, relus au démarrage puis écrits sous la
+  // génération du worker.
+  readRooms(): Promise<SavedRooms>;
+  writeAllowedRoom(epoch: number, room: SealedRoom): Promise<FencedWriteResult>;
+  removeAllowedRoom(epoch: number, roomId: string): Promise<FencedWriteResult>;
+  writeRoomRequest(
+    epoch: number,
+    request: RoomRequest,
+  ): Promise<FencedWriteResult>;
   recordAudit(row: AuditRow): Promise<void>;
   // Un fichier posté dans un salon, par son adresse `mxc://`.
   downloadMedia(mxcUrl: string): Promise<Uint8Array<ArrayBuffer>>;

@@ -150,7 +150,15 @@ describe("syncOnce, dans un salon chiffré", () => {
         message("$deux", "En clair"),
         message("$trois", "Au revoir"),
       ],
-      invitedRoomIds: ["!invite:matrix.test"],
+      invites: [
+        {
+          roomId: "!invite:matrix.test",
+          inviter: undefined,
+          name: undefined,
+          encrypted: false,
+        },
+      ],
+      leftRoomIds: [],
     });
     expect(trace).toEqual([
       ["receive", 1],

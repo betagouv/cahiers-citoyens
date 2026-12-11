@@ -1,16 +1,13 @@
 import { inArray, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { botState } from "../../db/schema";
+import { EPOCH_KEY, type FencedWriteResult, epochFence } from "./epoch-fence";
 
 const KEYS = {
   token: "sync.next_batch",
   deviceId: "crypto.device_id",
   store: "crypto.store",
 } as const;
-
-// La génération du worker qui a la main sur l'état : un entier en texte,
-// augmenté à chaque démarrage.
-const EPOCH_KEY = "worker.epoch";
 
 // L'appareil de chiffrement de l'assistant : son identifiant Matrix et la
 // copie de son stockage en base64, chiffrée par `BOT_CRYPTO_PASSPHRASE` que
@@ -27,9 +24,6 @@ export interface CryptoState {
   token: string;
   device: DeviceSnapshot;
 }
-
-// `superseded` : une génération plus récente a pris la main, rien n'est écrit.
-export type CryptoWriteResult = "written" | "superseded";
 
 // Au premier démarrage, rien. Un jeton gardé avant l'appareil se relit seul.
 export interface SavedCryptoState {
@@ -73,18 +67,15 @@ export async function claimEpoch(db: Database): Promise<number> {
 }
 
 // Une seule requête, donc une seule transaction : le jeton n'avance jamais
-// sans les clés reçues dans le même lot. L'`update` verrouille la ligne de la
-// génération : une prise de main concurrente attend la fin de l'écriture, ou
-// l'écriture relit la génération après elle et ne touche à rien.
+// sans les clés reçues dans le même lot, et rien n'est écrit sous une
+// génération dépassée.
 export async function writeCryptoState(
   db: Database,
   { epoch, token, device }: CryptoState,
-): Promise<CryptoWriteResult> {
+): Promise<FencedWriteResult> {
   const written = await db.execute(sql`
     with fence as (
-      update ${botState} set updated_at = now()
-      where ${botState.key} = ${EPOCH_KEY} and ${botState.value} = ${String(epoch)}
-      returning 1
+      ${epochFence(epoch)}
     )
     insert into ${botState} (key, value)
     select state.key, state.value

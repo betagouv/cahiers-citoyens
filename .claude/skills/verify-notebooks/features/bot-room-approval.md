@@ -1,0 +1,40 @@
+# Assistant Tchap : entrée dans un salon avec l'accord d'un admin
+
+Invité dans un salon qui n'est pas dans `bot_rooms`, l'assistant écrit en privé à chaque compte de `TCHAP_ADMIN_IDS`, dans une conversation chiffrée : qui l'invite, le nom du salon, le nombre de membres, s'il est chiffré, avec deux réactions sous le message, ✅ et ❌. Un admin clique : ✅, l'assistant rejoint le salon, l'inscrit et confirme dans le fil de la demande ; ❌, il refuse l'invitation et le confirme. Exclu, banni ou sorti d'un salon, il le retire de la liste. Pas d'interface web : la vérification passe par Tchap, par les lignes JSON du `worker` et par `bot_rooms` et `bot_room_requests`.
+
+## Sub-features
+
+- `bot-room-prompt` : une invitation vers un salon hors liste envoie à chaque admin, dans le salon privé trouvé dans `m.direct` ou créé (`POST /_matrix/client/v3/createRoom` avec `is_direct`, preset `trusted_private_chat`, `m.room.encryption` dans `initial_state`, puis `PUT …/user/<compte>/account_data/m.direct`), le message `On m’invite dans un salon. Je le rejoins ?`, suivi des lignes `Salon : « <nom> »` (ou `sans nom (<salon>)`), `Invité par : <nom> (<compte>)` (ou le compte seul), `Membres : <n>` (ou `inconnu`), `Chiffré : oui|non` et `✅ pour accepter, ❌ pour refuser.` ; le message porte la clé `fr.gouv.cahiers-citoyens.room-request`. `bot_room_requests` reçoit une ligne `pending`. Une seconde invitation au même salon encore en attente n'envoie rien.
+- `bot-room-accept` : ✅ d'un admin. L'assistant rejoint le salon, écrit `bot.room-allowed` (`room`, `by`), inscrit le salon dans `bot_rooms` avec un `mac` de 44 caractères, passe la demande à `accepted` et répond dans le fil de la demande `C’est fait : j’ai rejoint le salon « <nom> ».` Le salon compte dès le lot suivant, sans redémarrage : une mention y reçoit sa réponse.
+- `bot-room-refuse` : ❌ d'un admin. L'assistant refuse l'invitation, passe la demande à `refused` et répond `C’est noté : j’ai refusé l’invitation dans le salon « <nom> ».`
+- `bot-room-expired` : si l'invitation a disparu avant le clic (invitation retirée), `L’invitation dans le salon « <nom> » n’existe plus. Je n’ai rien fait.` et la demande passe à `expired`. Un second clic sur une demande tranchée répond `Cette invitation a déjà été acceptée.` (ou `refusée.`, ou `Cette invitation n’existe plus.`).
+- `bot-room-not-admin` : la réaction ✅ ou ❌ d'un compte hors de `TCHAP_ADMIN_IDS` est ignorée, sans réponse ni écriture.
+- `bot-room-removed` : exclu, banni ou sorti d'un salon autorisé, l'assistant écrit `bot.room-removed` et la ligne disparaît de `bot_rooms`.
+- `bot-room-seal` : une ligne de `bot_rooms` au `mac` faux ou écrite à la main est ignorée au démarrage, avec `{"event":"bot.room-seal-invalid","room":"<salon>"}`.
+- `bot-room-env` : au démarrage, chaque salon de `TCHAP_BOT_ROOM_IDS` absent de `bot_rooms` y entre (`bot.room-allowed`, `"by":"TCHAP_BOT_ROOM_IDS"`) ; au démarrage suivant, aucune ligne de ce type. Sans `TCHAP_ADMIN_IDS`, une invitation hors liste est ignorée et le worker démarre.
+
+## How to get to it (user POV)
+
+- En production, après fusion : depuis un compte de recette, inviter le compte de l'assistant dans un salon. Un compte de `TCHAP_ADMIN_IDS` reçoit la demande dans une conversation privée avec l'assistant.
+- En local : lancer le site et `dist/jobs/tchap-bot.mjs` comme dans README, « Assistant Tchap », avec `TCHAP_ADMIN_IDS`, contre un compte de recette ou un faux serveur Matrix.
+
+## Driving it with agent-browser
+
+Pas de page : agent-browser ne sert pas ici.
+
+- **Demande.** Inviter l'assistant dans un salon de recette. Dans Tchap, côté admin, la conversation privée avec l'assistant affiche la demande, lisible, sans avertissement « impossible de déchiffrer », avec ✅ et ❌ dessous. `select room_id, inviter, status from bot_room_requests;` donne `pending`.
+- **Accord.** Cliquer ✅. L'assistant apparaît membre du salon, la confirmation arrive dans le fil de la demande. `select room_id, approved_by, length(mac) from bot_rooms;` donne l'admin et `44`. Mentionner l'assistant dans le salon : il répond.
+- **Refus.** Nouveau salon, nouvelle invitation, ❌ : l'invitation disparaît de la liste de l'assistant, la confirmation arrive, `status` vaut `refused`.
+- **Autre compte.** Depuis un compte hors de `TCHAP_ADMIN_IDS` invité dans la conversation, cliquer ✅ : rien ne se passe.
+- **Redémarrage.** Inviter l'assistant, redémarrer le `worker` avant de cliquer, puis cliquer ✅ : il rejoint le salon comme sans redémarrage.
+- **Sceau.** `update bot_rooms set mac = 'AAAA' where room_id = '<salon>';` puis redémarrer : `bot.room-seal-invalid` pour ce salon, et l'assistant n'y répond plus. Le réinviter pour qu'un admin l'accepte de nouveau.
+- **Sans Tchap.** Le site standalone sur une base jetable, un faux serveur Matrix qui sert `/whoami`, `/keys/*` et un `/sync` avec `rooms.invite`, puis le bundle : `bot.room-allowed` pour `TCHAP_BOT_ROOM_IDS`, rien au second démarrage, `bot.room-seal-invalid` pour une ligne insérée à la main, et sans `TCHAP_ADMIN_IDS`, aucun `createRoom` pour l'invitation.
+
+## Gotchas
+
+- La décision se lit dans le message de l'assistant, pas en base : seul compte un message de son propre compte qui porte la clé `fr.gouv.cahiers-citoyens.room-request`. Supprimer la ligne de `bot_room_requests` ne bloque pas un clic.
+- Le lecteur en lecture seule doit lire `bot_rooms` et `bot_room_requests` (`GRANT SELECT`, README, « Mise en place de l'assistant ») : sans ce droit, `bot.failed` au démarrage.
+- Changer `BOT_CRYPTO_PASSPHRASE` invalide tous les sceaux : chaque salon est à réaccepter, sauf ceux encore listés dans `TCHAP_BOT_ROOM_IDS`.
+- `Membres : inconnu` veut dire que le serveur ne sert pas `GET /_matrix/client/v1/room_summary/<salon>`.
+- Tchap peut refuser la création d'une conversation privée selon ses règles d'accès : `bot.room-request-failed` avec l'erreur. Non exercé contre Tchap.
+- Les tests de bout en bout avec un vrai `OlmMachine` sont dans `src/bot/bot-job-room-approval.test.ts` : Alice déchiffre la demande, l'assistant redémarre, Alice clique, puis lit la confirmation.

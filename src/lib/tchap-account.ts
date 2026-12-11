@@ -47,15 +47,19 @@ export async function whoAmI(
   return parseIdentity(await response.json());
 }
 
-// Accepte une invitation. Rejoindre un salon déjà rejoint ne change rien.
-export async function joinRoom(
+// `gone` : le serveur refuse (403) ou ne connaît pas le salon (404), le plus
+// souvent parce que l'invitation a été retirée.
+export type MembershipResult = "done" | "gone";
+
+async function changeMembership(
   account: TchapAccount,
   roomId: string,
+  action: "join" | "leave",
   { fetch, timeoutMs = 10_000 }: RequestOptions,
-): Promise<void> {
+): Promise<MembershipResult> {
   const room = encodeURIComponent(roomId);
   const response = await fetch(
-    `${homeserverBase(account)}/_matrix/client/v3/rooms/${room}/join`,
+    `${homeserverBase(account)}/_matrix/client/v3/rooms/${room}/${action}`,
     {
       method: "POST",
       headers: {
@@ -66,7 +70,27 @@ export async function joinRoom(
       signal: AbortSignal.timeout(timeoutMs),
     },
   );
+  if (response.status === 403 || response.status === 404) return "gone";
   if (!response.ok) throw new Error(`Tchap en ${response.status}`);
+  return "done";
+}
+
+// Accepte une invitation. Rejoindre un salon déjà rejoint ne change rien.
+export function joinRoom(
+  account: TchapAccount,
+  roomId: string,
+  options: RequestOptions,
+): Promise<MembershipResult> {
+  return changeMembership(account, roomId, "join", options);
+}
+
+// Refuse une invitation, ou quitte un salon.
+export function leaveRoom(
+  account: TchapAccount,
+  roomId: string,
+  options: RequestOptions,
+): Promise<MembershipResult> {
+  return changeMembership(account, roomId, "leave", options);
 }
 
 // Réaction (emoji) du site posée sur un message, en clair.

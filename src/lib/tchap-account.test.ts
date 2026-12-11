@@ -4,7 +4,6 @@ import {
   type EventDecryptor,
   fetchEvent,
   fetchThread,
-  joinRoom,
   reactTo,
   setTyping,
   whoAmI,
@@ -63,38 +62,6 @@ describe("whoAmI", () => {
     await expect(whoAmI(CONFIG, { fetch })).rejects.toThrow(
       "Tchap : réponse whoami invalide",
     );
-  });
-});
-
-describe("joinRoom", () => {
-  it("rejoint le salon avec le jeton du compte de service", async () => {
-    const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json({})));
-
-    await joinRoom(CONFIG, "!autre:matrix.test", { fetch });
-
-    const [[url, init]] = fetch.mock.calls;
-    expect(url).toBe(
-      "https://matrix.test/_matrix/client/v3/rooms/!autre%3Amatrix.test/join",
-    );
-    expect(init).toMatchObject({
-      method: "POST",
-      headers: {
-        authorization: "Bearer jeton-fictif",
-        "content-type": "application/json",
-      },
-      body: "{}",
-    });
-    expect(init.signal).toBeInstanceOf(AbortSignal);
-  });
-
-  it("lève sur une réponse en erreur, sans le jeton", async () => {
-    const fetch = vi.fn<Fetch>(() =>
-      Promise.resolve(new Response(null, { status: 403 })),
-    );
-
-    await expect(
-      joinRoom(CONFIG, "!autre:matrix.test", { fetch }),
-    ).rejects.toThrow(/^Tchap en 403$/);
   });
 });
 

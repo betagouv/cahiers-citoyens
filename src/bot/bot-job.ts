@@ -6,22 +6,34 @@ import {
   fetchEvent,
   fetchThread,
   joinRoom,
+  leaveRoom,
   setTyping,
   whoAmI,
 } from "../lib/tchap-account";
+import {
+  createDirectRoom,
+  fetchDirectRooms,
+  saveDirectRooms,
+} from "../lib/tchap-direct";
 import { downloadTchapMedia } from "../lib/tchap-media";
-import { fetchRoomMembers, fetchStateContent } from "../lib/tchap-room";
+import {
+  fetchJoinedMemberCount,
+  fetchRoomMembers,
+  fetchStateContent,
+} from "../lib/tchap-room";
 import { fetchDisplayName } from "../lib/tchap-profile";
 import { createBotAsk } from "./agent/bot-ask";
 import { type BotApi, createBotApi } from "./bot-api";
 import { type BotConfig, type BotVariable, parseBotConfig } from "./bot-config";
 import { readCryptoState } from "../lib/bot-api/crypto-state-store";
+import { readRooms } from "../lib/bot-api/room-store";
 import { sendKeysRequest } from "../lib/tchap-keys";
 import type { BotEvent, MatrixReads, StartDeps } from "./bot-deps";
 import { type BotDevice, openBotDevice } from "./crypto-device";
 import { fetchDeliveryReport, uploadDelivery } from "./delivery-transfer";
 import { syncOnce } from "./matrix-sync";
 import { roomWrites } from "./room-writes";
+import { createRoomSeal } from "./room-seal";
 import { runBot } from "./run-bot";
 import { cacheDisplayNames } from "./sender-name";
 import { MAX_HISTORY_TURNS } from "./thread-history";
@@ -98,6 +110,16 @@ function botDeps(
       };
     },
     join: (roomId) => joinRoom(tchap, roomId, { fetch }),
+    leave: (roomId) => leaveRoom(tchap, roomId, { fetch }),
+    memberCount: (roomId) => fetchJoinedMemberCount(tchap, roomId, { fetch }),
+    members: (roomId) => fetchRoomMembers(tchap, roomId, { fetch }),
+    stateContent: (roomId, eventType) =>
+      fetchStateContent(tchap, roomId, eventType, { fetch }),
+    directRooms: (userId) => fetchDirectRooms(tchap, userId, { fetch }),
+    saveDirectRooms: (userId, rooms) =>
+      saveDirectRooms(tchap, userId, rooms, { fetch }),
+    createDirectRoom: (inviteeId) =>
+      createDirectRoom(tchap, inviteeId, { fetch }),
     typing: (roomId, userId, on) =>
       setTyping(tchap, roomId, userId, on, { fetch }),
     displayName: cacheDisplayNames((userId) =>
@@ -113,6 +135,7 @@ function botDeps(
     ask: createBotAsk(ask, db.$client, fetch, log),
     answersAnalytics: ask?.analytics !== undefined,
     readCryptoState: () => readCryptoState(db),
+    readRooms: () => readRooms(db),
     sleep,
     log,
     shouldStop,
@@ -135,7 +158,12 @@ async function runWithDatabase(
   });
   try {
     await runBot(
-      { roomIds: config.roomIds, moderatorIds: config.moderatorIds },
+      {
+        envRoomIds: config.envRoomIds,
+        moderatorIds: config.moderatorIds,
+        adminIds: config.adminIds,
+        seal: createRoomSeal(config.cryptoPassphrase),
+      },
       botDeps(config, db, api, runtime, () => stopping),
     );
     return 0;

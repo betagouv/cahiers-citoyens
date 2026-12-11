@@ -37,6 +37,32 @@ export async function fetchStateContent(
   return json;
 }
 
+// Le nombre de membres d'un salon où le compte n'est qu'invité, par le
+// résumé de salon de Matrix 1.15. `undefined` quand le serveur ne le donne
+// pas : l'information n'est qu'un confort.
+export async function fetchJoinedMemberCount(
+  account: TchapAccount,
+  roomId: string,
+  { fetch, timeoutMs = 10_000 }: RequestOptions,
+): Promise<number | undefined> {
+  const room = encodeURIComponent(roomId);
+  const response = await fetch(
+    `${homeserverBase(account)}/_matrix/client/v1/room_summary/${room}`,
+    {
+      method: "GET",
+      headers: { authorization: `Bearer ${account.accessToken}` },
+      signal: AbortSignal.timeout(timeoutMs),
+    },
+  );
+  if (!response.ok) return undefined;
+  const json: unknown = await response.json();
+  return isRecord(json) &&
+    typeof json.num_joined_members === "number" &&
+    Number.isSafeInteger(json.num_joined_members)
+    ? json.num_joined_members
+    : undefined;
+}
+
 // Un membre présent ou invité.
 export interface RoomMember {
   userId: string;

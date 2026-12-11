@@ -1,6 +1,6 @@
 # Assistant Tchap : dépôt de cahiers
 
-Un modérateur (compte de `TCHAP_MODERATOR_IDS`) envoie un fichier `.zip` dans un salon de `TCHAP_BOT_ROOM_IDS`. L'assistant pose 👀 sur le fichier, le télécharge depuis Tchap, demande au site les URL signées du dépôt de la minute (`POST /api/bot/deliveries`), dépose le ZIP dans `incoming/` par le PUT signé, puis lance l'ingestion (`POST /api/bot/deliveries/notify`). Il répond dans le fil du fichier, puis y poste le rapport du dépôt dès que le job l'a écrit. Pas d'interface web : la vérification passe par Tchap, avec un vrai bucket S3 derrière le site.
+Un modérateur (compte de `TCHAP_MODERATOR_IDS`) envoie un fichier `.zip` dans un salon autorisé (voir `bot-room-approval.md`). L'assistant pose 👀 sur le fichier, le télécharge depuis Tchap, demande au site les URL signées du dépôt de la minute (`POST /api/bot/deliveries`), dépose le ZIP dans `incoming/` par le PUT signé, puis lance l'ingestion (`POST /api/bot/deliveries/notify`). Il répond dans le fil du fichier, puis y poste le rapport du dépôt dès que le job l'a écrit. Pas d'interface web : la vérification passe par Tchap, avec un vrai bucket S3 derrière le site.
 
 ## Sub-features
 
@@ -20,7 +20,7 @@ Un modérateur (compte de `TCHAP_MODERATOR_IDS`) envoie un fichier `.zip` dans u
 
 ## How to get to it (user POV)
 
-Dans Tchap, avec un compte modérateur, joindre un fichier `.zip` dans un salon de `TCHAP_BOT_ROOM_IDS` (trombone, puis le fichier).
+Dans Tchap, avec un compte modérateur, joindre un fichier `.zip` dans un salon autorisé (trombone, puis le fichier).
 
 ## Driving it with agent-browser
 
@@ -30,7 +30,7 @@ Pas de page : agent-browser ne sert pas ici.
 - **Faux dépôts.** `bun scripts/fake-data/deliver.ts --count 5 --seed 7 --out data/deliveries` donne un dépôt sain ; `bun scripts/fake-data/deliver.ts --count 5 --seed 7 --defect missing-image --defect invalid-json --out data/deliveries-ko` un dépôt refusé. Seules des données fictives.
 - **Dépôt sain.** Envoyer le premier ZIP : lire la réponse `Merci <prénom>, dépôt bien reçu.`, puis, après le passage du job, `✅ … est publié. Cahiers :` avec `Nouveaux : 5`, `Remplacés : 0`, `Inchangés : 0`. Les cahiers sortent dans `/notebooks`. Renvoyer le même ZIP une minute plus tard : `Nouveaux : 0`, `Remplacés : 0`, `Inchangés : 5`.
 - **Dépôt refusé.** Envoyer le second ZIP : `❌ … est refusé, rien n’est publié.`, `<n> erreur(s) :`, avec au moins une puce pour l'image manquante et une pour le JSON tronqué, chacune préfixée du cahier visé. Aucun cahier nouveau dans `/notebooks`.
-- **Salon chiffré.** Dans un salon privé de Tchap (chiffré d'office) listé dans `TCHAP_BOT_ROOM_IDS`, envoyer le ZIP refusé : 👀, `Merci <prénom>, dépôt bien reçu.`, puis `❌ … est refusé, rien n’est publié.`, lisibles sans avertissement de déchiffrement. Le ZIP dans `incoming/` (puis `deliveries/`) s'ouvre avec `unzip -l` : c'est le clair, pas le chiffré. Aucune ligne `bot.delivery-failed` ni `bot.decrypt-failed`.
+- **Salon chiffré.** Dans un salon privé de Tchap (chiffré d'office) où un admin a accepté l'assistant, envoyer le ZIP refusé : 👀, `Merci <prénom>, dépôt bien reçu.`, puis `❌ … est refusé, rien n’est publié.`, lisibles sans avertissement de déchiffrement. Le ZIP dans `incoming/` (puis `deliveries/`) s'ouvre avec `unzip -l` : c'est le clair, pas le chiffré. Aucune ligne `bot.delivery-failed` ni `bot.decrypt-failed`.
 - **Même minute.** Envoyer deux ZIP coup sur coup : le second reçoit le message `bot-delivery-taken`.
 - **Contrôles.** Envoyer le ZIP depuis un compte non modérateur, puis un `.pdf` depuis le compte modérateur. Lire les lignes `bot_audit` où `tool = 'delivery'`, et la sortie d'erreur de l'assistant : aucune URL signée ni jeton n'y figure.
 - **Routes.** `curl -s -o /dev/null -w "%{http_code}\n" -X POST "$NOTEBOOKS_BASE_URL/api/bot/deliveries"` : `401` sans jeton (`503` si le site n'a pas de `BOT_API_TOKEN`). Avec `-H "Authorization: Bearer $BOT_API_TOKEN"` : la même réponse que `/api/deliveries/upload-url`. `POST /api/bot/deliveries/notify` avec le jeton : `202 {"status":"accepted"}`.

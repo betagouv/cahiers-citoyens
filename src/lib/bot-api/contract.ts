@@ -6,6 +6,11 @@ import {
   isReportId,
 } from "../page-report/page-report";
 import type { ReportStatusChange } from "../page-report/report-store";
+import {
+  ROOM_REQUEST_STATUSES,
+  type RoomRequest,
+  type SealedRoom,
+} from "./room-request";
 
 // Les écritures de l'assistant Tchap passent par ces routes du site :
 // l'assistant ne lit la base qu'avec un utilisateur en lecture seule.
@@ -18,6 +23,8 @@ export const BOT_API_PATHS = {
   reportStatus: "/api/bot/reports/status",
   deliveries: "/api/bot/deliveries",
   deliveryNotify: "/api/bot/deliveries/notify",
+  allowedRooms: "/api/bot/rooms/allowed",
+  roomRequests: "/api/bot/rooms/requests",
 } as const;
 
 // Statuts qu'un modérateur peut donner à un signalement.
@@ -129,4 +136,78 @@ export function parseReportStatusChange(
     return undefined;
   }
   return { reportId, status: handled, handledBy };
+}
+
+// Une écriture de l'état des salons, sous la génération du worker.
+export interface Fenced<T> {
+  epoch: number;
+  value: T;
+}
+
+// Le format exact que produit `toISOString` : c'est ce texte que couvre le
+// sceau.
+function isIsoDate(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    !Number.isNaN(Date.parse(value)) &&
+    new Date(value).toISOString() === value
+  );
+}
+
+// Un HMAC-SHA256 en base64 : 32 octets, 44 caractères.
+function isMac(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9+/]{43}=$/.test(value);
+}
+
+// `{epoch, roomId, approvedBy, approvedAt, mac}` : un salon autorisé, scellé
+// par le worker.
+export function parseSealedRoom(body: unknown): Fenced<SealedRoom> | undefined {
+  if (!isRecord(body)) return undefined;
+  const { epoch, roomId, approvedBy, approvedAt, mac } = body;
+  if (
+    !isEpoch(epoch) ||
+    !isText(roomId) ||
+    !isText(approvedBy) ||
+    !isIsoDate(approvedAt) ||
+    !isMac(mac)
+  ) {
+    return undefined;
+  }
+  return { epoch, value: { roomId, approvedBy, approvedAt, mac } };
+}
+
+// `{epoch, roomId}` : un salon qui sort de la liste.
+export function parseRoomRemoval(body: unknown): Fenced<string> | undefined {
+  if (!isRecord(body)) return undefined;
+  const { epoch, roomId } = body;
+  if (!isEpoch(epoch) || !isText(roomId)) return undefined;
+  return { epoch, value: roomId };
+}
+
+// `{epoch, roomId, inviter, status, decidedBy}` : une invitation soumise à
+// l'admin, `decidedBy` absent tant qu'elle attend.
+export function parseRoomRequest(
+  body: unknown,
+): Fenced<RoomRequest> | undefined {
+  if (!isRecord(body)) return undefined;
+  const { epoch, roomId, inviter, decidedBy } = body;
+  const status = ROOM_REQUEST_STATUSES.find(
+    (candidate) => candidate === body.status,
+  );
+  if (
+    !isEpoch(epoch) ||
+    !isText(roomId) ||
+    !isText(inviter) ||
+    status === undefined
+  ) {
+    return undefined;
+  }
+  if (status === "pending") {
+    return decidedBy === undefined
+      ? { epoch, value: { status, roomId, inviter } }
+      : undefined;
+  }
+  return isText(decidedBy)
+    ? { epoch, value: { status, roomId, inviter, decidedBy } }
+    : undefined;
 }

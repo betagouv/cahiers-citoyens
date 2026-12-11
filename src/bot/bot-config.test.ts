@@ -6,6 +6,7 @@ const ENV = {
   TCHAP_ACCESS_TOKEN: "jeton-fictif",
   TCHAP_BOT_ROOM_IDS: " !a:matrix.test, ,!b:matrix.test ",
   TCHAP_MODERATOR_IDS: "@alice:matrix.test,@bob:matrix.test",
+  TCHAP_ADMIN_IDS: "@admin:matrix.test",
   DATABASE_READONLY_URL: " postgres://lecteur@base.test/app ",
   BOT_API_URL: "https://site.test",
   BOT_API_TOKEN: "jeton-api-fictif",
@@ -13,15 +14,16 @@ const ENV = {
 };
 
 describe("parseBotConfig", () => {
-  it("lit le compte, les salons, les modérateurs, la base en lecture et l'API, sans TCHAP_ROOM_ID ni DATABASE_URL", () => {
+  it("lit le compte, les salons, les modérateurs, les admins, la base en lecture et l'API, sans TCHAP_ROOM_ID ni DATABASE_URL", () => {
     expect(parseBotConfig(ENV)).toEqual({
       config: {
         tchap: {
           homeserverUrl: "https://matrix.test",
           accessToken: "jeton-fictif",
         },
-        roomIds: new Set(["!a:matrix.test", "!b:matrix.test"]),
+        envRoomIds: new Set(["!a:matrix.test", "!b:matrix.test"]),
         moderatorIds: new Set(["@alice:matrix.test", "@bob:matrix.test"]),
+        adminIds: new Set(["@admin:matrix.test"]),
         readonlyDatabaseUrl: "postgres://lecteur@base.test/app",
         api: { baseUrl: "https://site.test", token: "jeton-api-fictif" },
         cryptoPassphrase: "phrase-fictive",
@@ -43,10 +45,17 @@ describe("parseBotConfig", () => {
   });
 
   it.each([undefined, "", " , "])(
-    "nomme TCHAP_BOT_ROOM_IDS sans salon (%j)",
-    (rooms) => {
-      expect(parseBotConfig({ ...ENV, TCHAP_BOT_ROOM_IDS: rooms })).toEqual({
-        missing: ["TCHAP_BOT_ROOM_IDS"],
+    "démarre sans TCHAP_BOT_ROOM_IDS ni TCHAP_ADMIN_IDS (%j)",
+    (ids) => {
+      const parsed = parseBotConfig({
+        ...ENV,
+        TCHAP_BOT_ROOM_IDS: ids,
+        TCHAP_ADMIN_IDS: ids,
+      });
+
+      expect("config" in parsed && parsed.config).toMatchObject({
+        envRoomIds: new Set(),
+        adminIds: new Set(),
       });
     },
   );

@@ -92,6 +92,7 @@ it("dépose le ZIP chiffré d'un modérateur en clair, et refuse un chiffré alt
   });
   expect(second.api.map(({ path, body }) => [path, body])).toEqual([
     ["/api/bot/epoch", {}],
+    ["/api/bot/rooms/allowed", expect.objectContaining({ roomId: ROOM })],
     ["/api/bot/deliveries", {}],
     ["/api/bot/deliveries/notify", {}],
     ["/api/bot/audit", expect.objectContaining({ outcome: "received" })],

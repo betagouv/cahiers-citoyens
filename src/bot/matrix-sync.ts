@@ -2,6 +2,7 @@ import { type Fetch, type TchapAccount, homeserverBase } from "../lib/tchap";
 import type { EventDecryptor } from "../lib/tchap-account";
 import { decryptTimelines } from "./decrypt-timelines";
 import { type FileSource, parseFileSource } from "./file-source";
+import { type RoomInvite, parseInvites } from "./room-invite";
 import { type RoomStateChange, roomStateChanges } from "./room-state";
 
 export interface RoomMessage {
@@ -61,7 +62,9 @@ export interface SyncBatch {
   nextBatch: string;
   // Dans l'ordre de la chronologie de chaque salon.
   events: RoomEvent[];
-  invitedRoomIds: string[];
+  invites: RoomInvite[];
+  // Salons que l'assistant a quittés, ou dont il a été exclu ou banni.
+  leftRoomIds: string[];
 }
 
 // L'appareil de chiffrement, vu de `/sync`.
@@ -259,7 +262,8 @@ export function parseSyncResponse(json: unknown): SyncBatch {
     events: Object.entries(joined).flatMap(([roomId, room]) =>
       timelineEvents(room).flatMap((event) => parseEvent(roomId, event)),
     ),
-    invitedRoomIds: isRecord(rooms.invite) ? Object.keys(rooms.invite) : [],
+    invites: parseInvites(rooms.invite),
+    leftRoomIds: isRecord(rooms.leave) ? Object.keys(rooms.leave) : [],
   };
 }
 

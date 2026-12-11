@@ -1,52 +1,53 @@
+import { adminRooms } from "./admin-room";
 import type { BotDeps, StartDeps } from "./bot-deps";
 import type { BotDevice } from "./crypto-device";
 import { type DecideContext, decide } from "./decide";
 import { handleFollowUp } from "./handle-ask";
 import { handleButton } from "./handle-button";
 import { type PendingDelivery, handleDelivery } from "./handle-delivery";
+import {
+  type RoomSession,
+  handleInvites,
+  handleLeaves,
+} from "./handle-invites";
 import { handleMention } from "./handle-mention";
+import { handleRoomDecision } from "./handle-room-decision";
 import type { SyncBatch } from "./matrix-sync";
 import { checkPendingDeliveries } from "./pending-deliveries";
 import { errorMessage } from "./respond";
-import type { CryptoWriteResult } from "../lib/bot-api/crypto-state-store";
+import { migrateEnvRooms, openRoomRegistry } from "./room-registry";
+import type { RoomSeal } from "./room-seal";
+import type { FencedWriteResult } from "../lib/bot-api/epoch-fence";
 
-export type BotSettings = Omit<DecideContext, "botUserId">;
+export interface BotSettings {
+  // Salons de l'ancienne variable, à reprendre en base au démarrage.
+  envRoomIds: ReadonlySet<string>;
+  moderatorIds: ReadonlySet<string>;
+  adminIds: ReadonlySet<string>;
+  seal: RoomSeal;
+}
 
 const MIN_BACKOFF_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
 const SUPERSEDED_IDLE_MS = 5_000;
 
-// Un échec est journalisé sans faire échouer le cycle, qui ne doit pas rester
-// bloqué sur une invitation : le salon se rejoint alors par une nouvelle invitation.
-async function joinInvited(
-  batch: SyncBatch,
-  roomIds: ReadonlySet<string>,
-  deps: BotDeps,
-): Promise<void> {
-  for (const roomId of batch.invitedRoomIds.filter((id) => roomIds.has(id))) {
-    try {
-      await deps.join(roomId);
-    } catch (error) {
-      deps.log({ event: "bot.join-failed", error: errorMessage(error) });
-    }
-  }
-}
-
 // L'assistant en marche : ses réglages, son compte, sa génération, son
-// appareil et les lectures qui passent par lui.
+// appareil, les lectures qui passent par lui et ses salons.
 interface Session {
   context: DecideContext;
   epoch: number;
   device: BotDevice;
   deps: BotDeps;
+  rooms: RoomSession;
 }
 
 async function handleBatch(
   batch: SyncBatch,
-  { context, epoch, device, deps }: Session,
+  { context, epoch, device, deps, rooms }: Session,
   pending: PendingDelivery[],
-): Promise<CryptoWriteResult> {
-  await joinInvited(batch, context.roomIds, deps);
+): Promise<FencedWriteResult> {
+  await handleInvites(batch.invites, batch.nextBatch, rooms, deps);
+  await handleLeaves(batch.leftRoomIds, rooms);
   for (const event of batch.events) {
     const action = decide(event, context);
     switch (action.kind) {
@@ -63,6 +64,9 @@ async function handleBatch(
       case "button":
         await handleButton(action, context.botUserId, deps);
         break;
+      case "room-decision":
+        await handleRoomDecision(action, context.botUserId, rooms, deps);
+        break;
       case "delivery":
         await handleDelivery(action, context.botUserId, pending, deps);
         break;
@@ -76,9 +80,9 @@ async function handleBatch(
 }
 
 async function saveState(
-  { epoch, device, deps }: Omit<Session, "context">,
+  { epoch, device, deps }: Pick<Session, "epoch" | "device" | "deps">,
   token: string,
-): Promise<CryptoWriteResult> {
+): Promise<FencedWriteResult> {
   return deps.writeCryptoState({
     epoch,
     token,
@@ -92,10 +96,26 @@ async function checkDeliveries(
   session: Session,
   pending: PendingDelivery[],
   token: string,
-): Promise<CryptoWriteResult> {
+): Promise<FencedWriteResult> {
   if (pending.length === 0) return "written";
   await checkPendingDeliveries(pending, session.deps);
   return saveState(session, token);
+}
+
+// Relus après la prise de génération, comme l'état de l'appareil.
+async function openRooms(
+  { envRoomIds, adminIds, seal }: BotSettings,
+  start: StartDeps,
+  epoch: number,
+  botUserId: string,
+): Promise<RoomSession> {
+  const rooms = openRoomRegistry(await start.readRooms(), {
+    ...start,
+    epoch,
+    seal,
+  });
+  await migrateEnvRooms(rooms, envRoomIds);
+  return { rooms, adminIds, adminRoom: adminRooms(botUserId, start) };
 }
 
 // La génération est prise avant de relire l'état : toute écriture d'un worker
@@ -128,11 +148,20 @@ async function startSession(
     restored: store !== undefined,
     epoch,
   });
-  const context = { ...settings, botUserId: identity.userId };
   const { sync, fetchEvent, fetchThread } = reads;
   const { send, react } = writes;
   const deps = { ...start, sync, fetchEvent, fetchThread, send, react };
-  return { session: { context, epoch, device, deps }, token: saved.token };
+  const rooms = await openRooms(settings, start, epoch, identity.userId);
+  const context = {
+    botUserId: identity.userId,
+    roomIds: rooms.rooms.allowed,
+    moderatorIds: settings.moderatorIds,
+    adminIds: settings.adminIds,
+  };
+  return {
+    session: { context, epoch, device, deps, rooms },
+    token: saved.token,
+  };
 }
 
 type Resumed = { result: "written"; token: string } | { result: "superseded" };

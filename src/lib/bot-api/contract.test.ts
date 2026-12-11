@@ -7,6 +7,9 @@ import {
   parseCryptoState,
   parsePageTarget,
   parseReportStatusChange,
+  parseRoomRemoval,
+  parseRoomRequest,
+  parseSealedRoom,
 } from "./contract";
 
 const AUDIT = {
@@ -133,5 +136,99 @@ describe("parseReportStatusChange", () => {
     { ...CHANGE, handledBy: "" },
   ])("refuse %j", (body) => {
     expect(parseReportStatusChange(body)).toBeUndefined();
+  });
+});
+
+describe("parseSealedRoom", () => {
+  const ROOM = {
+    epoch: 3,
+    roomId: "!nord:matrix.test",
+    approvedBy: "@admin:matrix.test",
+    approvedAt: "2026-12-11T09:30:00.000Z",
+    mac: "ONww8uKkUYIEndG/vmKyGYTRsQQ499g7poDYKM+cDwM=",
+  };
+
+  it("lit la génération et le salon scellé", () => {
+    const { epoch, ...room } = ROOM;
+
+    expect(parseSealedRoom(ROOM)).toEqual({ epoch, value: room });
+  });
+
+  it.each([
+    null,
+    { ...ROOM, epoch: 0 },
+    { ...ROOM, roomId: "" },
+    { ...ROOM, approvedBy: 1 },
+    { ...ROOM, approvedAt: "2026-12-11" },
+    { ...ROOM, approvedAt: "2026-12-11T09:30:00Z" },
+    { ...ROOM, approvedAt: "hier" },
+    { ...ROOM, mac: "" },
+    { ...ROOM, mac: "ONww8uKkUYIEndG/vmKyGYTRsQQ499g7poDYKM+cDw==" },
+    { ...ROOM, mac: 3 },
+  ])("refuse %j", (body) => {
+    expect(parseSealedRoom(body)).toBeUndefined();
+  });
+});
+
+describe("parseRoomRemoval", () => {
+  it("lit la génération et le salon", () => {
+    expect(parseRoomRemoval({ epoch: 3, roomId: "!nord:matrix.test" })).toEqual(
+      { epoch: 3, value: "!nord:matrix.test" },
+    );
+  });
+
+  it.each([null, { epoch: 3 }, { roomId: "!nord:matrix.test" }])(
+    "refuse %j",
+    (body) => {
+      expect(parseRoomRemoval(body)).toBeUndefined();
+    },
+  );
+});
+
+describe("parseRoomRequest", () => {
+  const PENDING = {
+    epoch: 3,
+    status: "pending",
+    roomId: "!nord:matrix.test",
+    inviter: "@alice:matrix.test",
+  };
+
+  it("lit une demande en attente, puis tranchée", () => {
+    expect(parseRoomRequest(PENDING)).toEqual({
+      epoch: 3,
+      value: {
+        status: "pending",
+        roomId: "!nord:matrix.test",
+        inviter: "@alice:matrix.test",
+      },
+    });
+    expect(
+      parseRoomRequest({
+        ...PENDING,
+        status: "refused",
+        decidedBy: "@admin:matrix.test",
+      }),
+    ).toEqual({
+      epoch: 3,
+      value: {
+        status: "refused",
+        roomId: "!nord:matrix.test",
+        inviter: "@alice:matrix.test",
+        decidedBy: "@admin:matrix.test",
+      },
+    });
+  });
+
+  it.each([
+    null,
+    { ...PENDING, epoch: -1 },
+    { ...PENDING, roomId: "" },
+    { ...PENDING, inviter: undefined },
+    { ...PENDING, status: "allowed" },
+    { ...PENDING, decidedBy: "@admin:matrix.test" },
+    { ...PENDING, status: "accepted" },
+    { ...PENDING, status: "expired", decidedBy: "" },
+  ])("refuse %j", (body) => {
+    expect(parseRoomRequest(body)).toBeUndefined();
   });
 });
