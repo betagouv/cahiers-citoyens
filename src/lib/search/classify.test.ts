@@ -31,7 +31,7 @@ describe("classifyRequest", () => {
         { role: "system", content: CLASSIFY_PROMPT },
         { role: "user", content: "sécurité mais pas de gendarmerie" },
       ],
-      { temperature: 0, maxTokens: 400 },
+      { temperature: 0, maxTokens: 1500 },
     );
   });
 

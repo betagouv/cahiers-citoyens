@@ -6,7 +6,7 @@ export const EMBEDDING_DIMENSIONS = 1024;
 // Au-delà, Albert répond 413 (« maximum allowed batch size 64 »).
 export const MAX_EMBEDDING_BATCH = 64;
 export const RERANK_MODEL = "bge-reranker-v2-m3";
-export const DEFAULT_CHAT_MODEL = "mistral-small-3-2-24b-instruct-2506";
+export const DEFAULT_CHAT_MODEL = "gpt-oss-120b";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 

@@ -16,17 +16,26 @@ describe.skipIf(url === undefined)("matchesTheme (Postgres)", () => {
 
   async function matches(page: string, theme: Theme) {
     const [row] = await db.execute<{ matches: boolean }>(
-      sql`select ${matchesTheme(sql`to_tsvector('french', ${page})`, theme)} as matches`,
+      sql`select ${matchesTheme(sql`to_tsvector('simple', ${page})`, theme)} as matches`,
     );
     return row.matches;
   }
 
-  const health = { include: ["santé", "médecins", "hôpital"], exclude: [] };
+  const health = {
+    include: ["santé", "médecin", "médecins", "traitement", "hôpitaux"],
+    exclude: [],
+  };
 
-  it("trouve une page qui contient un seul des mots, à sa racine près", async () => {
+  it("trouve une page qui contient un des mots, tel qu'écrit", async () => {
     await expect(matches("Le médecin est parti.", health)).resolves.toBe(true);
     await expect(matches("Les hôpitaux ferment.", health)).resolves.toBe(true);
     await expect(matches("Le car ne passe plus.", health)).resolves.toBe(false);
+  });
+
+  it("ne confond pas deux mots de même racine française", async () => {
+    await expect(
+      matches("Refuser les traités de libre-échange.", health),
+    ).resolves.toBe(false);
   });
 
   it("retire toute la page dès qu'elle contient un mot exclu", async () => {
@@ -46,18 +55,17 @@ describe.skipIf(url === undefined)("matchesTheme (Postgres)", () => {
     ).resolves.toBe(false);
   });
 
-  it("ne garde rien pour des mots cherchés vides de sens, malgré une exclusion", async () => {
-    await expect(
-      matches("Le car ne passe plus.", { include: ["le"], exclude: ["car"] }),
-    ).resolves.toBe(false);
-    await expect(
-      matches("Le bus ne passe plus.", { include: ["le"], exclude: ["car"] }),
-    ).resolves.toBe(false);
-  });
+  it("écarte aussi les mots qui commencent par un mot exclu", async () => {
+    const security = { include: ["sécurité"], exclude: ["gendarme"] };
 
-  it("ignore une exclusion vide de sens", async () => {
     await expect(
-      matches("Le médecin est parti.", { ...health, exclude: ["le"] }),
+      matches("La sécurité, garder les gendarmeries.", security),
+    ).resolves.toBe(false);
+    await expect(
+      matches("La sécurité, et le garde champêtre.", {
+        include: ["sécurité"],
+        exclude: ["ordre public"],
+      }),
     ).resolves.toBe(true);
   });
 });

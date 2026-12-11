@@ -39,7 +39,7 @@ export async function classifyRequest(
         { role: "system", content: CLASSIFY_PROMPT },
         { role: "user", content: question },
       ],
-      { temperature: 0, maxTokens: 400 },
+      { temperature: 0, maxTokens: 1500 },
     );
   } catch (error) {
     console.error("Recherche : aiguillage en échec", error);

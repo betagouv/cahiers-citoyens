@@ -36,7 +36,7 @@ describe("findThemePages", () => {
     });
     const [count, list] = fake.queries;
     expect(count.sql).toContain(
-      '"pages"."search" @@ (plainto_tsquery(\'french\', $2) || plainto_tsquery(\'french\', $3)) and not ("pages"."search" @@ (plainto_tsquery(\'french\', $4)))',
+      '"pages"."words" @@ (plainto_tsquery(\'simple\', $2) || plainto_tsquery(\'simple\', $3)) and not ("pages"."words" @@ (regexp_replace(plainto_tsquery(\'simple\', $4)::text, \'\'\'( |$)\', \'\'\':*\\1\', \'g\')::tsquery))',
     );
     expect(count.params).toEqual([
       "published",
@@ -44,9 +44,9 @@ describe("findThemePages", () => {
       "médecin",
       "gendarmerie",
     ]);
-    expect(list.sql).toContain('ts_headline(\'french\', "pages"."text"');
+    expect(list.sql).toContain('ts_headline(\'simple\', "pages"."text"');
     expect(list.sql).toContain(
-      'order by ts_rank("pages"."search", plainto_tsquery',
+      'order by ts_rank("pages"."words", plainto_tsquery',
     );
     expect(list.sql).toContain(
       'desc, "pages"."notebook_id" asc, "pages"."number" asc',

@@ -13,23 +13,34 @@ export interface ThemePages {
   hits: PageHit[];
 }
 
-// Un mot ou l'autre, ramenés à leur racine française comme `pages.search` :
-// « médecins » trouve « médecin ».
+// Un mot ou l'autre, tels qu'écrits, comme `pages.words` : Albert donne déjà
+// pluriels et féminins, et les racines françaises confondraient
+// « traitement » et « traités de libre-échange ».
 function anyOf(words: readonly string[]): SQL {
   return sql.join(
-    words.map((word) => sql`plainto_tsquery('french', ${word})`),
+    words.map((word) => sql`plainto_tsquery('simple', ${word})`),
+    sql` || `,
+  );
+}
+
+// Un mot exclu écarte aussi les mots qui commencent par lui : « gendarme »
+// écarte « gendarmeries », qu'Albert peut oublier. Exclure trop vaut mieux
+// que laisser passer ce que la demande refuse.
+function anyPrefixOf(words: readonly string[]): SQL {
+  return sql.join(
+    words.map(
+      (word) =>
+        sql`regexp_replace(plainto_tsquery('simple', ${word})::text, '''( |$)', ''':*\\1', 'g')::tsquery`,
+    ),
     sql` || `,
   );
 }
 
 // Les pages dont `vector` contient un mot cherché et aucun mot exclu.
-// `not (… @@ …)` plutôt que `!!` dans la requête : un mot cherché fait de
-// mots vides (« le ») donne une requête vide, et `'' && !!exclus` garderait
-// alors toutes les pages sans le mot exclu.
 export function matchesTheme(vector: SQL, theme: Theme): SQL {
   const included = sql`${vector} @@ (${anyOf(theme.include)})`;
   if (theme.exclude.length === 0) return included;
-  return sql`${included} and not (${vector} @@ (${anyOf(theme.exclude)}))`;
+  return sql`${included} and not (${vector} @@ (${anyPrefixOf(theme.exclude)}))`;
 }
 
 // Toutes les pages publiées qui parlent du thème, les plus denses en mots
@@ -42,7 +53,7 @@ export async function findThemePages(
   const include = anyOf(theme.include);
   const where = and(
     publishedIn(undefined),
-    matchesTheme(sql`${pages.search}`, theme),
+    matchesTheme(sql`${pages.words}`, theme),
   );
   const db = getDatabase();
   const [[{ total }], hits] = await Promise.all([
@@ -57,13 +68,13 @@ export async function findThemePages(
         number: pages.number,
         municipalityName: notebooks.municipalityName,
         departmentCode: notebooks.departmentCode,
-        excerpt: sql<string>`ts_headline('french', ${pages.text}, ${include}, ${HEADLINE_OPTIONS})`,
+        excerpt: sql<string>`ts_headline('simple', ${pages.text}, ${include}, ${HEADLINE_OPTIONS})`,
       })
       .from(pages)
       .innerJoin(notebooks, eq(notebooks.id, pages.notebookId))
       .where(where)
       .orderBy(
-        desc(sql`ts_rank(${pages.search}, ${include})`),
+        desc(sql`ts_rank(${pages.words}, ${include})`),
         asc(pages.notebookId),
         asc(pages.number),
       )
