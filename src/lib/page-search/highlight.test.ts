@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { toSearchName } from "@/geography/search-name";
 import { foldAccents } from "./fold-accents";
 import { HIGHLIGHT_END, HIGHLIGHT_START } from "./highlight-markers";
-import { matchedPrefixLength, splitHighlights } from "./highlight";
+import {
+  firstHighlight,
+  matchedPrefixLength,
+  splitHighlights,
+} from "./highlight";
 
 describe("matchedPrefixLength", () => {
   it("mesure la part du nom couverte par la saisie normalisée", () => {
@@ -42,5 +46,19 @@ describe("splitHighlights", () => {
       { text: "a ", highlighted: false },
       { text: "b", highlighted: false },
     ]);
+  });
+});
+
+describe("firstHighlight", () => {
+  it("rend le premier mot surligné, en minuscules", () => {
+    expect(
+      firstHighlight(
+        `Le ${HIGHLIGHT_START}Médecins${HIGHLIGHT_END} et l'${HIGHLIGHT_START}hôpital${HIGHLIGHT_END}`,
+      ),
+    ).toBe("médecins");
+  });
+
+  it("rend une chaîne vide sans mot surligné", () => {
+    expect(firstHighlight("Sans mot trouvé")).toBe("");
   });
 });

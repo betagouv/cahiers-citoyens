@@ -64,7 +64,7 @@ export async function NotAWord({
             hits={hits}
             total={place.pageCount}
             pageIndex={pageIndex}
-            highlight=""
+            keywordOf={() => ""}
             pageHref={(page) => pageSearchHref(placeCode, keyword, page)}
           />
         </section>

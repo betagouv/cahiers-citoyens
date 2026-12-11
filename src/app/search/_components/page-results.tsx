@@ -53,7 +53,7 @@ export async function PageResults({
           hits={hits}
           total={total}
           pageIndex={pageIndex}
-          highlight={keyword}
+          keywordOf={() => keyword}
           pageHref={(page) =>
             pageSearchHref(placeCode, keyword, page, "", "single", source)
           }

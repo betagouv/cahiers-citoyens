@@ -303,7 +303,7 @@ describe("createAlbertClient().rerank et .chat", () => {
       {
         url: "https://albert.example/v1/chat/completions",
         body: {
-          model: "mistral-small-3-2-24b-instruct-2506",
+          model: "gpt-oss-120b",
           messages: [{ role: "user", content: "Salut" }],
           temperature: 0.2,
           max_tokens: 700,
