@@ -1,8 +1,13 @@
-import { vi } from "vitest";
+import { assert, vi } from "vitest";
 import type { Fetch } from "../lib/tchap";
 import type { BotLogLine, BotRuntime } from "./bot-job";
 import { MEGOLM } from "./room-state";
-import { type KeyDirectory, queryAnswer } from "./test-alice";
+import {
+  type KeyDirectory,
+  type PublishedKeys,
+  isPublishedKeys,
+  queryAnswer,
+} from "./test-alice";
 
 // Un environnement d'exécution factice pour `runBotJob` : serveur Matrix et
 // routes du site.
@@ -230,4 +235,60 @@ export function matrixRuntime(
     },
     sleep: vi.fn<BotRuntime["sleep"]>().mockResolvedValue(undefined),
   };
+}
+
+function hasStore(body: unknown): body is { store: string } {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    "store" in body &&
+    typeof body.store === "string"
+  );
+}
+
+// L'instantané envoyé à `PUT /api/bot/crypto-state`.
+export function sentStore(runtime: ReturnType<typeof matrixRuntime>): string {
+  const body = runtime.api.find(
+    ({ path }) => path === "/api/bot/crypto-state",
+  )?.body;
+  assert(hasStore(body), "aucun instantané envoyé");
+  return body.store;
+}
+
+// Les clés que l'appareil a publiées par `/keys/upload`.
+export function publishedKeys(
+  runtime: ReturnType<typeof matrixRuntime>,
+): PublishedKeys {
+  const upload = vi
+    .mocked(runtime.fetch)
+    .mock.calls.find(([url]) => url.endsWith("/keys/upload"));
+  assert(upload !== undefined, "aucune publication de clés");
+  const body: unknown = JSON.parse(String(upload[1].body));
+  assert(isPublishedKeys(body), "aucune clé publiée");
+  return body;
+}
+
+// Les corps envoyés aux adresses qui contiennent `path`.
+export function sentBodies(
+  runtime: ReturnType<typeof matrixRuntime>,
+  path: string,
+): unknown[] {
+  return vi
+    .mocked(runtime.fetch)
+    .mock.calls.filter(([url]) => url.includes(path))
+    .map(([, init]): unknown => JSON.parse(String(init.body)));
+}
+
+// Les messages entre appareils envoyés par l'assistant, par type.
+export function sentToDevice(
+  runtime: ReturnType<typeof matrixRuntime>,
+): { eventType: string; body: unknown }[] {
+  return vi
+    .mocked(runtime.fetch)
+    .mock.calls.filter(([url]) => url.includes("/sendToDevice/"))
+    .map(([url, init]) => {
+      const body: unknown = JSON.parse(String(init.body));
+      const [type] = url.split("/sendToDevice/")[1].split("/");
+      return { eventType: decodeURIComponent(type), body };
+    });
 }

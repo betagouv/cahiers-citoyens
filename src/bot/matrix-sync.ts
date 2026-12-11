@@ -1,6 +1,7 @@
 import { type Fetch, type TchapAccount, homeserverBase } from "../lib/tchap";
 import type { EventDecryptor } from "../lib/tchap-account";
 import { decryptTimelines } from "./decrypt-timelines";
+import { type FileSource, parseFileSource } from "./file-source";
 import { type RoomStateChange, roomStateChanges } from "./room-state";
 
 export interface RoomMessage {
@@ -25,7 +26,7 @@ export interface RoomReaction {
   key: string;
 }
 
-// Fichier posté dans un salon, à télécharger par son adresse `mxc://`.
+// Fichier posté dans un salon, en clair ou chiffré.
 export interface RoomFile {
   kind: "file";
   roomId: string;
@@ -33,7 +34,7 @@ export interface RoomFile {
   sender: string;
   // Nom du fichier tel que posté, à défaut le texte du message.
   filename: string;
-  mxcUrl: string;
+  source: FileSource;
   threadRootId: string | undefined;
 }
 
@@ -126,8 +127,6 @@ function parseText(
   ];
 }
 
-// Un fichier chiffré porte `file` au lieu de `url` : il est ignoré, comme
-// les salons chiffrés.
 function parseFile(
   roomId: string,
   eventId: string,
@@ -135,7 +134,8 @@ function parseFile(
   content: Record<string, unknown>,
 ): RoomFile[] {
   const filename = isString(content.filename) ? content.filename : content.body;
-  if (!isString(content.url) || !isString(filename)) return [];
+  const source = parseFileSource(content);
+  if (source === undefined || !isString(filename)) return [];
   return [
     {
       kind: "file",
@@ -143,7 +143,7 @@ function parseFile(
       eventId,
       sender,
       filename,
-      mxcUrl: content.url,
+      source,
       threadRootId: threadRootId(content["m.relates_to"]),
     },
   ];

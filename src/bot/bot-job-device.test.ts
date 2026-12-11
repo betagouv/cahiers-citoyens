@@ -1,14 +1,15 @@
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, expect, it, vi } from "vitest";
 import { runBotJob } from "./bot-job";
+import { ALICE, ALICE_DEVICE, aliceInRoom } from "./test-alice";
 import {
-  ALICE,
-  ALICE_DEVICE,
-  type PublishedKeys,
-  aliceInRoom,
-  isPublishedKeys,
-} from "./test-alice";
-import { ENV, matrixRuntime } from "./test-matrix-runtime";
+  ENV,
+  matrixRuntime,
+  publishedKeys,
+  sentBodies,
+  sentStore,
+  sentToDevice,
+} from "./test-matrix-runtime";
 
 const fake = await vi.hoisted(async () => {
   const { createFakePostgres } = await import("../test/fake-postgres");
@@ -25,22 +26,6 @@ beforeEach(() => {
   fake.reset();
   newProcess();
 });
-
-// L'instantané envoyé à `PUT /api/bot/crypto-state`.
-function sentStore(runtime: ReturnType<typeof matrixRuntime>): string {
-  const body = runtime.api.find(
-    ({ path }) => path === "/api/bot/crypto-state",
-  )?.body;
-  if (
-    typeof body === "object" &&
-    body !== null &&
-    "store" in body &&
-    typeof body.store === "string"
-  ) {
-    return body.store;
-  }
-  throw new Error("aucun instantané envoyé");
-}
 
 function identityKey(runtime: ReturnType<typeof matrixRuntime>): string {
   for (const line of runtime.lines) {
@@ -84,44 +69,7 @@ it("garde son appareil par l'API et le retrouve au redémarrage, sans republier 
   ]);
 });
 
-// Les clés que l'appareil a publiées par `/keys/upload`.
-function publishedKeys(
-  runtime: ReturnType<typeof matrixRuntime>,
-): PublishedKeys {
-  const upload = vi
-    .mocked(runtime.fetch)
-    .mock.calls.find(([url]) => url.endsWith("/keys/upload"));
-  const body: unknown = JSON.parse(String(upload?.[1].body));
-  if (!isPublishedKeys(body)) throw new Error("aucune clé publiée");
-  return body;
-}
-
 const ROOM = "!equipe:matrix.test";
-
-// Les corps envoyés aux adresses qui contiennent `path`.
-function sentBodies(
-  runtime: ReturnType<typeof matrixRuntime>,
-  path: string,
-): unknown[] {
-  return vi
-    .mocked(runtime.fetch)
-    .mock.calls.filter(([url]) => url.includes(path))
-    .map(([, init]): unknown => JSON.parse(String(init.body)));
-}
-
-// Les messages entre appareils envoyés par l'assistant, par type.
-function sentToDevice(
-  runtime: ReturnType<typeof matrixRuntime>,
-): { eventType: string; body: unknown }[] {
-  return vi
-    .mocked(runtime.fetch)
-    .mock.calls.filter(([url]) => url.includes("/sendToDevice/"))
-    .map(([url, init]) => {
-      const body: unknown = JSON.parse(String(init.body));
-      const [type] = url.split("/sendToDevice/")[1].split("/");
-      return { eventType: decodeURIComponent(type), body };
-    });
-}
 
 const MENTION = {
   msgtype: "m.text",

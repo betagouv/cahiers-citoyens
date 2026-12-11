@@ -87,6 +87,16 @@ Tout ce que Doli poste passe par `roomWrites` (`src/bot/room-writes.ts`), qui fo
 
 **Hors de cette PR.** Les images : Doli n'en téléverse aucune ; une modification de signalement recopie l'image que le site a postée. Le site n'a pas d'appareil : ses signalements et avis partent en clair dans le salon de modération, même chiffré. Doli y modifie ensuite un message en clair par une modification chiffrée.
 
+### Fichiers : déchiffrés au dépôt
+
+Dans un salon chiffré, un `m.file` porte `file` (pièce jointe chiffrée : adresse `mxc://`, clé JWK, IV, empreinte SHA-256 du chiffré, version `v2`) au lieu de `url`. L'analyse de `/sync` en tire une source (`FileSource` dans `src/bot/file-source.ts`) : `plain` avec son adresse, `encrypted` avec son adresse et une fonction `open`, ou `rejected` avec une raison. La clé ne vit que dans `open` : aucun `JSON.stringify` ne la sérialise, donc aucun journal ne peut l'écrire. Sont refusés une version autre que `v2`, une clé autre que `oct`/`A256CTR` avec `encrypt` et `decrypt` dans `key_ops`, une clé, un IV ou une empreinte mal encodés ou de mauvaise longueur.
+
+Le dépôt télécharge le chiffré par la même route de médias, puis `open` vérifie l'empreinte avant de déchiffrer (AES-256-CTR, `node:crypto`, sans dépendance). Ces deux contrôles passent avant la demande de lien au site : un fichier refusé ne prend pas le dépôt de la minute. Un refus suit le chemin d'échec existant, à l'étape `decrypt` (`bot.delivery-failed`, `Je n’arrive pas à le déchiffrer.`). L'envoi au stockage reçoit le clair, sans changement. Comme avant, le fichier tient en mémoire : le chiffré et le clair y passent l'un après l'autre.
+
+L'empreinte ne protège que le chiffré servi par le serveur. La clé vient de l'événement, que Megolm authentifie : une autre clé valide donnerait d'autres octets, que l'ingestion refuserait comme un ZIP illisible.
+
+Écarté : garder les champs bruts de `file` jusqu'au déchiffrement. Le code entre l'analyse et le dépôt manipulerait une clé encore non validée, et un oubli de branche traiterait un chiffré comme un ZIP.
+
 ### Mesuré dans un prototype
 
 Avec la version 19.2.0 sous Node 26 (le worker tourne sous Node 22, à revérifier dans la PR 1) :
@@ -103,7 +113,7 @@ Chaque PR laisse Doli en état de marche dans les salons non chiffrés.
 1. **Appareil** (faite). Dépendances, instantané et route `/api/bot/crypto-state` (instantané et jeton dans une transaction), ouverture de `OlmMachine` au démarrage. Chaque lot de `/sync` lui passe `to_device`, `device_lists` et les compteurs de clés, puis Doli envoie les requêtes sortantes. Vérification : la session de Doli apparaît dans Tchap avec ses clés publiées, et l'identité survit à un redéploiement.
 2. **Lecture** (faite). Les événements `m.room.encrypted` de `/sync`, de `fetchEvent` et de `fetchThread` sont déchiffrés avant `parseSyncResponse`, et un seul worker écrit l'état (génération). Les réponses partent encore en clair. Vérification : une mention dans un salon chiffré produit une ligne `bot_audit`, et un redéploiement écrit `bot.superseded` dans les journaux de l'ancien conteneur.
 3. **Écriture** (faite). Dans un salon chiffré, Doli suit ses membres (`/members`), partage la clé de salon avec leurs appareils, puis chiffre messages, modifications et réponses ; ses réactions restent en clair. Les images ne changent pas : Doli n'en téléverse aucune (voir « Écriture »). Vérification : la réponse s'affiche sans avertissement de déchiffrement dans Tchap.
-4. **Fichiers.** Les fichiers chiffrés (AES-CTR, clé JWK, empreinte SHA-256) sont déchiffrés avant d'être déposés dans l'ingestion. Vérification : un dépôt `.zip` défectueux posté dans un salon chiffré reçoit son rapport.
+4. **Fichiers** (faite). Les fichiers chiffrés (AES-CTR, clé JWK, empreinte SHA-256) sont déchiffrés avant d'être déposés dans l'ingestion (voir « Fichiers »). Vérification : un dépôt `.zip` défectueux posté dans un salon chiffré reçoit son rapport.
 5. **Vérification de l'appareil**, si l'avertissement « session non vérifiée » gêne les modérateurs : signature croisée du compte de Doli, avec une clé de récupération gardée hors du dépôt.
 
 Les fiches `bot-*.md` de `verify-notebooks` changent avec chaque PR qui change un parcours.

@@ -16,7 +16,7 @@ function file(overrides: Partial<RoomFile>): RoomFile {
     eventId: "$fichier",
     sender: MODERATOR,
     filename: "cahiers-novembre.zip",
-    mxcUrl: "mxc://matrix.test/AbC123",
+    source: { kind: "plain", mxcUrl: "mxc://matrix.test/AbC123" },
     threadRootId: undefined,
     ...overrides,
   };
@@ -29,7 +29,7 @@ describe("decide, pour un fichier", () => {
       expect(decide(file({ filename }), CONTEXT)).toEqual({
         kind: "delivery",
         filename,
-        mxcUrl: "mxc://matrix.test/AbC123",
+        source: { kind: "plain", mxcUrl: "mxc://matrix.test/AbC123" },
         roomId: "!equipe:matrix.test",
         inReplyTo: "$fichier",
         threadRootId: "$fichier",

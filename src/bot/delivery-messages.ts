@@ -18,11 +18,12 @@ export const DELIVERY_TAKEN_REPLY = richMessage(
 // Les étapes où un dépôt peut échouer avant d'être reçu.
 export type DepositFailure = Extract<
   DeliveryStep,
-  "download" | "offer" | "upload"
+  "download" | "decrypt" | "offer" | "upload"
 >;
 
 const FAILURE_REASONS: Record<DepositFailure, string> = {
   download: "Je n’arrive pas à le télécharger depuis Tchap.",
+  decrypt: "Je n’arrive pas à le déchiffrer.",
   offer: "Le site ne me donne pas de lien d’envoi.",
   upload: "L’envoi vers le stockage a échoué.",
 };
