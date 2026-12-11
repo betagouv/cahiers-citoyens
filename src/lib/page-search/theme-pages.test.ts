@@ -36,7 +36,7 @@ describe("findThemePages", () => {
     });
     const [count, list] = fake.queries;
     expect(count.sql).toContain(
-      '"pages"."words" @@ (plainto_tsquery(\'simple\', $2) || plainto_tsquery(\'simple\', $3)) and not ("pages"."words" @@ (regexp_replace(plainto_tsquery(\'simple\', $4)::text, \'\'\'( |$)\', \'\'\':*\\1\', \'g\')::tsquery))',
+      "\"pages\".\"words\" @@ (plainto_tsquery('simple', $2) || plainto_tsquery('simple', $3)) and not (\"pages\".\"words\" @@ (regexp_replace(plainto_tsquery('simple', $4)::text, '''( |$)', ''':*\\1', 'g')::tsquery))",
     );
     expect(count.params).toEqual([
       "published",
@@ -57,6 +57,19 @@ describe("findThemePages", () => {
       RESULTS_PAGE_SIZE,
       RESULTS_PAGE_SIZE,
     ]);
+  });
+
+  it("n'ajoute aucune exclusion quand la demande n'en contient pas", async () => {
+    fake.reply([[0]], []);
+
+    await findThemePages({ include: ["santé"], exclude: [] }, 1);
+
+    const [count] = fake.queries;
+    expect(count.sql).toContain(
+      '"pages"."words" @@ (plainto_tsquery(\'simple\', $2))',
+    );
+    expect(count.sql).not.toContain("and not");
+    expect(count.params).toEqual(["published", "santé"]);
   });
 
   it("n'interroge pas la base sans mot cherché", async () => {
