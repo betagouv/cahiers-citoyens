@@ -10,8 +10,12 @@ export type MentionReply =
   | "not-a-moderator-ask"
   | "not-a-moderator-delivery";
 
-// « Bonjour Camille, … », ou « Bonjour, … » sans prénom.
-function helpReply(firstName: string | undefined): FormattedText {
+// « Bonjour Camille, … », ou « Bonjour, … » sans prénom. `analytics` : Matomo
+// est configuré, l'assistant répond aussi sur l'audience du site.
+function helpReply(
+  firstName: string | undefined,
+  analytics: boolean,
+): FormattedText {
   const greeting = firstName === undefined ? "Bonjour" : `Bonjour ${firstName}`;
   return richMessage(
     [
@@ -31,6 +35,14 @@ function helpReply(firstName: string | undefined): FormattedText {
           { strong: "Poser une question" },
           " sur les cahiers, par exemple « combien de cahiers sont publiés ? ».",
         ],
+        ...(analytics
+          ? [
+              [
+                { strong: "Suivre l’audience du site" },
+                " : « quelles pages sont les plus vues cette semaine ? », ou « que peux-tu me dire sur l’audience ? » pour tout voir.",
+              ],
+            ]
+          : []),
         [
           { strong: "Déposer des cahiers" },
           " : envoyez un fichier .zip dans ce salon.",
@@ -60,6 +72,7 @@ const FIXED: Record<Exclude<MentionReply, "help">, FormattedText> = {
 export function mentionReply(
   reply: MentionReply,
   firstName: string | undefined,
+  analytics = false,
 ): FormattedText {
-  return reply === "help" ? helpReply(firstName) : FIXED[reply];
+  return reply === "help" ? helpReply(firstName, analytics) : FIXED[reply];
 }

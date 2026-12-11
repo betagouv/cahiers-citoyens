@@ -8,7 +8,7 @@ import type {
   ReportReason,
   ReportStatus,
 } from "../../lib/page-report/page-report";
-import { DEFAULT_LIMIT } from "./query-analytics";
+import { type CatalogueReport, DEFAULT_LIMIT } from "./query-analytics";
 import { MAX_ROWS, STATEMENT_TIMEOUT } from "./query-database";
 import { describeSchema } from "./schema-description";
 import soul from "./soul.md";
@@ -89,29 +89,54 @@ function speakerRule(firstName: string | undefined): string {
   return firstName === undefined ? "" : `\n\nTu parles à ${firstName}.`;
 }
 
+function describeReport({ name, method, parameters }: CatalogueReport) {
+  const params = Object.entries(parameters)
+    .map(([key, value]) => ` ${key}=${value}`)
+    .join("");
+  return `  - ${name} : ${method}${params}`;
+}
+
+// Les rapports de l'instance, par catégorie, dans l'ordre de Matomo.
+function describeCatalogue(catalogue: readonly CatalogueReport[]): string {
+  const byCategory = Map.groupBy(catalogue, (report) => report.category);
+  return [...byCategory]
+    .map(
+      ([category, reports]) =>
+        `- ${category} :\n${reports.map(describeReport).join("\n")}`,
+    )
+    .join("\n");
+}
+
 // Sans cookie, Matomo reconnaît un visiteur à une empreinte qui change chaque
 // jour : sur plus d'un jour, les visiteurs uniques sont surestimés.
-const ANALYTICS_SECTION = `
+function analyticsSection(catalogue: readonly CatalogueReport[]): string {
+  return `
 
 ## Mesure d’audience du site
 
 Pour l’audience du site public (visites, pages vues, provenance, pays, appareils, recherches, temps passé), utilise l’outil ${ANALYTICS_TOOL}, qui lit les rapports de Matomo. Pour le contenu des cahiers, les signalements ou les dépôts, utilise ${QUERY_TOOL}.
 
-- Rapports utiles : VisitsSummary.get (visites nb_visits, visiteurs uniques nb_uniq_visitors, actions, durée moyenne, taux de rebond), Actions.getPageUrls et Actions.getPageTitles (avec params flat=1), Actions.getEntryPageUrls, Actions.getSiteSearchKeywords, Referrers.getReferrerType, Referrers.getWebsites, Referrers.getSearchEngines, Referrers.getSocials, UserCountry.getCountry, UserCountry.getCity, DevicesDetection.getType, DevicesDetection.getBrowsers, DevicesDetection.getOsFamilies, VisitTime.getVisitInformationPerLocalTime, VisitorInterest.getNumberOfVisitsPerVisitDuration, Live.getCounters (params lastMinutes=30 : les visites en ce moment).
-- Pour une méthode que tu ne connais pas, API.getReportMetadata donne la liste des rapports.
+- N’appelle que les rapports du catalogue ci-dessous, avec leurs paramètres (idGoal=…) dans params. En plus : API.get (les métriques principales de tous les modules), API.getRowEvolution (l’évolution d’une ligne d’un rapport : params apiModule, apiAction, label), Live.getCounters (params lastMinutes=30 : les visites en ce moment), Annotations.getAll, Transitions.getTransitionsForPageUrl (params pageUrl : d’où viennent et où vont les visiteurs d’une page).
+- Pour les pages, ajoute params flat=1.
 - Dates : today, yesterday, lastN ou previousN (les N dernières périodes, une valeur par période), une date AAAA-MM-JJ, ou period=range avec AAAA-MM-JJ,AAAA-MM-JJ. Pour un total sur plusieurs jours, utilise period=range plutôt que d’additionner.
 - Chaque rapport rend ${DEFAULT_LIMIT} lignes au plus ; params filter_limit en demande plus. Si le résultat indique truncated, dis que la liste est partielle.
+- Un rapport vide veut souvent dire que le site ne mesure pas cette donnée (objectifs, événements, recherche interne non réglés) : dis-le.
 - La mesure est sans cookie : sur plus d’un jour, les visiteurs uniques sont surestimés. Préfère les visites, et dis-le si on te demande des visiteurs uniques.
-- Ne montre pas le nom des méthodes dans ta réponse, sauf si on te le demande.`;
+- Ne montre pas le nom des méthodes dans ta réponse, sauf si on te le demande.
+- Si on te demande ce que tu peux dire sur l’audience, ou quelles questions poser, présente les catégories du catalogue en mots simples, chacune avec une question d’exemple, sans nom de méthode.
+
+Catalogue des rapports de ce site :
+${describeCatalogue(catalogue)}`;
+}
 
 // Consignes système du modèle, avec le schéma de la base. `siteUrl`,
 // l'adresse publique du site, permet de lier les pages citées ; `firstName`,
-// le prénom de qui pose la question ; `analytics`, la présence de l'outil
-// Matomo.
+// le prénom de qui pose la question ; `analytics`, le catalogue de Matomo
+// quand l'outil d'audience est là.
 export function askInstructions(
   siteUrl?: string,
   firstName?: string,
-  analytics = false,
+  analytics?: readonly CatalogueReport[],
 ): string {
   return `${soul}${speakerRule(firstName)}
 
@@ -132,5 +157,5 @@ ${linkRule(siteUrl)}
 ## Schéma de la base
 
 Une ligne par table (table(colonne type, …)), puis une note :
-${describeSchema()}${analytics ? ANALYTICS_SECTION : ""}`;
+${describeSchema()}${analytics ? analyticsSection(analytics) : ""}`;
 }

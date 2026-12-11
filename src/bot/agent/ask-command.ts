@@ -4,7 +4,7 @@ import type { Fetch } from "../../lib/tchap";
 import { errorMessage } from "../respond";
 import { askDatabase } from "./ask-database";
 import { createAskModel, parseAskConfig } from "./ask-config";
-import { type AnalyticsResult, runAnalyticsQuery } from "./query-analytics";
+import { type AnalyticsResult, openAnalytics } from "./query-analytics";
 import {
   type QueryResult,
   type SqlPool,
@@ -65,16 +65,18 @@ export async function runAskCli(
     runtime.err(errorMessage(error));
     return 1;
   }
-  const { analytics } = config;
+  const analytics =
+    config.analytics && (await openAnalytics(config.analytics, runtime.fetch));
+  if (analytics?.status === "error") {
+    runtime.err(`Matomo indisponible : ${analytics.error}`);
+  }
   const pool = runtime.connect(url);
   try {
     let count = 0;
     const outcome = await askDatabase(question, {
       model: createAskModel(config, runtime.fetch),
       runQuery: (sql) => runReadOnlyQuery(pool, sql),
-      runAnalytics:
-        analytics &&
-        ((request) => runAnalyticsQuery(analytics, request, runtime.fetch)),
+      analytics: analytics?.status === "ready" ? analytics.reader : undefined,
       siteUrl: config.siteUrl,
       onCall(call, result) {
         count += 1;

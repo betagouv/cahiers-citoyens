@@ -3,7 +3,7 @@ import { z } from "zod";
 import { errorMessage } from "../respond";
 import { ANALYTICS_TOOL, QUERY_TOOL, askInstructions } from "./instructions";
 import {
-  type AnalyticsRequest,
+  type AnalyticsReader,
   type AnalyticsResult,
   PERIODS,
   describeAnalyticsRequest,
@@ -31,7 +31,7 @@ export interface AskDatabaseDeps {
   model: LanguageModel;
   runQuery(sql: string): Promise<QueryResult>;
   // Matomo. Sans lui, le modèle n'a pas l'outil d'audience.
-  runAnalytics?(request: AnalyticsRequest): Promise<AnalyticsResult>;
+  analytics?: AnalyticsReader;
   // Chaque appel d'outil : le SQL, ou la demande à Matomo, et son résultat.
   onCall?(call: string, result: QueryResult | AnalyticsResult): void;
   // Adresse du site, pour lier les pages citées.
@@ -59,17 +59,16 @@ function queryDatabaseTool(
   });
 }
 
-function queryAnalyticsTool(
-  runAnalytics: NonNullable<AskDatabaseDeps["runAnalytics"]>,
-  logged: Logged,
-) {
+function queryAnalyticsTool(analytics: AnalyticsReader, logged: Logged) {
   return tool({
     description:
       "Lit un rapport de la mesure d’audience du site public (Matomo, API Reporting) et le renvoie en JSON.",
     inputSchema: z.object({
       method: z
         .string()
-        .describe("Méthode de l’API Reporting, par exemple VisitsSummary.get."),
+        .describe(
+          "Méthode d’un rapport du catalogue, par exemple VisitsSummary.get.",
+        ),
       period: z.enum(PERIODS),
       date: z
         .string()
@@ -81,11 +80,11 @@ function queryAnalyticsTool(
         .record(z.string(), z.string())
         .optional()
         .describe(
-          "Paramètres propres à la méthode : flat, filter_limit, pageUrl…",
+          "Paramètres du rapport (ceux du catalogue, comme idGoal) ou de la méthode : flat, filter_limit, apiModule…",
         ),
     }),
     execute: (request) =>
-      logged(describeAnalyticsRequest(request), () => runAnalytics(request)),
+      logged(describeAnalyticsRequest(request), () => analytics.run(request)),
   });
 }
 
@@ -93,7 +92,7 @@ function queryAnalyticsTool(
 // les requêtes déjà lancées, pour le journal.
 export async function askDatabase(
   question: string,
-  { model, runQuery, runAnalytics, onCall, siteUrl }: AskDatabaseDeps,
+  { model, runQuery, analytics, onCall, siteUrl }: AskDatabaseDeps,
   history: readonly ConversationTurn[] = [],
   firstName?: string,
 ): Promise<AskOutcome> {
@@ -107,12 +106,11 @@ export async function askDatabase(
     onCall?.(call, result);
     return result;
   }
-  const queryAnalytics =
-    runAnalytics && queryAnalyticsTool(runAnalytics, logged);
+  const queryAnalytics = analytics && queryAnalyticsTool(analytics, logged);
   try {
     const { text } = await generateText({
       model,
-      instructions: askInstructions(siteUrl, firstName, !!queryAnalytics),
+      instructions: askInstructions(siteUrl, firstName, analytics?.catalogue),
       messages: [
         ...history.map(({ role, text }) => ({ role, content: text })),
         { role: "user", content: question },

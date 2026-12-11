@@ -30,6 +30,19 @@ describe("mentionReply", () => {
     );
   });
 
+  it("annonce l'audience du site quand Matomo est configuré", () => {
+    const help = mentionReply("help", undefined, true);
+
+    expect(help.body).toContain(
+      "- Poser une question sur les cahiers, par exemple « combien de cahiers sont publiés ? ».\n" +
+        "- Suivre l’audience du site : « quelles pages sont les plus vues cette semaine ? », ou « que peux-tu me dire sur l’audience ? » pour tout voir.\n" +
+        "- Déposer des cahiers",
+    );
+    expect(help.formatted_body).toContain(
+      "<li><strong>Suivre l’audience du site</strong> : « quelles pages",
+    );
+  });
+
   it.each([
     [
       "outside-thread",

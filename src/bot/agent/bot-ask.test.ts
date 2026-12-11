@@ -26,6 +26,38 @@ function completion(message: Record<string, unknown>, finishReason: string) {
   });
 }
 
+const MATOMO_CONFIG = {
+  ...CONFIG,
+  analytics: {
+    apiUrl: "https://stats.test/index.php",
+    siteId: "7",
+    token: "jeton-matomo-fictif",
+  },
+};
+
+// Un faux Matomo : un rapport au catalogue, 42 visites à toute autre
+// demande. Garde les méthodes appelées.
+function fakeMatomo() {
+  const methods: string[] = [];
+  return Object.assign(
+    (init: RequestInit | undefined) => {
+      const method = new URLSearchParams(String(init?.body)).get("method");
+      methods.push(String(method));
+      return method === "API.getReportMetadata"
+        ? Response.json([
+            {
+              category: "Visiteurs",
+              name: "Visites",
+              module: "VisitsSummary",
+              action: "get",
+            },
+          ])
+        : Response.json({ nb_visits: 42 });
+    },
+    { methods },
+  );
+}
+
 describe("createBotAsk", () => {
   it("sans Albert, le dit une fois et répond « non configuré »", async () => {
     const log = vi.fn();
@@ -104,7 +136,7 @@ describe("createBotAsk", () => {
     );
   });
 
-  it("lit l'audience dans Matomo quand il est configuré", async () => {
+  it("lit l'audience dans les rapports du catalogue de Matomo", async () => {
     const replies = [
       completion(
         {
@@ -127,36 +159,75 @@ describe("createBotAsk", () => {
         "tool_calls",
       ),
       completion({ content: "**42** visites hier." }, "stop"),
+      completion({ content: "Encore 42." }, "stop"),
     ];
-    const fakeFetch = vi.fn<typeof fetch>(async (url) => {
+    const matomo = fakeMatomo();
+    const fakeFetch = vi.fn<typeof fetch>(async (url, init) => {
       if (String(url).startsWith("https://stats.test/")) {
-        return Response.json({ nb_visits: 42 });
+        return matomo(init);
       }
       const reply = replies.shift();
       if (reply === undefined) throw new Error("appel de trop");
       return reply;
     });
-    const config = {
-      ...CONFIG,
-      analytics: {
-        apiUrl: "https://stats.test/index.php",
-        siteId: "7",
-        token: "jeton-matomo-fictif",
-      },
-    };
 
-    const ask = createBotAsk(config, { reserve: vi.fn() }, fakeFetch, vi.fn());
+    const ask = createBotAsk(
+      MATOMO_CONFIG,
+      { reserve: vi.fn() },
+      fakeFetch,
+      vi.fn(),
+    );
 
     expect(await ask("Combien de visites hier ?", [], undefined)).toEqual({
       status: "answered",
       answer: "**42** visites hier.",
       queries: ["matomo VisitsSummary.get period=day date=yesterday"],
     });
-    const [first, matomo, second] = fakeFetch.mock.calls;
-    expect(String(first[1]?.body)).toContain("query_analytics");
-    expect(matomo[0]).toBe("https://stats.test/index.php");
-    expect(String(matomo[1]?.body)).toContain("token_auth=jeton-matomo-fictif");
-    expect(String(second[1]?.body)).toMatch(/nb_visits\\+":42/);
+    await ask("Et aujourd'hui ?", [], undefined);
+    expect(matomo.methods).toEqual([
+      "API.getReportMetadata",
+      "VisitsSummary.get",
+    ]);
+    const albert = fakeFetch.mock.calls
+      .filter(([url]) => String(url).startsWith("https://albert.test/"))
+      .map(([, init]) => String(init?.body));
+    expect(albert[0]).toContain("query_analytics");
+    expect(albert[0]).toContain(
+      "- Visiteurs :\\n  - Visites : VisitsSummary.get",
+    );
+    expect(albert[1]).toMatch(/nb_visits\\+":42/);
+  });
+
+  it("sans catalogue, répond sans l'outil d'audience et réessaie ensuite", async () => {
+    const log = vi.fn();
+    const matomo = fakeMatomo();
+    let down = true;
+    const fakeFetch = vi.fn<typeof fetch>(async (url, init) => {
+      if (!String(url).startsWith("https://stats.test/")) {
+        return completion({ content: "Je ne sais pas." }, "stop");
+      }
+      return down ? new Response("panne", { status: 502 }) : matomo(init);
+    });
+    const ask = createBotAsk(
+      MATOMO_CONFIG,
+      { reserve: vi.fn() },
+      fakeFetch,
+      log,
+    );
+
+    await ask("Combien de visites ?", [], undefined);
+    down = false;
+    await ask("Combien de visites ?", [], undefined);
+
+    expect(log).toHaveBeenCalledExactlyOnceWith({
+      event: "bot.analytics-unavailable",
+      error: "Matomo en 502",
+    });
+    const albert = fakeFetch.mock.calls
+      .filter(([url]) => String(url).startsWith("https://albert.test/"))
+      .map(([, init]) => String(init?.body));
+    expect(albert[0]).not.toContain("query_analytics");
+    expect(albert[1]).toContain("query_analytics");
   });
 
   it("sans Matomo, ne propose pas l'outil d'audience au modèle", async () => {

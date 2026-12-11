@@ -111,6 +111,7 @@ function botDeps(
       fetchDeliveryReport(reportUrl, { fetch }),
     now: () => Date.now(),
     ask: createBotAsk(ask, db.$client, fetch, log),
+    answersAnalytics: ask?.analytics !== undefined,
     readCryptoState: () => readCryptoState(db),
     sleep,
     log,

@@ -18,16 +18,21 @@ const ANSWER: BotAskOutcome = {
   queries: ["select 12"],
 };
 
-function fakeAsk(trace: unknown[]): BotDeps["ask"] {
-  return vi.fn<BotDeps["ask"]>(async (question, history, firstName) => {
-    trace.push([
-      "ask",
-      question,
-      ...(history.length === 0 ? [] : [history]),
-      ...(firstName === undefined ? [] : [{ firstName }]),
-    ]);
-    return ANSWER;
-  });
+function fakeAskDeps(
+  trace: unknown[],
+): Pick<BotDeps, "ask" | "answersAnalytics"> {
+  return {
+    ask: vi.fn<BotDeps["ask"]>(async (question, history, firstName) => {
+      trace.push([
+        "ask",
+        question,
+        ...(history.length === 0 ? [] : [history]),
+        ...(firstName === undefined ? [] : [{ firstName }]),
+      ]);
+      return ANSWER;
+    }),
+    answersAnalytics: false,
+  };
 }
 
 // Relectures servies par `events` et `threads` ; une absence vaut un 404.
@@ -219,8 +224,7 @@ export function fakeDeps(
     }),
     ...fakeReportDeps(trace),
     ...fakeDeliveryDeps(trace),
-    ask: fakeAsk(trace),
-
+    ...fakeAskDeps(trace),
     recordAudit: vi.fn(async (row) => {
       trace.push(["audit", row]);
     }),
