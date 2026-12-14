@@ -25,11 +25,16 @@ function parisTime(timestamp: string | null): SQL | null {
   return sql`${timestamp}::timestamp at time zone 'Europe/Paris'`;
 }
 
-// Mots des réponses ouvertes, pour la recherche par mot-clé (`words`).
-function words({ answers }: ParsedContribution): SQL | null {
+// Les réponses ouvertes jointes par un saut de ligne, dans l'ordre des
+// colonnes du fichier, dans une configuration de recherche : `simple` pour
+// `words`, `french_folded` pour `search`.
+function answerVector(
+  { answers }: ParsedContribution,
+  config: "simple" | "french_folded",
+): SQL | null {
   const texts = answers.flatMap(({ text }) => (text === null ? [] : [text]));
   if (texts.length === 0) return null;
-  return sql`to_tsvector('simple', ${texts.join("\n")})`;
+  return sql`to_tsvector(${sql.raw(`'${config}'`)}, ${texts.join("\n")})`;
 }
 
 // Le formulaire et ses questions, mis à jour s'ils existent déjà.
@@ -85,7 +90,8 @@ export async function writeContributions(
           createdAt: parisTime(contribution.createdAt),
           publishedAt: parisTime(contribution.publishedAt),
           updatedAt: parisTime(contribution.updatedAt),
-          words: words(contribution),
+          words: answerVector(contribution, "simple"),
+          search: answerVector(contribution, "french_folded"),
         })),
       )
       .onConflictDoNothing();

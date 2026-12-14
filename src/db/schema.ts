@@ -191,8 +191,10 @@ export const pages = pgTable(
     width: integer("width").notNull(),
     height: integer("height").notNull(),
     text: text("text").notNull(),
+    // Recherche par mot-clé : racines françaises, accents et casse ignorés
+    // (configuration `french_folded`, migration 0017).
     search: tsvector("search").generatedAlwaysAs(
-      sql`to_tsvector('french', "text")`,
+      sql`to_tsvector('french_folded', "text")`,
     ),
     words: tsvector("words").generatedAlwaysAs(
       sql`to_tsvector('simple', "text")`,

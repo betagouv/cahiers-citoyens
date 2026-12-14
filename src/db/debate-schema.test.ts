@@ -71,6 +71,7 @@ describe("debate schema", () => {
       ["debate_contributions_department_code_idx", "btree"],
       ["debate_contributions_postal_code_idx", "btree"],
       ["debate_contributions_words_idx", "gin"],
+      ["debate_contributions_search_idx", "gin"],
     ]);
   });
 

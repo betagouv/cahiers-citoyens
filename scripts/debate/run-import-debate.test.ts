@@ -120,8 +120,9 @@ describe("runImportDebate", () => {
       "debate_answers",
       "debate_meeting_reports",
     ]);
-    expect(fake.queries.slice(-2).map(({ sql }) => sql)).toEqual([
+    expect(fake.queries.slice(-3).map(({ sql }) => sql)).toEqual([
       "refresh materialized view debate_word_counts",
+      "refresh materialized view debate_stem_counts",
       "refresh materialized view place_contribution_counts",
     ]);
     expect(fake.ended).toBe(true);

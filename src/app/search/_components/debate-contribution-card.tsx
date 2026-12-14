@@ -11,7 +11,7 @@ import type {
   DebateAnswer,
   DebateHit,
 } from "@/lib/debate-search/list-contributions";
-import { keywordWords, splitKeyword } from "@/lib/page-search/keyword-match";
+import { splitKeyword } from "@/lib/page-search/keyword-match";
 import { pageSearchHref } from "@/lib/page-search/search-params";
 
 // Une réponse ouverte : la question en gras, puis le texte, mot-clé surligné.
@@ -56,8 +56,13 @@ export function groupAnswers(
   return groups;
 }
 
-function Answers({ hit, keyword }: { hit: DebateHit; keyword: string }) {
-  const words = keywordWords(keyword);
+function Answers({
+  hit,
+  words,
+}: {
+  hit: DebateHit;
+  words: ReadonlySet<string>;
+}) {
   return (
     <div className="flex flex-col gap-6">
       {groupAnswers(hit.answers).map((group, index) => (
@@ -149,13 +154,14 @@ function Origin({ hit }: { hit: DebateHit }) {
 }
 
 // Une contribution du Grand Débat trouvée : ses réponses dans l'ordre du
-// formulaire, ses informations à droite, son origine en pied.
+// formulaire, les mots `words` surlignés, ses informations à droite, son
+// origine en pied.
 export function DebateContributionCard({
   hit,
-  keyword,
+  words,
 }: {
   hit: DebateHit;
-  keyword: string;
+  words: ReadonlySet<string>;
 }) {
   const titleId = `debate-${hit.id}`;
   return (
@@ -178,7 +184,7 @@ export function DebateContributionCard({
           <h2 id={titleId} className={fr.cx("fr-sr-only")}>
             {contributionLabel(hit)}
           </h2>
-          <Answers hit={hit} keyword={keyword} />
+          <Answers hit={hit} words={words} />
         </div>
         <Details hit={hit} />
       </div>

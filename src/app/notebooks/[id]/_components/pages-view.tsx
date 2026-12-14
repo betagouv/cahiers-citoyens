@@ -1,7 +1,9 @@
+"use client";
+
 import { useDebouncedJson } from "@/app/_components/place-keyword/use-debounced-json";
 import { keywordLinesSrc } from "@/lib/notebook-links";
 import type { PageContent } from "@/lib/notebooks";
-import { keywordWords, splitKeyword } from "@/lib/page-search/keyword-match";
+import { splitKeyword } from "@/lib/page-search/keyword-match";
 import { parseKeywordLines } from "@/lib/page-search/responses";
 import { FIRST_OCCURRENCE_ID, KeywordSummary } from "./keyword-summary";
 import { NotebookPageItem } from "./notebook-page-item";
@@ -13,20 +15,24 @@ export interface PagesViewProps {
   notebookId: string;
   version: number;
   pages: PageContent[];
+  keyword: string;
+  // Les formes écrites du mot-clé (`matchingWords`), lues par la page serveur.
+  words: readonly string[];
 }
 
-// Les pages du cahier, le mot-clé `keyword` surligné partout où il apparaît.
-// Sans mot-clé, les pages s'affichent telles quelles. Les contours des lignes
-// trouvées se lisent après coup : le calque se pose sur l'image sans rien
-// décaler.
+// Les pages du cahier, chaque forme du mot-clé `keyword` surlignée partout où
+// elle apparaît. Sans mot-clé, les pages s'affichent telles quelles. Les
+// contours des lignes trouvées se lisent après coup : le calque se pose sur
+// l'image sans rien décaler.
 export function PagesView({
   notebookId,
   version,
   pages,
   keyword,
-}: PagesViewProps & { keyword: string }) {
-  const words = keywordWords(keyword);
-  const segmentsByPage = pages.map((page) => splitKeyword(page.text, words));
+  words,
+}: PagesViewProps) {
+  const wordSet = new Set(words);
+  const segmentsByPage = pages.map((page) => splitKeyword(page.text, wordSet));
   const counts = segmentsByPage.map(
     (segments) => segments.filter((segment) => segment.highlighted).length,
   );

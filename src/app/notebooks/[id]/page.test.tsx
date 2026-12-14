@@ -7,11 +7,14 @@ const getNotebook = vi.hoisted(() =>
   vi.fn<(id: string) => Promise<Notebook | undefined>>(),
 );
 
+const matchingWords = vi.hoisted(() =>
+  vi.fn((keyword: string) =>
+    Promise.resolve(new Set(keyword === "" ? [] : ["page", "pages"])),
+  ),
+);
+
 vi.mock("@/lib/notebooks", () => ({ getNotebook }));
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  useSearchParams: () => new URLSearchParams(),
-}));
+vi.mock("@/lib/page-search/matching-words", () => ({ matchingWords }));
 
 const NOTEBOOK: Notebook = {
   id: "CC_1",
@@ -25,10 +28,10 @@ const NOTEBOOK: Notebook = {
   ],
 };
 
-function props(id: string) {
+function props(id: string, q?: string) {
   return {
     params: Promise.resolve({ id }),
-    searchParams: Promise.resolve({}),
+    searchParams: Promise.resolve(q === undefined ? {} : { q }),
   };
 }
 
@@ -70,6 +73,18 @@ describe("NotebookPage", () => {
     expect(html).toContain('id="page-1"');
     expect(html).toContain('src="/notebooks/CC_1/pages/2?v=2"');
     expect(html).toContain("Seconde page");
+  });
+
+  it("surligne les formes du mot-clé de `?q=`, espaces normalisés", async () => {
+    getNotebook.mockResolvedValue(NOTEBOOK);
+
+    const html = await renderToHtml(
+      await NotebookPage(props("CC_1", " Page ")),
+    );
+
+    expect(matchingWords).toHaveBeenCalledWith("Page");
+    expect(html).toMatch(/Première <mark[^>]*>page<\/mark>/);
+    expect(html).toContain("2 occurrences de « Page »");
   });
 
   it("n'affiche pas l'index pour une seule page", async () => {

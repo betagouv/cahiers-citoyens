@@ -2,6 +2,8 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { getDatabase } from "@/db/client";
 import { notebooks, pages } from "@/db/schema";
 import { containsKeyword } from "./count-pages";
+import { parseKeywordQuery } from "./keyword-query";
+import { keywordTsQuery } from "./keyword-ts-query";
 import { HIGHLIGHT_END, HIGHLIGHT_START } from "./highlight-markers";
 import type { PlaceCodes } from "./place-codes";
 import { publishedIn } from "./published-in";
@@ -29,7 +31,7 @@ export function listPages(
   const excerpt =
     keyword === ""
       ? sql<string>`left(${pages.text}, ${PLAIN_EXCERPT_LENGTH})`
-      : sql<string>`ts_headline('simple', ${pages.text}, plainto_tsquery('simple', ${keyword}), ${HEADLINE_OPTIONS})`;
+      : sql<string>`ts_headline('french_folded', ${pages.text}, ${keywordTsQuery(parseKeywordQuery(keyword))}, ${HEADLINE_OPTIONS})`;
   return (
     getDatabase()
       .select({

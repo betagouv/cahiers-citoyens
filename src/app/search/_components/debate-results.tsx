@@ -10,6 +10,7 @@ import {
   listContributions,
 } from "@/lib/debate-search/list-contributions";
 import type { ResolvedPlace } from "@/lib/page-search/find-place";
+import { matchingWords } from "@/lib/page-search/matching-words";
 import { formatPlaceCodes } from "@/lib/page-search/place-codes";
 import { pageSearchHref } from "@/lib/page-search/search-params";
 import { DebateContributionCard } from "./debate-contribution-card";
@@ -34,12 +35,18 @@ function debateHref(
   return pageSearchHref(placeCode, keyword, page, "", "single", "debate");
 }
 
-function CardList({ hits, keyword }: { hits: DebateHit[]; keyword: string }) {
+function CardList({
+  hits,
+  words,
+}: {
+  hits: DebateHit[];
+  words: ReadonlySet<string>;
+}) {
   return (
     <ol className="fr-raw-list flex flex-col gap-4">
       {hits.map((hit) => (
         <li key={hit.id}>
-          <DebateContributionCard hit={hit} keyword={keyword} />
+          <DebateContributionCard hit={hit} words={words} />
         </li>
       ))}
     </ol>
@@ -54,9 +61,10 @@ export async function DebateResults({
   pageIndex,
   notice,
 }: DebateResultsProps) {
-  const [total, hits] = await Promise.all([
+  const [total, hits, words] = await Promise.all([
     countContributions(place?.codes, keyword),
     listContributions(place?.codes, keyword, pageIndex),
+    matchingWords(keyword),
   ]);
   const pageCount = Math.max(1, Math.ceil(total / DEBATE_PAGE_SIZE));
   return (
@@ -80,7 +88,7 @@ export async function DebateResults({
               Page {pageIndex} sur {pageCount}
             </p>
           )}
-          <CardList hits={hits} keyword={keyword} />
+          <CardList hits={hits} words={words} />
         </div>
       )}
       {pageCount > 1 && hits.length > 0 && (
@@ -105,9 +113,10 @@ export async function DebatePreview({
   place,
   keyword,
 }: Omit<DebateResultsProps, "pageIndex" | "notice">) {
-  const [total, hits] = await Promise.all([
+  const [total, hits, words] = await Promise.all([
     countContributions(place?.codes, keyword),
     listContributions(place?.codes, keyword, 1, DEBATE_PREVIEW_SIZE),
+    matchingWords(keyword),
   ]);
   return (
     <section aria-labelledby="debate-title" className="fr-mt-6w">
@@ -116,7 +125,7 @@ export async function DebatePreview({
       </h2>
       {hits.length > 0 && (
         <div className="bg-[var(--background-alt-brown-opera)] px-4 pt-4 pb-8 md:px-8">
-          <CardList hits={hits} keyword={keyword} />
+          <CardList hits={hits} words={words} />
         </div>
       )}
       {total > hits.length && (

@@ -8,11 +8,23 @@ import { integer, pgMaterializedView, text } from "drizzle-orm/pg-core";
 
 // Nombre de pages publiées qui contiennent chaque mot, tel qu'écrit, par
 // département (`scope` = code du département) et pour toute la France
-// (`scope` = 'FR'). `search_word` est le mot replié par `fold_accents`.
+// (`scope` = 'FR'). `search_word` est le mot replié par `fold_accents`,
+// `stem` sa racine `french_folded` (`keyword_stem`, NULL pour un mot vide),
+// ajoutée par `0017_tolerant-keyword-search.sql`.
 export const wordPageCounts = pgMaterializedView("word_page_counts", {
   scope: text("scope").notNull(),
   word: text("word").notNull(),
   searchWord: text("search_word").notNull(),
+  stem: text("stem"),
+  pageCount: integer("page_count").notNull(),
+}).existing();
+
+// Nombre de pages publiées qui contiennent chaque racine de `pages.search`,
+// par département et pour toute la France : le nombre de résultats d'un
+// mot-clé d'un seul mot. Créée par `0017_tolerant-keyword-search.sql`.
+export const stemPageCounts = pgMaterializedView("stem_page_counts", {
+  scope: text("scope").notNull(),
+  stem: text("stem").notNull(),
   pageCount: integer("page_count").notNull(),
 }).existing();
 

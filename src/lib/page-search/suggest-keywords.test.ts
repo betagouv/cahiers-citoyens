@@ -16,14 +16,14 @@ const vienne = { kind: "municipality", code: "38544" } as const;
 beforeEach(() => {
   vi.mocked(suggestWords).mockReset();
   vi.mocked(suggestWords).mockResolvedValue([
-    { word: "débat", pageCount: 2 },
-    { word: "débats", pageCount: 1 },
+    { word: "débat", stem: "debat", pageCount: 2 },
+    { word: "débattu", stem: "debattu", pageCount: 1 },
   ]);
   vi.mocked(suggestDebateWords).mockReset();
   vi.mocked(suggestDebateWords).mockResolvedValue([
-    { word: "débat", contributionCount: 41 },
-    { word: "débattre", contributionCount: 5 },
-    { word: "débarquer", contributionCount: 5 },
+    { word: "débats", stem: "debat", contributionCount: 41 },
+    { word: "débattre", stem: "debattr", contributionCount: 5 },
+    { word: "débarquer", stem: "debarqu", contributionCount: 5 },
   ]);
 });
 
@@ -32,7 +32,7 @@ it("ne cherche rien avant deux lettres", async () => {
   expect(suggestWords).not.toHaveBeenCalled();
 });
 
-it("réunit les mots des deux sources, les plus fréquents d'abord", async () => {
+it("réunit les deux sources par racine, sous la forme des pages, les plus fréquentes d'abord", async () => {
   await expect(suggestKeywords("Déba", vienne, "all")).resolves.toEqual([
     { word: "débat", pageCount: 2, contributionCount: 41 },
     { word: "débarquer", pageCount: 0, contributionCount: 5 },
@@ -47,7 +47,7 @@ it("ne cherche que dans la source choisie", async () => {
   expect(suggestDebateWords).not.toHaveBeenCalled();
 
   await expect(suggestKeywords("deba", undefined, "debate")).resolves.toEqual([
-    { word: "débat", pageCount: 0, contributionCount: 41 },
+    { word: "débats", pageCount: 0, contributionCount: 41 },
     { word: "débarquer", pageCount: 0, contributionCount: 5 },
     { word: "débattre", pageCount: 0, contributionCount: 5 },
   ]);

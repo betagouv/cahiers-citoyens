@@ -1,30 +1,43 @@
-import { suggestDebateWords } from "@/lib/debate-search/suggest-debate-words";
+import {
+  type DebateWordCount,
+  suggestDebateWords,
+} from "@/lib/debate-search/suggest-debate-words";
 import { foldAccents } from "./fold-accents";
 import type { KeywordSuggestion } from "./keyword-suggestion";
 import { likePrefix } from "./like-prefix";
 import type { PlaceCodes } from "./place-codes";
 import type { SearchSource } from "./search-source";
-import { MAX_WORD_SUGGESTIONS, suggestWords } from "./suggest-words";
-import { MIN_WORD_PREFIX_LENGTH, type WordSuggestion } from "./word-suggestion";
+import {
+  MAX_WORD_SUGGESTIONS,
+  type PageWordSuggestion,
+  suggestWords,
+} from "./suggest-words";
+import { MIN_WORD_PREFIX_LENGTH } from "./word-suggestion";
 
 function total(suggestion: KeywordSuggestion): number {
   return suggestion.pageCount + suggestion.contributionCount;
 }
 
-// Les mots des deux sources réunis, les plus fréquents d'abord.
+// Les mots des deux sources réunis par racine, les plus fréquents d'abord.
+// Une racine garde la forme écrite des pages, sinon celle des contributions :
+// ses deux comptes sont ceux que listera la recherche de cette forme.
 function mergeKeywordSuggestions(
-  pages: readonly WordSuggestion[],
-  contributions: readonly { word: string; contributionCount: number }[],
+  pages: readonly PageWordSuggestion[],
+  contributions: readonly DebateWordCount[],
 ): KeywordSuggestion[] {
-  const byWord = new Map<string, KeywordSuggestion>();
-  for (const { word, pageCount } of pages) {
-    byWord.set(word, { word, pageCount, contributionCount: 0 });
+  const byStem = new Map<string, KeywordSuggestion>();
+  for (const { word, stem, pageCount } of pages) {
+    byStem.set(stem, { word, pageCount, contributionCount: 0 });
   }
-  for (const { word, contributionCount } of contributions) {
-    const pageCount = byWord.get(word)?.pageCount ?? 0;
-    byWord.set(word, { word, pageCount, contributionCount });
+  for (const { word, stem, contributionCount } of contributions) {
+    const fromPages = byStem.get(stem);
+    byStem.set(stem, {
+      word: fromPages?.word ?? word,
+      pageCount: fromPages?.pageCount ?? 0,
+      contributionCount,
+    });
   }
-  return [...byWord.values()]
+  return [...byStem.values()]
     .sort((a, b) => total(b) - total(a) || a.word.localeCompare(b.word))
     .slice(0, MAX_WORD_SUGGESTIONS);
 }

@@ -87,6 +87,7 @@ describe("writeContributions", () => {
     const [, insert, answers] = fake.queries;
     expect(insert.sql).toContain("at time zone 'Europe/Paris'");
     expect(insert.sql).toContain("to_tsvector('simple', $");
+    expect(insert.sql).toContain("to_tsvector('french_folded', $");
     expect(insert.params).toContain("Le médecin part.");
     expect(insert.sql).toContain("on conflict do nothing");
     expect(answers.sql).toContain("on conflict do nothing");

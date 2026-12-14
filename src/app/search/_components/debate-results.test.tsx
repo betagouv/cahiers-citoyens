@@ -7,6 +7,10 @@ import {
 import { renderToHtml } from "@/test/render";
 import { DebatePreview, DebateResults } from "./debate-results";
 
+vi.mock("@/lib/page-search/matching-words", () => ({
+  matchingWords: (keyword: string) =>
+    Promise.resolve(new Set(keyword === "" ? [] : keyword.split(" "))),
+}));
 vi.mock("@/lib/debate-search/list-contributions", () => ({
   DEBATE_PAGE_SIZE: 10,
   countContributions: vi.fn(),

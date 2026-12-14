@@ -4,17 +4,9 @@ import type { TextSegment } from "./highlight";
 // chiffres. Apostrophes, tirets, espaces et ponctuation séparent les mots.
 const WORD = /[\p{L}\p{N}]+/gu;
 
-// Les mots du mot-clé, en minuscules, tels que les cherche la recherche par
-// lieu et mot-clé (`containsKeyword` : configuration `simple`, sans
-// racinisation ni repli des accents). La casse est ignorée, les accents non :
-// « Impôt » trouve « impôt », mais ni « impot » ni « impôts ».
-export function keywordWords(keyword: string): ReadonlySet<string> {
-  return new Set(keyword.toLowerCase().match(WORD));
-}
-
-// Découpe `text` en passages, mot du mot-clé ou non. Seul un mot entier est
-// surligné : « retraite » ne marque rien dans « retraites ». Le surlignage
-// suit ainsi `ts_headline` de l'extrait des résultats.
+// Découpe `text` en passages, mot de `words` ou non, casse ignorée. Seul un
+// mot entier est surligné. `words` vient de `matchingWords` : les formes
+// écrites que la recherche par mot-clé confond avec le mot-clé.
 export function splitKeyword(
   text: string,
   words: ReadonlySet<string>,

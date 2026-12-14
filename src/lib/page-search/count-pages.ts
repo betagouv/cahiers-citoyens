@@ -1,14 +1,20 @@
 import { type SQL, and, eq, inArray, sql } from "drizzle-orm";
 import { getDatabase } from "@/db/client";
-import { notebooks, pages, placePageCounts, wordPageCounts } from "@/db/schema";
+import { notebooks, pages, placePageCounts, stemPageCounts } from "@/db/schema";
+import { type KeywordQuery, parseKeywordQuery } from "./keyword-query";
+import { keywordTsQuery } from "./keyword-ts-query";
 import type { PlaceCodes } from "./place-codes";
 import { publishedIn } from "./published-in";
 
-// Les pages qui contiennent chacun des mots du mot-clé, tels qu'écrits : le
-// découpage et les minuscules de la configuration `simple`, celle de
-// `pages.words`. « retraite » ne trouve ni « retraites » ni « retraité ».
+// Les pages qui contiennent tous les termes du mot-clé (`parseKeywordQuery`),
+// accents, casse et formes d'un mot confondus : « retraite » trouve aussi
+// « retraites » et « RETRAITÉ ».
 export function containsKeyword(keyword: string): SQL {
-  return sql`${pages.words} @@ plainto_tsquery('simple', ${keyword})`;
+  return matchesQuery(parseKeywordQuery(keyword));
+}
+
+function matchesQuery(query: KeywordQuery): SQL {
+  return sql`${pages.search} @@ ${keywordTsQuery(query)}`;
 }
 
 function placeCodes(place: PlaceCodes): string[] {
@@ -25,31 +31,36 @@ async function countPlacePages(place: PlaceCodes): Promise<number> {
   return row.pageCount;
 }
 
-// Un seul mot, en France ou dans des départements : le compte précalculé
-// (index unique `(scope, word)`), égal au compte en direct dès que
-// `refresh_search_counts()` a suivi le dernier changement des pages. Sinon,
-// plusieurs mots ou une commune : compte en direct, par l'index GIN de
-// `pages.words` ou par les quelques pages de la commune.
+// Un seul mot réduit à une seule racine, en France ou dans des départements :
+// le compte précalculé de la racine (index unique `(scope, stem)`), égal au
+// compte en direct dès que `refresh_search_counts()` a suivi le dernier
+// changement des pages. Sinon, plusieurs termes, une expression ou une
+// commune : compte en direct, par l'index GIN de `pages.search` ou par les
+// quelques pages de la commune.
 function keywordCountQuery(
   place: PlaceCodes | undefined,
-  keyword: string,
+  query: KeywordQuery,
 ): SQL {
   const live = getDatabase()
     .select({ pageCount: sql`count(*)` })
     .from(pages)
     .innerJoin(notebooks, eq(notebooks.id, pages.notebookId))
-    .where(and(publishedIn(place), containsKeyword(keyword)));
-  if (place?.kind === "municipality") return sql`(${live})`;
+    .where(and(publishedIn(place), matchesQuery(query)));
+  const term = query.terms.length === 1 ? query.terms[0] : undefined;
+  if (place?.kind === "municipality" || term?.kind !== "word") {
+    return sql`(${live})`;
+  }
   const precomputed = getDatabase()
-    .select({ pageCount: sql`coalesce(sum(${wordPageCounts.pageCount}), 0)` })
-    .from(wordPageCounts)
+    .select({ pageCount: sql`coalesce(sum(${stemPageCounts.pageCount}), 0)` })
+    .from(stemPageCounts)
     .where(
       and(
-        inArray(wordPageCounts.scope, place?.codes ?? ["FR"]),
-        sql`${wordPageCounts.word} = lexemes.words[1]`,
+        inArray(stemPageCounts.scope, place?.codes ?? ["FR"]),
+        sql`${stemPageCounts.stem} = lexemes.stems[1]`,
       ),
     );
-  return sql`case when cardinality(lexemes.words) = 1 then (${precomputed}) else (${live}) end`;
+  return sql`(select case when cardinality(lexemes.stems) = 1 then (${precomputed}) else (${live}) end
+    from (select array(select lexeme from unnest(to_tsvector('french_folded', ${term.text}))) as stems) as lexemes)`;
 }
 
 // Le nombre de pages publiées d'un lieu, d'un mot-clé, ou des deux. Le même
@@ -61,8 +72,9 @@ export async function countPages(
   if (keyword === "") {
     return place === undefined ? 0 : countPlacePages(place);
   }
-  const [row] = await getDatabase().execute<{ page_count: number }>(sql`
-    select (${keywordCountQuery(place, keyword)})::int as page_count
-    from (select array(select lexeme from unnest(to_tsvector('simple', ${keyword}))) as words) as lexemes`);
+  const query = parseKeywordQuery(keyword);
+  const [row] = await getDatabase().execute<{ page_count: number }>(
+    sql`select (${keywordCountQuery(place, query)})::int as page_count`,
+  );
   return row.page_count;
 }

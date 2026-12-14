@@ -14,7 +14,13 @@ const PAGES = [
 
 function view(keyword: string, pages = PAGES) {
   return (
-    <PagesView notebookId="CC_1" version={2} pages={pages} keyword={keyword} />
+    <PagesView
+      notebookId="CC_1"
+      version={2}
+      pages={pages}
+      keyword={keyword}
+      words={keyword === "" ? [] : [keyword]}
+    />
   );
 }
 

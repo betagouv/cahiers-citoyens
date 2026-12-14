@@ -104,6 +104,9 @@ export const debateContributions = pgTable(
     // l'import, les réponses étant dans une autre table. Vide sans réponse
     // ouverte (questionnaires rapides).
     words: tsvector("words"),
+    // Les mêmes réponses pour la recherche par mot-clé, comme `pages.search` :
+    // configuration `french_folded`, calculée par l'import.
+    search: tsvector("search"),
     // Masquée par l'équipe (contenu signalé), comme `pages.hidden_at`.
     hiddenAt: timestamp("hidden_at", { withTimezone: true }),
   },
@@ -120,6 +123,7 @@ export const debateContributions = pgTable(
     index("debate_contributions_department_code_idx").on(table.departmentCode),
     index("debate_contributions_postal_code_idx").on(table.postalCode),
     index("debate_contributions_words_idx").using("gin", table.words),
+    index("debate_contributions_search_idx").using("gin", table.search),
   ],
 );
 
@@ -198,12 +202,24 @@ export const debateMeetingReports = pgTable(
 
 // Nombre de contributions visibles qui contiennent chaque mot, par département
 // (`scope` = code) et pour toute la France (`scope` = 'FR'), `search_word`
-// replié par `fold_accents`. Créée par `0014_debate-word-counts.sql`
-// (`.existing()` : drizzle-kit ne la gère pas), recalculée par l'import.
+// replié par `fold_accents`, `stem` sa racine `french_folded`. Créée par
+// `0014_debate-word-counts.sql`, refaite avec `stem` par
+// `0017_tolerant-keyword-search.sql` (`.existing()` : drizzle-kit ne la gère
+// pas), recalculée par l'import.
 export const debateWordCounts = pgMaterializedView("debate_word_counts", {
   scope: text("scope").notNull(),
   word: text("word").notNull(),
   searchWord: text("search_word").notNull(),
+  stem: text("stem"),
+  contributionCount: integer("contribution_count").notNull(),
+}).existing();
+
+// Nombre de contributions visibles qui contiennent chaque racine de
+// `debate_contributions.search`, comme `stem_page_counts` pour les pages.
+// Créée par `0017_tolerant-keyword-search.sql`, recalculée par l'import.
+export const debateStemCounts = pgMaterializedView("debate_stem_counts", {
+  scope: text("scope").notNull(),
+  stem: text("stem").notNull(),
   contributionCount: integer("contribution_count").notNull(),
 }).existing();
 

@@ -43,21 +43,43 @@ describe("countPages", () => {
     expect(onlyQuery().params).toEqual(["971", "972"]);
   });
 
-  it("compte un mot en France par le compte précalculé, plusieurs en direct", async () => {
+  it("compte un mot en France par le compte précalculé de sa racine", async () => {
     fake.reply([{ page_count: 1896 }]);
 
-    await expect(countPages(undefined, "retraite")).resolves.toBe(1896);
+    await expect(countPages(undefined, "Retraites")).resolves.toBe(1896);
     const { sql, params } = onlyQuery();
     expect(sql).toContain(
-      "case when cardinality(lexemes.words) = 1 then ((select coalesce(sum(",
+      "select ((select case when cardinality(lexemes.stems) = 1 then ((select coalesce(sum(",
     );
-    expect(sql).toContain('"word_page_counts"."word" = lexemes.words[1]');
-    expect(sql).toContain('"pages"."words" @@ plainto_tsquery(\'simple\', $');
+    expect(sql).toContain('"stem_page_counts"."stem" = lexemes.stems[1]');
     expect(sql).toContain(
-      "from (select array(select lexeme from unnest(to_tsvector('simple', $",
+      '"pages"."search" @@ (plainto_tsquery(\'french_folded\', $',
+    );
+    expect(sql).toContain(
+      "from (select array(select lexeme from unnest(to_tsvector('french_folded', $",
     );
     expect(params).toContain("FR");
-    expect(params.filter((param) => param === "retraite")).toHaveLength(2);
+    expect(params.filter((param) => param === "Retraites")).toHaveLength(2);
+  });
+
+  it("compte en direct plusieurs mots ou une expression", async () => {
+    fake.reply([{ page_count: 12 }], [{ page_count: 3 }]);
+
+    await expect(countPages(undefined, "les personnes âgées")).resolves.toBe(
+      12,
+    );
+    await expect(countPages(undefined, '"personnes âgées"')).resolves.toBe(3);
+    for (const { sql } of fake.queries) {
+      expect(sql).not.toContain("stem_page_counts");
+      expect(sql).not.toContain("case when");
+    }
+    expect(fake.queries[0].params).toEqual(["published", "personnes", "âgées"]);
+    expect(fake.queries[0].sql.replace(/\s+/g, " ")).toContain(
+      "(plainto_tsquery('french_folded', $2) && plainto_tsquery('french_folded', $3))",
+    );
+    expect(fake.queries[1].sql).toContain(
+      "(phraseto_tsquery('french_folded', $2))",
+    );
   });
 
   it("compte en direct dans une commune", async () => {
@@ -67,14 +89,8 @@ describe("countPages", () => {
       countPages({ kind: "municipality", code: "71106" }, "retraite"),
     ).resolves.toBe(7);
     const { sql, params } = onlyQuery();
-    expect(sql).not.toContain("word_page_counts");
+    expect(sql).not.toContain("stem_page_counts");
     expect(sql).not.toContain("case when");
-    expect(params).toEqual([
-      "published",
-      "71106",
-      "71106",
-      "retraite",
-      "retraite",
-    ]);
+    expect(params).toEqual(["published", "71106", "71106", "retraite"]);
   });
 });
