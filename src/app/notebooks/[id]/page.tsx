@@ -4,7 +4,9 @@ import { Breadcrumb } from "@codegouvfr/react-dsfr/Breadcrumb";
 import { formatNumber } from "@/lib/format";
 import { notebookTitle } from "@/lib/notebook-place";
 import { getNotebook } from "@/lib/notebooks";
-import { NotebookPages } from "./_components/notebook-pages";
+import { parseKeyword } from "@/lib/page-search/keyword";
+import { matchingWords } from "@/lib/page-search/matching-words";
+import { PagesView } from "./_components/pages-view";
 
 // La page lit la base hors de toute frontière Suspense : la navigation vers
 // elle attend la base. Le statut 404 d'un id inconnu ou retiré est posé par
@@ -29,11 +31,18 @@ export async function generateMetadata({
   };
 }
 
+// Le mot-clé `?q=` d'un résultat de recherche : ses formes écrites sont
+// surlignées dans les pages.
 export default async function NotebookPage({
   params,
+  searchParams,
 }: PageProps<"/notebooks/[id]">) {
-  const { id } = await params;
-  const notebook = await getNotebook(id);
+  const [{ id }, { q }] = await Promise.all([params, searchParams]);
+  const keyword = parseKeyword(q);
+  const [notebook, words] = await Promise.all([
+    getNotebook(id),
+    matchingWords(keyword),
+  ]);
   if (notebook === undefined) notFound();
   const title = notebookTitle(notebook.id, notebook);
   const { onlineVersion, pages } = notebook;
@@ -55,10 +64,12 @@ export default async function NotebookPage({
       {onlineVersion === null || pages.length === 0 ? (
         <p>Les pages de ce cahier ne sont pas encore en ligne.</p>
       ) : (
-        <NotebookPages
+        <PagesView
           notebookId={notebook.id}
           version={onlineVersion}
           pages={pages}
+          keyword={keyword}
+          words={[...words]}
         />
       )}
     </div>

@@ -45,7 +45,7 @@ describe("countContributions", () => {
     expect(sql).toContain('"debate_contributions"."hidden_at" is null');
     expect(sql).toContain('"debate_contributions"."department_code" in ($1)');
     expect(sql).toContain(
-      '"debate_contributions"."words" @@ plainto_tsquery(\'simple\', $2)',
+      '"debate_contributions"."search" @@ (plainto_tsquery(\'french_folded\', $2))',
     );
     expect(params).toEqual(["25", "médecin"]);
   });

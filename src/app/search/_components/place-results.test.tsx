@@ -11,6 +11,10 @@ vi.mock("@/lib/page-search/place-notebooks", async (importOriginal) => ({
   >()),
   listPlaceNotebooks: vi.fn(),
 }));
+vi.mock("@/lib/page-search/matching-words", () => ({
+  matchingWords: (keyword: string) =>
+    Promise.resolve(new Set(keyword === "" ? [] : keyword.split(" "))),
+}));
 vi.mock("@/lib/page-search/reader-pages", () => ({
   findReaderPages: vi.fn(),
 }));

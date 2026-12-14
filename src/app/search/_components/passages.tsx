@@ -27,6 +27,7 @@ export function Passages({ pages }: { pages: readonly PassagePage[] }) {
               page={page}
               notebookLabel={page.notebookLabel}
               keyword=""
+              words={new Set(page.matchedWords)}
               matchedWords={page.matchedWords}
             />
           ))}

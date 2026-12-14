@@ -26,7 +26,7 @@ const hit = {
   excerpt: "Début de la page",
 };
 
-const retraite = [{ word: "retraite", pageCount: 7 }];
+const retraite = [{ word: "retraite", stem: "retrait", pageCount: 7 }];
 
 function render(place: ResolvedPlace | undefined, pageIndex = 1) {
   return renderToHtml(

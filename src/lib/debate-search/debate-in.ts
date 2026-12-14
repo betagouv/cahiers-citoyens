@@ -1,5 +1,7 @@
 import { type SQL, and, inArray, isNull, sql } from "drizzle-orm";
 import { debateContributions } from "@/db/schema";
+import { parseKeywordQuery } from "@/lib/page-search/keyword-query";
+import { keywordTsQuery } from "@/lib/page-search/keyword-ts-query";
 import type { PlaceCodes } from "@/lib/page-search/place-codes";
 
 // Condition sur `debate_contributions` : contribution non masquée et, si un
@@ -23,7 +25,8 @@ export function debateIn(place: PlaceCodes | undefined): SQL | undefined {
   }
 }
 
-// Comme `containsKeyword` des pages : chaque mot, tel qu'écrit.
+// Comme `containsKeyword` des pages : tous les termes du mot-clé, accents,
+// casse et formes d'un mot confondus.
 export function debateContainsKeyword(keyword: string): SQL {
-  return sql`${debateContributions.words} @@ plainto_tsquery('simple', ${keyword})`;
+  return sql`${debateContributions.search} @@ ${keywordTsQuery(parseKeywordQuery(keyword))}`;
 }

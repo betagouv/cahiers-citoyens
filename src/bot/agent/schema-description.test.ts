@@ -15,7 +15,8 @@ describe("describeSchema", () => {
       "- municipality_code_history(old_code text, current_code text,",
       "- bot_audit(id integer, at timestamp with time zone, matrix_user text,",
       "- place_page_counts(place text, page_count integer)",
-      "- word_page_counts(scope text, word text, search_word text, page_count integer)",
+      "- word_page_counts(scope text, word text, search_word text, stem text, page_count integer)",
+      "- stem_page_counts(scope text, stem text, page_count integer)",
     ]) {
       expect(description).toContain(line);
     }

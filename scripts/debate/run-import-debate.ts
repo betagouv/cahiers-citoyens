@@ -123,6 +123,7 @@ export async function runImportDebate(
     }
     // Les suggestions des champs « Mot-clé » et « Lieu » lisent ces comptes.
     await db.execute(sql`refresh materialized view debate_word_counts`);
+    await db.execute(sql`refresh materialized view debate_stem_counts`);
     await db.execute(sql`refresh materialized view place_contribution_counts`);
     log("Comptes des mots recalculés");
   } finally {

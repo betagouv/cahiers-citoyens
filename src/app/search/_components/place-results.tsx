@@ -11,6 +11,7 @@ import {
   type PlaceCodes,
   formatPlaceCodes,
 } from "@/lib/page-search/place-codes";
+import { matchingWords } from "@/lib/page-search/matching-words";
 import { findReaderPages } from "@/lib/page-search/reader-pages";
 import { resultsSummary } from "@/lib/page-search/results-summary";
 import {
@@ -60,11 +61,14 @@ async function Reader({
   pageHref,
 }: ReaderProps) {
   const perScreen = PAGES_PER_SCREEN[display];
-  const pages = await findReaderPages(
-    { place: codes, keyword, notebookId },
-    (pageIndex - 1) * perScreen,
-    perScreen,
-  );
+  const [pages, words] = await Promise.all([
+    findReaderPages(
+      { place: codes, keyword, notebookId },
+      (pageIndex - 1) * perScreen,
+      perScreen,
+    ),
+    matchingWords(keyword),
+  ]);
   if (pages.length === 0) {
     return (
       <p className="fr-mb-0">
@@ -84,6 +88,7 @@ async function Reader({
             "Cahier"
           }
           keyword={keyword}
+          words={words}
         />
       ))}
     </div>

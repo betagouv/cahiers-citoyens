@@ -19,32 +19,37 @@ function onlyQuery() {
 }
 
 describe("suggestDebateWords", () => {
-  it("lit les comptes précalculés de la France entière", async () => {
-    fake.reply([["débat", 1200]]);
+  it("lit les formes et les racines précalculées de la France entière", async () => {
+    fake.reply([{ word: "débat", stem: "debat", count: 1200 }]);
 
     await expect(suggestDebateWords("deba%", undefined)).resolves.toEqual([
-      { word: "débat", contributionCount: 1200 },
+      { word: "débat", stem: "debat", contributionCount: 1200 },
     ]);
     const { sql, params } = onlyQuery();
     expect(sql).toContain('from "debate_word_counts"');
     expect(sql).toContain('"debate_word_counts"."search_word" like $2');
-    expect(params).toEqual(["FR", "deba%", 8]);
+    expect(sql).toContain('from "debate_stem_counts"');
+    expect(sql).toContain(
+      '"debate_stem_counts"."stem" in (select stem from best)',
+    );
+    expect(params).toEqual(["FR", "deba%", "FR", 8]);
   });
 
   it("additionne les départements d'un lieu", async () => {
     await suggestDebateWords("deba%", { kind: "departments", codes: ["38"] });
 
-    expect(onlyQuery().params).toEqual(["38", "deba%", 8]);
+    expect(onlyQuery().params).toEqual(["38", "deba%", "38", 8]);
   });
 
-  it("lit les contributions d'une commune", async () => {
-    fake.reply([["débat", 41]]);
+  it("lit les contributions d'une commune, mots puis racines", async () => {
+    fake.reply([{ word: "débat", stem: "debat", count: 41 }]);
 
     await suggestDebateWords("deba%", { kind: "municipality", code: "38544" });
 
     const { sql, params } = onlyQuery();
     expect(sql).toContain('unnest("debate_contributions"."words") as w');
     expect(sql).toContain("fold_accents(w.lexeme) like $3");
-    expect(params).toEqual(["38544", "38544", "deba%", 8]);
+    expect(sql).toContain('unnest("debate_contributions"."search") as s');
+    expect(params).toEqual(["38544", "38544", "deba%", "38544", "38544", 8]);
   });
 });

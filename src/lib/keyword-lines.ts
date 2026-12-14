@@ -2,7 +2,8 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { getDatabase } from "../db/client";
 import { lines, notebooks, pages } from "../db/schema";
 import type { Polygon } from "../ingestion/notebook";
-import { containsAnyWord, keywordWords } from "./page-search/keyword-match";
+import { containsAnyWord } from "./page-search/keyword-match";
+import { matchingWords } from "./page-search/matching-words";
 
 // Une ligne qui contient le mot-clé : sa page, et le contour de son polygone
 // en attribut `points` de SVG, au pixel près de l'image d'origine.
@@ -27,7 +28,7 @@ export async function listKeywordLines(
   version: number,
   keyword: string,
 ): Promise<KeywordLine[]> {
-  const words = keywordWords(keyword);
+  const words = await matchingWords(keyword);
   if (words.size === 0) return [];
   const rows = await getDatabase()
     .select({ page: lines.page, text: lines.text, polygon: lines.polygon })

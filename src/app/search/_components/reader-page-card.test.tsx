@@ -18,6 +18,7 @@ describe("ReaderPageCard", () => {
         page={page}
         notebookLabel="Cahier 1"
         keyword="retraite"
+        words={new Set(["retraite"])}
       />,
     );
 
@@ -54,6 +55,7 @@ describe("ReaderPageCard", () => {
         page={{ ...page, text: "Je m’appelle [Nom 1], retraite." }}
         notebookLabel="Cahier 1"
         keyword="retraite"
+        words={new Set(["retraite"])}
       />,
     );
 
@@ -68,6 +70,7 @@ describe("ReaderPageCard", () => {
         page={{ ...page, text: "", onlineVersion: null }}
         notebookLabel="Cahier 2"
         keyword=""
+        words={new Set()}
       />,
     );
 

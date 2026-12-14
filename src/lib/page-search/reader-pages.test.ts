@@ -52,7 +52,9 @@ describe("findReaderPages", () => {
     ).resolves.toEqual([]);
 
     const [{ sql, params }] = fake.queries;
-    expect(sql).toContain("plainto_tsquery('simple', $");
+    expect(sql).toContain(
+      '"pages"."search" @@ (plainto_tsquery(\'french_folded\', $',
+    );
     expect(sql).toContain('"pages"."notebook_id" = $');
     expect(params).toContain("retraite");
     expect(params).toContain("CC_2");

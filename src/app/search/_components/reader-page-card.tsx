@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { fr } from "@codegouvfr/react-dsfr";
 import { notebookHref, pageImageSrc } from "@/lib/notebook-links";
-import { keywordWords } from "@/lib/page-search/keyword-match";
 import type { ReaderPage } from "@/lib/page-search/reader-pages";
 import type { ReportTarget } from "@/lib/page-report/page-report";
 import { MaskedPassagesDialog } from "./masked-passages-dialog";
@@ -57,19 +56,21 @@ function MatchedWords({ words }: { words: readonly string[] }) {
   );
 }
 
-// Une page trouvée, lue en entier : sa transcription, le mot-clé surligné,
-// la page numérisée en vignette, puis la source (cahier et page). Pour une
-// question, `matchedWords` remplace le mot-clé : ces mots sont surlignés et
-// listés sous le badge.
+// Une page trouvée, lue en entier : sa transcription, les mots `words`
+// surlignés, la page numérisée en vignette, puis la source (cahier et page).
+// Pour une question, `matchedWords` liste sous le badge les mots de la
+// question que la page contient.
 export function ReaderPageCard({
   page,
   notebookLabel,
   keyword,
+  words,
   matchedWords,
 }: {
   page: ReaderPage;
   notebookLabel: string;
   keyword: string;
+  words: ReadonlySet<string>;
   matchedWords?: readonly string[];
 }) {
   return (
@@ -95,11 +96,7 @@ export function ReaderPageCard({
           {matchedWords !== undefined && <MatchedWords words={matchedWords} />}
           <ReaderPageText
             text={page.text}
-            words={
-              matchedWords === undefined
-                ? keywordWords(keyword)
-                : new Set(matchedWords)
-            }
+            words={words}
             target={reportTarget(page)}
           />
         </div>

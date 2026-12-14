@@ -55,7 +55,7 @@ describe("listPlaceNotebooks", () => {
 
     const [{ sql, params }] = fake.queries;
     expect(sql).toContain(
-      '(count(*) filter (where "pages"."words" @@ plainto_tsquery(\'simple\', $1)))::int',
+      '(count(*) filter (where "pages"."search" @@ (plainto_tsquery(\'french_folded\', $1))))::int',
     );
     expect(params[0]).toBe("retraite");
   });

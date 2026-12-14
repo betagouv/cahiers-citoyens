@@ -29,7 +29,7 @@ describe("listPages", () => {
     ]);
     const [{ sql, params }] = fake.queries;
     expect(sql).toContain(
-      "ts_headline('simple', \"pages\".\"text\", plainto_tsquery('simple', $1), $2)",
+      "ts_headline('french_folded', \"pages\".\"text\", (plainto_tsquery('french_folded', $1)), $2)",
     );
     expect(sql).toContain(
       'order by "pages"."notebook_id" asc, "pages"."number" asc',
