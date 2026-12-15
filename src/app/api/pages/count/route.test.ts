@@ -3,6 +3,10 @@ import { countContributions } from "@/lib/debate-search/list-contributions";
 import { countPages } from "@/lib/page-search/count-pages";
 import { GET } from "./route";
 
+vi.mock("@/lib/page-search/searched-keyword", () => ({
+  searchedKeyword: async (keyword: string, exact: boolean) =>
+    keyword === "educaton" && !exact ? "éducation" : keyword,
+}));
 vi.mock("@/lib/page-search/count-pages", () => ({ countPages: vi.fn() }));
 vi.mock("@/lib/debate-search/list-contributions", () => ({
   countContributions: vi.fn(),
@@ -59,4 +63,14 @@ it("refuse un lieu invalide", async () => {
 
   expect(response.status).toBe(400);
   expect(countPages).not.toHaveBeenCalled();
+});
+
+it("compte le mot corrigé, ou la saisie avec `exact=1`", async () => {
+  await get("q=educaton");
+
+  expect(countPages).toHaveBeenCalledWith(undefined, "éducation");
+  expect(countContributions).toHaveBeenCalledWith(undefined, "éducation");
+
+  await get("q=educaton&exact=1");
+  expect(countPages).toHaveBeenLastCalledWith(undefined, "educaton");
 });

@@ -16,6 +16,7 @@ import { findReaderPages } from "@/lib/page-search/reader-pages";
 import { resultsSummary } from "@/lib/page-search/results-summary";
 import {
   type ReaderDisplay,
+  type TypedKeyword,
   pageSearchHref,
 } from "@/lib/page-search/search-params";
 import type { SearchSource } from "@/lib/page-search/search-source";
@@ -33,7 +34,10 @@ export const PAGES_PER_SCREEN: Record<ReaderDisplay, number> = {
 
 interface PlaceResultsProps {
   place: ResolvedPlace;
+  // Le mot cherché : la saisie, ou sa correction.
   keyword: string;
+  // La saisie, que les liens gardent.
+  typed: TypedKeyword;
   pageIndex: number;
   notebookId: string;
   display: ReaderDisplay;
@@ -95,6 +99,40 @@ async function Reader({
   );
 }
 
+// Les écrans du cahier choisi, ou de tous les cahiers.
+function countScreens(
+  notebooks: readonly PlaceNotebook[],
+  selected: string,
+  display: ReaderDisplay,
+): number {
+  const shown =
+    notebooks.find((item) => item.id === selected)?.pageCount ??
+    notebooks.reduce((sum, item) => sum + item.pageCount, 0);
+  return Math.ceil(shown / PAGES_PER_SCREEN[display]);
+}
+
+function ScreenPagination({
+  screens,
+  pageIndex,
+  pageHref,
+}: {
+  screens: number;
+  pageIndex: number;
+  pageHref: (page: number) => string;
+}) {
+  if (screens <= 1) return null;
+  return (
+    <div className="fr-mt-2w flex justify-center">
+      <Pagination
+        count={screens}
+        defaultPage={Math.min(pageIndex, screens)}
+        showFirstLast
+        getPageLinkProps={(page) => ({ href: pageHref(page) })}
+      />
+    </div>
+  );
+}
+
 interface ReaderSectionProps {
   codes: PlaceCodes;
   keyword: string;
@@ -103,6 +141,7 @@ interface ReaderSectionProps {
   notebookId: string;
   display: ReaderDisplay;
   source: SearchSource;
+  typed: TypedKeyword;
   title: string;
 }
 
@@ -116,30 +155,34 @@ function ReaderSection({
   notebookId,
   display,
   source,
+  typed,
   title,
 }: ReaderSectionProps) {
   const selected = selectedNotebookId(notebooks, notebookId);
-  const shown =
-    notebooks.find((item) => item.id === selected)?.pageCount ??
-    notebooks.reduce((sum, item) => sum + item.pageCount, 0);
-  const screens = Math.ceil(shown / PAGES_PER_SCREEN[display]);
   const placeCode = formatPlaceCodes(codes);
   function pageHref(page: number): string {
-    return pageSearchHref(placeCode, keyword, page, selected, display, source);
+    return pageSearchHref({
+      ...typed,
+      place: placeCode,
+      source,
+      notebookId: selected,
+      display,
+      pageIndex: page,
+    });
   }
   return (
     <>
       <ResultsHeader
         title={title}
         placeCode={placeCode}
-        keyword={keyword}
+        typed={typed}
         selected={selected}
       />
       <ResultsFilter
         notebooks={notebooks}
         selected={selected}
         placeCode={placeCode}
-        keyword={keyword}
+        typed={typed}
         display={display}
         source={source}
       />
@@ -155,16 +198,11 @@ function ReaderSection({
           pageHref={pageHref}
         />
       </div>
-      {screens > 1 && (
-        <div className="fr-mt-2w flex justify-center">
-          <Pagination
-            count={screens}
-            defaultPage={Math.min(pageIndex, screens)}
-            showFirstLast
-            getPageLinkProps={(page) => ({ href: pageHref(page) })}
-          />
-        </div>
-      )}
+      <ScreenPagination
+        screens={countScreens(notebooks, selected, display)}
+        pageIndex={pageIndex}
+        pageHref={pageHref}
+      />
     </>
   );
 }
@@ -174,6 +212,7 @@ function ReaderSection({
 export async function PlaceResults({
   place,
   keyword,
+  typed,
   pageIndex,
   notebookId,
   display,
@@ -188,6 +227,7 @@ export async function PlaceResults({
         place={place}
         placeCode={formatPlaceCodes(codes)}
         keyword={keyword}
+        typed={typed}
         pageIndex={pageIndex}
       />
     );
@@ -211,6 +251,7 @@ export async function PlaceResults({
           notebookId={notebookId}
           display={display}
           source={source}
+          typed={typed}
           title={title}
         />
       )}

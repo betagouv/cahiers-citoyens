@@ -3,6 +3,10 @@ import { renderToHtml } from "@/test/render";
 import { PageSearchSection } from "./page-search-section";
 import { resolvePlaceForRequest } from "./resolve-place";
 
+vi.mock("@/lib/page-search/searched-keyword", () => ({
+  searchedKeyword: async (keyword: string, exact: boolean) =>
+    keyword === "educaton" && !exact ? "éducation" : keyword,
+}));
 vi.mock("./resolve-place", () => ({ resolvePlaceForRequest: vi.fn() }));
 vi.mock("@/lib/page-search/place-notebooks", () => ({
   listPlaceNotebooks: async () => [],
@@ -39,6 +43,7 @@ vi.mock("./debate-results", () => ({
 const SEARCH = {
   place: "",
   keyword: "",
+  exact: false,
   source: "all",
   pageIndex: 1,
   notebookId: "",
@@ -102,5 +107,38 @@ describe("PageSearchSection, selon la source", () => {
     expect(html).toContain(
       "Aucune page des cahiers publiés ne contient « revoir ».",
     );
+  });
+});
+
+describe("PageSearchSection, mot-clé corrigé", () => {
+  beforeEach(() => {
+    vi.mocked(resolvePlaceForRequest).mockResolvedValue({ status: "none" });
+  });
+
+  it("cherche partout le mot corrigé, l'annonce, et garde la saisie dans le champ", async () => {
+    const html = await renderToHtml(
+      <PageSearchSection search={{ ...SEARCH, keyword: "educaton" }} />,
+    );
+
+    expect(html).toContain("Résultats pour « <strong>éducation</strong> ».");
+    expect(html).toContain("Rechercher exactement « educaton » ?</a>");
+    expect(html.indexOf("Résultats pour")).toBeLessThan(
+      html.indexOf("Résultats éducation 1"),
+    );
+    expect(html).toContain("Résultats éducation 1");
+    expect(html).toContain("Aperçu débat éducation");
+    expect(html).toMatch(/<input[^>]*name="q"[^>]*value="educaton"/);
+  });
+
+  it("cherche la saisie telle quelle avec `exact`, sans avis", async () => {
+    const html = await renderToHtml(
+      <PageSearchSection
+        search={{ ...SEARCH, keyword: "educaton", exact: true }}
+      />,
+    );
+
+    expect(html).toContain("Résultats educaton 1");
+    expect(html).toContain("Aperçu débat educaton");
+    expect(html).not.toContain("Rechercher exactement");
   });
 });

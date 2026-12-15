@@ -6,7 +6,10 @@ import {
   placePagesTitle,
   resultsSummary,
 } from "@/lib/page-search/results-summary";
-import { pageSearchHref } from "@/lib/page-search/search-params";
+import {
+  type TypedKeyword,
+  pageSearchHref,
+} from "@/lib/page-search/search-params";
 import { suggestWords } from "@/lib/page-search/suggest-words";
 import { HitList } from "./hit-list";
 import { NoPages } from "./no-pages";
@@ -16,6 +19,7 @@ interface NotAWordProps {
   place: ResolvedPlace | undefined;
   placeCode: string;
   keyword: string;
+  typed: TypedKeyword;
   pageIndex: number;
 }
 
@@ -26,6 +30,7 @@ export async function NotAWord({
   place,
   placeCode,
   keyword,
+  typed,
   pageIndex,
 }: NotAWordProps) {
   const placeHasPages = place !== undefined && place.pageCount > 0;
@@ -65,7 +70,9 @@ export async function NotAWord({
             total={place.pageCount}
             pageIndex={pageIndex}
             keywordOf={() => ""}
-            pageHref={(page) => pageSearchHref(placeCode, keyword, page)}
+            pageHref={(page) =>
+              pageSearchHref({ ...typed, place: placeCode, pageIndex: page })
+            }
           />
         </section>
       )}

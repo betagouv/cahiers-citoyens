@@ -7,15 +7,20 @@ import {
 import { countPages } from "@/lib/page-search/count-pages";
 import { parseKeyword } from "@/lib/page-search/keyword";
 import { parseOptionalPlace } from "@/lib/page-search/place-codes";
+import { searchedKeyword } from "@/lib/page-search/searched-keyword";
 import { parseSearchSource } from "@/lib/page-search/search-source";
 
 // Nombre de pages et de contributions que listera
 // `/search?place=…&q=…&source=…`, pour le bouton du formulaire. La source
-// non cherchée compte 0.
+// non cherchée compte 0. Le mot-clé est corrigé comme par la page de
+// résultats, sauf avec `exact=1`.
 export async function GET(request: Request) {
   const place = parseOptionalPlace(queryParam(request, "place"));
   if (place === "invalid") return badRequest("Lieu invalide");
-  const keyword = parseKeyword(queryParam(request, "q"));
+  const keyword = await searchedKeyword(
+    parseKeyword(queryParam(request, "q")),
+    queryParam(request, "exact") === "1",
+  );
   const source = parseSearchSource(queryParam(request, "source"));
   const [pageCount, contributionCount] = await Promise.all([
     source === "debate" ? 0 : countPages(place, keyword),

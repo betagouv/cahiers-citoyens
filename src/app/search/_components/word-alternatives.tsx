@@ -27,8 +27,10 @@ export function WordAlternatives({
       <ul aria-labelledby="word-alternatives-title">
         {suggestions.map(({ word, pageCount }) => (
           <li key={word}>
-            <Link href={pageSearchHref(placeCode, word, 1)}>{word}</Link> (
-            {pageCountLabel(pageCount)})
+            <Link href={pageSearchHref({ place: placeCode, keyword: word })}>
+              {word}
+            </Link>{" "}
+            ({pageCountLabel(pageCount)})
           </li>
         ))}
       </ul>

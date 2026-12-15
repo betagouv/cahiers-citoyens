@@ -6,6 +6,7 @@ import {
   listPlaceNotebooks,
   selectedNotebookId,
 } from "@/lib/page-search/place-notebooks";
+import { searchedKeyword } from "@/lib/page-search/searched-keyword";
 import {
   formatPlaceCodes,
   parsePlaceCodes,
@@ -13,7 +14,8 @@ import {
 import { listReaderPages } from "@/lib/page-search/reader-pages";
 
 // Les pages d'une commune ou d'un département en texte brut, telles que les
-// lit `/search?place=<code>` : bouton « Exporter » des résultats.
+// lit `/search?place=<code>`, mot-clé corrigé compris : bouton « Exporter »
+// des résultats.
 export async function GET(request: Request) {
   const codes = parsePlaceCodes(queryParam(request, "place"));
   if (codes === undefined) return badRequest("Lieu invalide");
@@ -21,7 +23,10 @@ export async function GET(request: Request) {
   if (place === undefined) {
     return new Response("Lieu introuvable", { status: 404 });
   }
-  const keyword = parseKeyword(queryParam(request, "q"));
+  const keyword = await searchedKeyword(
+    parseKeyword(queryParam(request, "q")),
+    queryParam(request, "exact") === "1",
+  );
   const notebooks = await listPlaceNotebooks(codes, keyword);
   const pages = await listReaderPages({
     place: codes,

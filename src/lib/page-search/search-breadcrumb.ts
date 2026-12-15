@@ -37,7 +37,7 @@ export function searchBreadcrumb(
         : [
             {
               label: `${department.name} (${department.code})`,
-              href: pageSearchHref(department.code, "", 1),
+              href: pageSearchHref({ place: department.code }),
             },
           ],
     current: place.displayName.replace(DEPARTMENT_SUFFIX, ""),

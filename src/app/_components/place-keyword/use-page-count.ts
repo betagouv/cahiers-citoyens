@@ -12,6 +12,7 @@ function countUrl(
   placeText: string,
   keyword: string,
   source: SearchSource,
+  exact: boolean,
 ): string | null {
   const placeIsSettled = place !== null || placeText.trim() === "";
   if (!placeIsSettled) return null;
@@ -20,6 +21,7 @@ function countUrl(
   const params = new URLSearchParams();
   if (keyword !== "") params.set("q", keyword);
   if (place !== null) params.set("place", place.code);
+  if (keyword !== "" && exact) params.set("exact", "1");
   if (source !== "all") params.set("source", source);
   return `/api/pages/count?${params}`;
 }
@@ -34,9 +36,10 @@ export function usePageCount(
   placeText: string,
   keyword: string,
   source: SearchSource = "notebooks",
+  exact = false,
 ): PageCountState {
   const typedKeyword = parseKeyword(keyword);
-  const url = countUrl(place, placeText, typedKeyword, source);
+  const url = countUrl(place, placeText, typedKeyword, source, exact);
   const { data, loading } = useDebouncedJson(url, parsePageCount);
   if (url === null) {
     return place === null || typedKeyword !== ""

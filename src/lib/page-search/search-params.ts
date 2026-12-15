@@ -11,7 +11,10 @@ export type ReaderDisplay = (typeof READER_DISPLAYS)[number];
 export interface PageSearch {
   // Texte ou codes du lieu, tels que reçus ; vide : toute la France.
   place: string;
+  // Le mot-clé tel que saisi, même quand la recherche le corrige.
   keyword: string;
+  // `?exact=1` : chercher le mot-clé tel que saisi, sans correction.
+  exact: boolean;
   source: SearchSource;
   pageIndex: number;
   // Cahier choisi parmi ceux d'une commune (`?notebook=`) ; vide : tous.
@@ -19,6 +22,9 @@ export interface PageSearch {
   // `?display=continuous` : pages à la suite ; sinon une page par écran.
   display: ReaderDisplay;
 }
+
+// Ce qu'un lien garde du mot-clé : la saisie, jamais sa correction.
+export type TypedKeyword = Pick<PageSearch, "keyword" | "exact">;
 
 // Au-delà, ce n'est pas un identifiant de cahier : le filtre est ignoré.
 const MAX_NOTEBOOK_ID_LENGTH = 200;
@@ -31,12 +37,13 @@ function firstValue(raw: string | string[] | undefined): string {
 // Le formulaire lieu et mot-clé envoie toujours `place`, même vide ; la barre
 // de recherche, `q` seul, pour une question en langage courant.
 export function parsePageSearch(params: SearchParams): PageSearch | undefined {
-  const { place, q, source, page, notebook, display } = params;
+  const { place, q, exact, source, page, notebook, display } = params;
   if (place === undefined) return undefined;
   const notebookId = firstValue(notebook);
   return {
     place: firstValue(place),
     keyword: parseKeyword(q),
+    exact: firstValue(exact) === "1",
     source: parseSearchSource(firstValue(source)),
     pageIndex: parsePageNumber(page),
     notebookId: notebookId.length > MAX_NOTEBOOK_ID_LENGTH ? "" : notebookId,
@@ -44,18 +51,20 @@ export function parsePageSearch(params: SearchParams): PageSearch | undefined {
   };
 }
 
-// Lien vers une page de résultats ; `place` toujours présent, pour rester une
-// recherche par lieu et mot-clé.
-export function pageSearchHref(
-  placeCode: string,
-  keyword: string,
-  pageIndex: number,
+// Lien vers une page de résultats, l'inverse de `parsePageSearch` ; `place`
+// toujours présent, pour rester une recherche par lieu et mot-clé.
+export function pageSearchHref({
+  place,
+  keyword = "",
+  exact = false,
+  source = "all",
   notebookId = "",
-  display: ReaderDisplay = "single",
-  source: SearchSource = "all",
-): string {
-  const params = new URLSearchParams({ place: placeCode });
+  display = "single",
+  pageIndex = 1,
+}: Pick<PageSearch, "place"> & Partial<PageSearch>): string {
+  const params = new URLSearchParams({ place });
   if (keyword !== "") params.set("q", keyword);
+  if (keyword !== "" && exact) params.set("exact", "1");
   if (source !== "all") params.set("source", source);
   if (notebookId !== "") params.set("notebook", notebookId);
   if (display === "continuous") params.set("display", display);

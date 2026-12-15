@@ -6,6 +6,10 @@ import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
 import { parseSearchSource } from "@/lib/page-search/search-source";
 import { resolvePlaceForRequest } from "./resolve-place";
 
+vi.mock("@/lib/page-search/searched-keyword", () => ({
+  searchedKeyword: async (keyword: string, exact: boolean) =>
+    keyword === "educaton" && !exact ? "éducation" : keyword,
+}));
 vi.mock("./resolve-place", () => ({ resolvePlaceForRequest: vi.fn() }));
 vi.mock("@/lib/page-search/place-notebooks", () => ({
   listPlaceNotebooks: vi.fn(),
@@ -82,6 +86,7 @@ describe("PageSearchSection", () => {
         search={{
           place: "971,972",
           keyword: "",
+          exact: false,
           source: "all",
           pageIndex: 2,
           notebookId: "",
@@ -126,6 +131,7 @@ describe("PageSearchSection", () => {
         search={{
           place: "25462",
           keyword: "",
+          exact: false,
           source: "all",
           pageIndex: 3,
           notebookId: "CC_A",
@@ -174,6 +180,7 @@ describe("PageSearchSection", () => {
           search={{
             place: "25462",
             keyword: "",
+            exact: false,
             source: "all",
             pageIndex: 1,
             notebookId: "",
@@ -194,6 +201,7 @@ describe("PageSearchSection", () => {
         search={{
           place: "",
           keyword: "retraite",
+          exact: false,
           source: "all",
           pageIndex: 1,
           notebookId: "",
@@ -214,6 +222,7 @@ describe("PageSearchSection", () => {
         search={{
           place: "",
           keyword: "",
+          exact: false,
           source: "all",
           pageIndex: 1,
           notebookId: "",
@@ -238,6 +247,7 @@ describe("PageSearchSection", () => {
         search={{
           place: "Nulle part",
           keyword: "retraite",
+          exact: false,
           source: "all",
           pageIndex: 1,
           notebookId: "",
@@ -270,6 +280,7 @@ async function formKey(place: string, keyword: string, source = "all") {
     search: {
       place,
       keyword,
+      exact: false,
       source: parseSearchSource(source),
       pageIndex: 1,
       notebookId: "",

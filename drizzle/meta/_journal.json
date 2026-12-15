@@ -127,6 +127,13 @@
       "when": 1797263050472,
       "tag": "0017_tolerant-keyword-search",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797330100531,
+      "tag": "0018_word-similarity-indexes",
+      "breakpoints": true
     }
   ]
 }

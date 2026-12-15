@@ -22,20 +22,54 @@ La saisie d'une suggestion ignore aussi les accents et les majuscules : « retr 
 
 Le surlignage, dans les pages lues, les contributions, le cahier ouvert et les lignes de l'image, marque toutes les formes écrites d'une racine du mot-clé : `matchingWords` (`matching-words.ts`) les lit dans `word_page_counts` et `debate_word_counts` par la colonne `stem`, côté serveur. Les mots vides n'y sont surlignés que s'il n'y a qu'eux.
 
+## Correction des fautes de frappe
+
+Une faute de frappe dans le mot-clé est corrigée avant la recherche : « educaton » donne les résultats de « éducation », sous l'avis « Résultats pour « éducation ». Rechercher exactement « educaton » ? ». Le lien ajoute `exact=1`, qui cherche la saisie telle quelle. `correctKeyword` (`src/lib/page-search/correct-keyword.ts`) corrige chaque mot à sa place dans la saisie. Une expression entre guillemets n'est jamais corrigée, un mot composé (« peut-être ») ou qui contient un chiffre non plus.
+
+Le corpus contient lui-même les fautes (18 contributions écrivent « educaton ») : attendre une recherche sans résultat ne suffirait pas, il faut comparer les fréquences dans toute la France. Un mot est remplacé si :
+
+- il a au moins 5 lettres ;
+- un mot du corpus lui ressemble (similarité de trigrammes d'au moins 0,5), à une seule faute près : une lettre ajoutée, oubliée ou remplacée, ou deux lettres voisines inversées (`one-edit-apart.ts`) ;
+- ce mot a une autre racine, sinon la recherche trouve déjà les deux (« persones » et « personnes ») ;
+- ses formes proches de la saisie totalisent au moins 500 fois plus de résultats que la racine saisie, et au moins 500 si elle est absente du corpus.
+
+La racine la plus fréquente l'emporte, sous sa forme écrite la plus fréquente.
+
+### Pourquoi une règle aussi stricte
+
+Le risque est de « corriger » un mot rare mais juste. Mesures du 15 décembre 2026 sur le vocabulaire des contributions, « mot juste » selon un correcteur orthographique français, tirage réparti sur toutes les fréquences. Le premier échantillon a servi à régler la règle, le second à la valider. Les fautes sont fabriquées : une lettre oubliée, doublée, remplacée ou inversée dans un mot présent dans au moins 2 000 contributions.
+
+| Règle                                                     | Mots justes changés à tort, réglage | Validation     | Fautes bien corrigées | Fautes mal corrigées |
+| --------------------------------------------------------- | ----------------------------------- | -------------- | --------------------- | -------------------- |
+| Similarité 0,5, 10 fois plus fréquent                     | 423 sur 1 348 (31 %)                | 860 sur 2 713  | 676 sur 1 160         | 132                  |
+| Plus une seule faute, 5 lettres, 1 000 fois plus fréquent | 10 (0,7 %)                          | 37 (1,4 %)     | 695                   | 22                   |
+| **Formes proches seules, 500 fois : règle retenue**       | **11 (0,8 %)**                      | **20 (0,7 %)** | **691 (60 %)**        | **9**                |
+
+Restent changés à tort des mots très rares dans le corpus : « coupole » en « couple », « étain » en « était », « senteurs » en « sénateurs ». L'avis et son lien servent à cela. Environ quatre fautes sur dix ne sont pas corrigées, surtout une lettre remplacée ou deux lettres inversées dans un mot court : leur similarité passe sous 0,5. « violance » (25 contributions) reste aussi tel quel, trop fréquent à côté de « violence ».
+
+Sur un corpus réduit, sans les contributions du Grand Débat, aucun mot n'est assez fréquent et rien n'est corrigé.
+
+### Où la correction s'applique
+
+`searchedKeyword` (`searched-keyword.ts`) donne le mot réellement cherché à la page de résultats, au titre de l'onglet, à `/api/pages/count` et à `/search/export`. Pages, contributions, comptes, surlignage et lien vers le cahier partent de lui. `q` garde toujours la saisie dans l'URL, dans le champ et dans les liens. `exact=1` suit la pagination, les étiquettes de cahiers, l'affichage, l'export et le formulaire, jusqu'à ce qu'un autre mot-clé soit saisi.
+
+La recherche des mots proches (`similar-words.ts`) passe par l'opérateur `%` de `pg_trgm`, seul à utiliser les index. Son seuil est un réglage de connexion : `set local`, dans une transaction, évite de le laisser à la requête suivante du pool. Temps médian mesuré en local : 5 ms par mot, 12 ms au 95e centile.
+
 ## Structures
 
-| Objet                                                 | Contenu                                                                       | Sert                                      |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------- |
-| `pages.search` + `pages_search_idx` (GIN)             | racines de chaque page, `french_folded`                                       | compte et liste en direct                 |
-| `pages.words` + `pages_words_idx` (GIN)               | mots de chaque page, tels qu'écrits                                           | vocabulaire des suggestions, surlignage   |
-| `municipalities_postal_codes_idx` (GIN)               | codes postaux                                                                 | lieu saisi en 4 ou 5 chiffres             |
-| `word_page_counts` (vue matérialisée)                 | `(scope, word, search_word, stem, page_count)`, `scope` = département ou `FR` | formes écrites des suggestions            |
-| `word_page_counts_scope_search_word_idx`              | btree `(scope, search_word text_pattern_ops)`                                 | `search_word LIKE 'retr%'` par lieu       |
-| `word_page_counts_scope_word_idx` (unique)            | `(scope, word)`                                                               | `REFRESH … CONCURRENTLY`                  |
-| `word_page_counts_scope_stem_idx`                     | `(scope, stem)`                                                               | formes d'une racine, pour le surlignage   |
-| `stem_page_counts` (vue matérialisée) + index unique  | `(scope, stem, page_count)`, racines de `pages.search`                        | compte d'une suggestion, d'un mot seul    |
-| `place_page_counts` (vue matérialisée) + index unique | pages par département, par commune actuelle et par ancien code                | suggestions de lieux, bouton sans mot-clé |
-| `municipality_code_history_search_name_idx`           | btree `(search_name text_pattern_ops)` des anciennes communes                 | ancien nom saisi                          |
+| Objet                                                                                                    | Contenu                                                                       | Sert                                      |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------- |
+| `pages.search` + `pages_search_idx` (GIN)                                                                | racines de chaque page, `french_folded`                                       | compte et liste en direct                 |
+| `pages.words` + `pages_words_idx` (GIN)                                                                  | mots de chaque page, tels qu'écrits                                           | vocabulaire des suggestions, surlignage   |
+| `municipalities_postal_codes_idx` (GIN)                                                                  | codes postaux                                                                 | lieu saisi en 4 ou 5 chiffres             |
+| `word_page_counts` (vue matérialisée)                                                                    | `(scope, word, search_word, stem, page_count)`, `scope` = département ou `FR` | formes écrites des suggestions            |
+| `word_page_counts_scope_search_word_idx`                                                                 | btree `(scope, search_word text_pattern_ops)`                                 | `search_word LIKE 'retr%'` par lieu       |
+| `word_page_counts_scope_word_idx` (unique)                                                               | `(scope, word)`                                                               | `REFRESH … CONCURRENTLY`                  |
+| `word_page_counts_scope_stem_idx`                                                                        | `(scope, stem)`                                                               | formes d'une racine, pour le surlignage   |
+| `word_page_counts_search_word_trgm_idx`, `debate_word_counts_search_word_trgm_idx` (GIN, `scope = 'FR'`) | trigrammes des mots repliés, France entière                                   | correction des fautes de frappe           |
+| `stem_page_counts` (vue matérialisée) + index unique                                                     | `(scope, stem, page_count)`, racines de `pages.search`                        | compte d'une suggestion, d'un mot seul    |
+| `place_page_counts` (vue matérialisée) + index unique                                                    | pages par département, par commune actuelle et par ancien code                | suggestions de lieux, bouton sans mot-clé |
+| `municipality_code_history_search_name_idx`                                                              | btree `(search_name text_pattern_ops)` des anciennes communes                 | ancien nom saisi                          |
 
 Les suggestions de lieu lisent toutes les communes et tous les départements, y compris ceux sans page (« À venir ») : nom normalisé (`municipalities.search_name`, btree `text_pattern_ops`), code postal (GIN, recouvrement avec les 10 codes qui complètent 4 chiffres), code INSEE (clé primaire), département (`municipalities.department_code`). Les 101 départements sont lus en entier. D'abord le département dont le code ou le nom est la saisie, puis par nombre de pages, de contributions du Grand Débat, puis par population. Chaque proposition porte ses pages (`place_page_counts`) et ses contributions (`place_contribution_counts` : département par `department_code`, commune par ses codes postaux, ancienne commune comme sa commune actuelle) ; la liste n'affiche que ceux de la source choisie. Une réponse en cache d'avant ce compte en vaut 0 côté navigateur.
 
@@ -71,7 +105,7 @@ Toutes en `GET`, cacheables (`Cache-Control: public, max-age=60, s-maxage=300, s
 
 - `/api/suggestions/places?q=Char` : 8 lieux au plus ;
 - `/api/suggestions/words?q=retr&place=71106` : 8 mots au plus, `place` facultatif ;
-- `/api/pages/count?place=71106&q=retraite` : `{ "pageCount": 7 }`.
+- `/api/pages/count?place=71106&q=retraite` : `{ "pageCount": 7 }`, mot-clé corrigé sauf avec `exact=1`.
 
 Le navigateur attend 150 ms après la dernière frappe et abandonne la requête précédente (`AbortController`).
 

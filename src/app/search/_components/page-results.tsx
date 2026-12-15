@@ -4,7 +4,10 @@ import type { ResolvedPlace } from "@/lib/page-search/find-place";
 import { listPages } from "@/lib/page-search/list-pages";
 import { formatPlaceCodes } from "@/lib/page-search/place-codes";
 import { resultsSummary } from "@/lib/page-search/results-summary";
-import { pageSearchHref } from "@/lib/page-search/search-params";
+import {
+  type TypedKeyword,
+  pageSearchHref,
+} from "@/lib/page-search/search-params";
 import type { SearchSource } from "@/lib/page-search/search-source";
 import { HitList } from "./hit-list";
 import { NoPages } from "./no-pages";
@@ -13,6 +16,7 @@ import { NotAWord } from "./not-a-word";
 interface PageResultsProps {
   place: ResolvedPlace | undefined;
   keyword: string;
+  typed: TypedKeyword;
   pageIndex: number;
   source: SearchSource;
 }
@@ -23,6 +27,7 @@ interface PageResultsProps {
 export async function PageResults({
   place,
   keyword,
+  typed,
   pageIndex,
   source,
 }: PageResultsProps) {
@@ -37,6 +42,7 @@ export async function PageResults({
         place={place}
         placeCode={placeCode}
         keyword={keyword}
+        typed={typed}
         pageIndex={pageIndex}
       />
     );
@@ -55,7 +61,12 @@ export async function PageResults({
           pageIndex={pageIndex}
           keywordOf={() => keyword}
           pageHref={(page) =>
-            pageSearchHref(placeCode, keyword, page, "", "single", source)
+            pageSearchHref({
+              ...typed,
+              place: placeCode,
+              source,
+              pageIndex: page,
+            })
           }
         />
       )}

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
 import { findReaderPages } from "@/lib/page-search/reader-pages";
+import type { TypedKeyword } from "@/lib/page-search/search-params";
 import { renderToHtml } from "@/test/render";
 import { PlaceResults } from "./place-results";
 import { MAX_NOTEBOOK_TAGS } from "./results-toolbar";
@@ -52,6 +53,7 @@ const page = {
 
 function render(props: {
   keyword?: string;
+  typed?: TypedKeyword;
   pageIndex?: number;
   notebookId?: string;
   display?: "single" | "continuous";
@@ -61,6 +63,7 @@ function render(props: {
     <PlaceResults
       place={pontarlier}
       keyword={props.keyword ?? ""}
+      typed={props.typed ?? { keyword: props.keyword ?? "", exact: false }}
       pageIndex={props.pageIndex ?? 1}
       notebookId={props.notebookId ?? ""}
       display={props.display ?? "single"}
@@ -169,6 +172,43 @@ describe("PlaceResults", () => {
     );
   });
 
+  it("cherche et surligne le mot corrigé, mais garde la saisie dans ses liens", async () => {
+    vi.mocked(findReaderPages).mockResolvedValue([
+      { ...page, text: "Pour une éducation gratuite." },
+    ]);
+
+    const html = await render({
+      keyword: "éducation",
+      typed: { keyword: "educaton", exact: false },
+    });
+
+    expect(listPlaceNotebooks).toHaveBeenCalledWith(codes, "éducation");
+    expect(html).toContain("contiennent « éducation »");
+    expect(html).toMatch(/<mark[^>]*>éducation<\/mark>/);
+    expect(html).toContain('href="/notebooks/CC_B?q=%C3%A9ducation#page-4"');
+    expect(html).toContain(
+      'href="/search?place=25462&amp;q=educaton&amp;page=2"',
+    );
+    expect(html).toContain('href="/search/export?place=25462&amp;q=educaton"');
+  });
+
+  it("garde la recherche exacte dans la pagination, les cahiers et l'export", async () => {
+    const html = await render({
+      keyword: "educaton",
+      typed: { keyword: "educaton", exact: true },
+    });
+
+    expect(html).toContain(
+      'href="/search?place=25462&amp;q=educaton&amp;exact=1&amp;page=2"',
+    );
+    expect(html).toContain(
+      'href="/search?place=25462&amp;q=educaton&amp;exact=1&amp;notebook=CC_A"',
+    );
+    expect(html).toContain(
+      'href="/search/export?place=25462&amp;q=educaton&amp;exact=1"',
+    );
+  });
+
   it("sans filtre ni pagination pour un cahier d'une page", async () => {
     vi.mocked(listPlaceNotebooks).mockResolvedValue([
       notebook("CC_A", "Cahier 1", 1),
@@ -233,6 +273,7 @@ describe("PlaceResults", () => {
           pageCount: 24,
         }}
         keyword=""
+        typed={{ keyword: "", exact: false }}
         pageIndex={1}
         notebookId=""
         display="single"

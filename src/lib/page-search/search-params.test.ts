@@ -6,6 +6,7 @@ describe("parsePageSearch", () => {
     expect(parsePageSearch({ place: "", q: " retraite " })).toEqual({
       place: "",
       keyword: "retraite",
+      exact: false,
       source: "all",
       pageIndex: 1,
       notebookId: "",
@@ -14,6 +15,7 @@ describe("parsePageSearch", () => {
     expect(parsePageSearch({ place: [" 71106 ", "25"], page: "3" })).toEqual({
       place: "71106",
       keyword: "",
+      exact: false,
       source: "all",
       pageIndex: 3,
       notebookId: "",
@@ -39,6 +41,15 @@ describe("parsePageSearch", () => {
     });
   });
 
+  it("ne désactive la correction qu'avec `exact=1`", () => {
+    expect(
+      parsePageSearch({ place: "", q: "educaton", exact: ["1", "0"] }),
+    ).toMatchObject({ keyword: "educaton", exact: true });
+    expect(
+      parsePageSearch({ place: "", q: "educaton", exact: "oui" }),
+    ).toMatchObject({ exact: false });
+  });
+
   it("lit l'affichage des pages à la suite, une page par écran sinon", () => {
     expect(
       parsePageSearch({ place: "25462", display: ["continuous", "single"] }),
@@ -55,34 +66,58 @@ describe("parsePageSearch", () => {
 
 describe("pageSearchHref", () => {
   it("garde l'affichage des pages à la suite", () => {
-    expect(pageSearchHref("25462", "", 2, "CC_A", "continuous")).toBe(
-      "/search?place=25462&notebook=CC_A&display=continuous&page=2",
-    );
-    expect(pageSearchHref("25462", "", 1, "", "single")).toBe(
+    expect(
+      pageSearchHref({
+        place: "25462",
+        pageIndex: 2,
+        notebookId: "CC_A",
+        display: "continuous",
+      }),
+    ).toBe("/search?place=25462&notebook=CC_A&display=continuous&page=2");
+    expect(pageSearchHref({ place: "25462", display: "single" })).toBe(
       "/search?place=25462",
     );
   });
 
   it("construit le lien d'une page de résultats", () => {
-    expect(pageSearchHref("71106", "retraite", 1)).toBe(
+    expect(pageSearchHref({ place: "71106", keyword: "retraite" })).toBe(
       "/search?place=71106&q=retraite",
     );
-    expect(pageSearchHref("971,972", "", 2)).toBe(
+    expect(pageSearchHref({ place: "971,972", pageIndex: 2 })).toBe(
       "/search?place=971%2C972&page=2",
     );
-    expect(pageSearchHref("", "impôts", 1)).toBe(
+    expect(pageSearchHref({ place: "", keyword: "impôts" })).toBe(
       "/search?place=&q=imp%C3%B4ts",
     );
-    expect(pageSearchHref("25462", "", 3, "CC_1")).toBe(
-      "/search?place=25462&notebook=CC_1&page=3",
-    );
+    expect(
+      pageSearchHref({ place: "25462", pageIndex: 3, notebookId: "CC_1" }),
+    ).toBe("/search?place=25462&notebook=CC_1&page=3");
   });
 
   it("garde la source, sauf « Toutes les sources »", () => {
-    expect(pageSearchHref("25", "médecin", 2, "", "single", "debate")).toBe(
-      "/search?place=25&q=m%C3%A9decin&source=debate&page=2",
+    expect(
+      pageSearchHref({
+        place: "25",
+        keyword: "médecin",
+        pageIndex: 2,
+        source: "debate",
+      }),
+    ).toBe("/search?place=25&q=m%C3%A9decin&source=debate&page=2");
+    expect(pageSearchHref({ place: "25", source: "all" })).toBe(
+      "/search?place=25",
     );
-    expect(pageSearchHref("25", "", 1, "", "single", "all")).toBe(
+  });
+
+  it("garde la recherche exacte, sans objet quand le mot-clé est vide", () => {
+    expect(
+      pageSearchHref({
+        place: "25",
+        keyword: "educaton",
+        exact: true,
+        pageIndex: 2,
+      }),
+    ).toBe("/search?place=25&q=educaton&exact=1&page=2");
+    expect(pageSearchHref({ place: "25", exact: true })).toBe(
       "/search?place=25",
     );
   });

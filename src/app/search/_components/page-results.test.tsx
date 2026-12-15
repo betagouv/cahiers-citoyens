@@ -42,6 +42,7 @@ describe("PageResults", () => {
       <PageResults
         place={charolles}
         keyword="retraite"
+        typed={{ keyword: "retraite", exact: false }}
         pageIndex={1}
         source="all"
       />,
@@ -65,6 +66,7 @@ describe("PageResults", () => {
       <PageResults
         place={undefined}
         keyword="retraite"
+        typed={{ keyword: "retraite", exact: false }}
         pageIndex={2}
         source="all"
       />,
@@ -81,7 +83,13 @@ describe("PageResults", () => {
     vi.mocked(listPages).mockResolvedValue([]);
 
     const html = await renderToHtml(
-      <PageResults place={charolles} keyword="" pageIndex={1} source="all" />,
+      <PageResults
+        place={charolles}
+        keyword=""
+        typed={{ keyword: "", exact: false }}
+        pageIndex={1}
+        source="all"
+      />,
     );
 
     expect(html).toContain(
@@ -99,6 +107,7 @@ describe("PageResults", () => {
       <PageResults
         place={charolles}
         keyword="retr"
+        typed={{ keyword: "retr", exact: false }}
         pageIndex={1}
         source="all"
       />,
@@ -115,6 +124,7 @@ describe("PageResults", () => {
       <PageResults
         place={charolles}
         keyword="retraite"
+        typed={{ keyword: "retraite", exact: false }}
         pageIndex={9}
         source="all"
       />,
