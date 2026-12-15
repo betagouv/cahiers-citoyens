@@ -79,6 +79,10 @@ Mesures `explain analyze` du 15 décembre 2026 en local, 576 812 contributions, 
 
 Le filtre n'ajoute rien de sensible : pas d'index de plus. À froid, une recherche dans toute la France peut prendre environ 2 s, avec ou sans filtre.
 
+## Mesure d'audience
+
+Recherches, zéro résultat et filtres sont suivis dans Matomo sans texte libre : voir [search-analytics.md](search-analytics.md).
+
 ## Structures
 
 | Objet                                                                                                    | Contenu                                                                       | Sert                                      |

@@ -31,6 +31,7 @@
 - `search-no-results` : question hors sujet, `Aucun passage des cahiers ne répond à « … »`.
 - `search-page-hidden` : une page masquée (`pages.hidden_at`) sort des deux recherches comme une page d'un cahier retiré : liste, lecteur de commune, export, comptes (bouton, titre, tags), suggestions de mots, sources. Les pages voisines gardent leur numéro.
 - `search-degraded` : Albert injoignable, encadré d'information `momentanément indisponible` et pages issues du plein texte seul ; la page répond 200. Sans `ALBERT_API_KEY` (cas local), aucun encadré : un avertissement dans les logs seulement.
+- `search-analytics` : avec Matomo configuré au build, une recherche par mot-clé envoie une recherche interne (`search`, `search_cat`, `search_count`, 0 compris) à la place de sa page vue, et un événement `Filtre de recherche` par filtre actif, une seule fois : ni la pagination, ni l'affichage, ni le retour arrière ne les renvoient. Un mot-clé rare, long, avec un chiffre ou un `@` part comme `(mot rare ou inconnu)`, un mot-clé corrigé sous sa correction. Une question n'envoie que `Recherche` / `Question` / `Avec résultat` ou `Sans résultat`. Sans Matomo, la page n'a rien de plus. Détail : `docs/search-analytics.md`.
 
 ## How to get to it (user POV)
 
@@ -65,6 +66,7 @@ Recherche par lieu et mot-clé — préconditions : base migrée, `db:seed`, pag
 - **Lien vers la page.** Clic sur un titre `Charolles (71), page <n>` : l'URL devient `/notebooks/<id>?q=<mot>#page-<n>`, la section `Page <n>` est en haut de l'écran et le mot y est surligné (voir `notebook-keyword-highlight` dans `notebooks.md`).
 - **Retrait.** Après `bun scripts/ingest-local.ts withdraw <id> --reason other`, aucune page du cahier ne sort de `/search?place=<code INSEE>` (après `refresh_search_counts()`, que le retrait lance) ni de la recherche par question.
 - **Page masquée.** Après `bun scripts/ingest-local.ts hide-page <id> <n>` : `/search?place=<code INSEE>` compte une page de moins (bouton de l'accueil, titre, tag du cahier), la page n'est plus dans la liste ni dans l'export, un mot qui n'apparaît que sur elle ne sort plus en suggestion, et la recherche par question ne la cite plus. `show-page` rétablit les nombres.
+- **Mesure d'audience.** Faux serveur Matomo et `launch --prod` comme dans `dsfr-layout.md`. Ouvrir `/search?place=&q=retraite` (`search=retraite`, une requête), sa page 2, un cahier, puis deux retours arrière (une page vue chacun) ; `/search?place=42&q=Odile+Quesnoy` (étiquette, `search_count=0`) ; `/search?place=&q=educaton` (`search=éducation`) ; `/search?q=mon+voisin+Gaston+a+raison` (page vue et événement `Question`) ; `Exporter` (`download` sans `q`). Chercher ensuite chaque mot saisi dans le journal brut : aucun, hors `retraite`.
 - **Mobile.** `NOTEBOOKS_SHOT_WIDTH=375 notebooks-verify shot search-pages-mobile "/search?place=25&page=2"` : champs empilés, pas de défilement horizontal.
 
 Question en langage courant :

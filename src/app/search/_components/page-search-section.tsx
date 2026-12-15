@@ -23,6 +23,7 @@ import { resolvePlaceForRequest } from "./resolve-place";
 import { Results } from "./results";
 import { SearchBanner } from "./search-banner";
 import { SearchErrorBoundary } from "./search-error-boundary";
+import { SearchTracking } from "./search-tracking";
 
 // Le département d'une commune, lu sur ses cahiers : le maillon du fil
 // d'Ariane entre l'accueil et la commune.
@@ -144,6 +145,11 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
             <Results place={place} search={linkedSearch} keyword={keyword} />
           </ResultsRegion>
         )}
+        <SearchTracking
+          resolution={resolution}
+          search={linkedSearch}
+          keyword={keyword}
+        />
       </div>
     </>
   );
