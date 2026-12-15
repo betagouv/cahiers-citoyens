@@ -59,11 +59,17 @@ describe("DebateResults", () => {
         place={doubs}
         keyword="médecins"
         typed={{ keyword: "médecins", exact: false }}
+        filters={{}}
         pageIndex={2}
       />,
     );
 
-    expect(listContributions).toHaveBeenCalledWith(doubs.codes, "médecins", 2);
+    expect(listContributions).toHaveBeenCalledWith(
+      doubs.codes,
+      "médecins",
+      2,
+      {},
+    );
     expect(html).toContain(
       "25 contributions du Grand Débat à Doubs (25) contiennent « médecins »",
     );
@@ -87,6 +93,43 @@ describe("DebateResults", () => {
     );
   });
 
+  it("garde thème et format dans le compte, la liste, le titre et les liens", async () => {
+    vi.mocked(countContributions).mockResolvedValue(25);
+    vi.mocked(listContributions).mockResolvedValue([hit]);
+    const filters = {
+      theme: "state_and_public_services",
+      format: "online_contribution",
+    } as const;
+
+    const html = await renderToHtml(
+      <DebateResults
+        place={doubs}
+        keyword="médecins"
+        typed={{ keyword: "médecins", exact: false }}
+        filters={filters}
+        pageIndex={1}
+      />,
+    );
+
+    expect(countContributions).toHaveBeenCalledWith(
+      doubs.codes,
+      "médecins",
+      filters,
+    );
+    expect(listContributions).toHaveBeenCalledWith(
+      doubs.codes,
+      "médecins",
+      1,
+      filters,
+    );
+    expect(html).toContain(
+      "contiennent « médecins », thème «\u00a0L’organisation de l’État et des services publics\u00a0», format «\u00a0Contribution libre\u00a0»</h1>",
+    );
+    expect(html).toContain(
+      'href="/search?place=25&amp;q=m%C3%A9decins&amp;source=debate&amp;theme=etat-et-services-publics&amp;format=contribution-libre&amp;page=2"',
+    );
+  });
+
   it("laisse de côté les informations absentes", async () => {
     vi.mocked(countContributions).mockResolvedValue(1);
     vi.mocked(listContributions).mockResolvedValue([
@@ -107,6 +150,7 @@ describe("DebateResults", () => {
         place={undefined}
         keyword=""
         typed={{ keyword: "", exact: false }}
+        filters={{}}
         pageIndex={1}
       />,
     );
@@ -129,6 +173,7 @@ describe("DebateResults", () => {
         place={doubs}
         keyword="revoir"
         typed={{ keyword: "revoir", exact: false }}
+        filters={{}}
         pageIndex={1}
         notice="Aucune page des cahiers publiés ne contient « revoir »."
       />,
@@ -150,6 +195,7 @@ describe("DebateResults", () => {
         place={doubs}
         keyword=""
         typed={{ keyword: "", exact: false }}
+        filters={{}}
         pageIndex={1}
       />,
     );
@@ -166,6 +212,7 @@ describe("DebateResults", () => {
         place={doubs}
         keyword="eau"
         typed={{ keyword: "eau", exact: false }}
+        filters={{}}
         pageIndex={9}
       />,
     );
@@ -186,6 +233,7 @@ describe("DebateResults", () => {
         place={doubs}
         keyword="xyz"
         typed={{ keyword: "xyz", exact: false }}
+        filters={{}}
         pageIndex={1}
       />,
     );
@@ -210,7 +258,9 @@ describe("DebatePreview", () => {
       />,
     );
 
-    expect(listContributions).toHaveBeenCalledWith(undefined, "médecins", 1, 3);
+    expect(listContributions).toHaveBeenCalledWith(undefined, "médecins", 1, {
+      pageSize: 3,
+    });
     expect(html).toContain('<h2 id="debate-title"');
     expect(html).toContain(
       'href="/search?place=&amp;q=m%C3%A9decins&amp;source=debate"',

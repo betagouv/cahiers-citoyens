@@ -129,6 +129,42 @@ describe("pageSearchMetadata", () => {
     expect(metadata.robots).toEqual({ index: false, follow: true });
   });
 
+  it("titre et n'indexe pas des contributions filtrées", async () => {
+    const search = {
+      place: "71106",
+      keyword: "",
+      exact: false,
+      source: "debate",
+      pageIndex: 1,
+      notebookId: "",
+      display: "single",
+    } as const;
+    const noindex = { index: false, follow: true };
+
+    await expect(pageSearchMetadata(search)).resolves.toEqual({
+      title: "Grand Débat à Charolles (71)",
+      description:
+        "Les contributions au Grand Débat national de 2019 à Charolles (71).",
+      robots: undefined,
+    });
+    await expect(
+      pageSearchMetadata({ ...search, theme: "ecological_transition" }),
+    ).resolves.toMatchObject({
+      title:
+        "Grand Débat à Charolles (71), thème «\u00a0La transition écologique\u00a0»",
+      robots: noindex,
+    });
+    await expect(
+      pageSearchMetadata({ ...search, format: "online_contribution" }),
+    ).resolves.toMatchObject({ robots: noindex });
+    await expect(
+      pageSearchMetadata({ ...search, source: "all", filtersRemoved: true }),
+    ).resolves.toMatchObject({
+      title: "Cahiers de Charolles (71)",
+      robots: noindex,
+    });
+  });
+
   it("n'indexe pas un lieu inconnu", async () => {
     vi.mocked(resolvePlaceForRequest).mockResolvedValue({
       status: "unknown",

@@ -12,10 +12,13 @@ import {
 import type { PageSearch } from "@/lib/page-search/search-params";
 import { searchedKeyword } from "@/lib/page-search/searched-keyword";
 import { onlyInDebate } from "@/lib/debate-search/only-in-debate";
+import { activeFilters } from "@/lib/page-search/active-filters";
+import { ActiveFilters } from "./active-filters";
 import { CorrectionNotice } from "./correction-notice";
 import { DebatePreview, DebateResults } from "./debate-results";
 import { PlaceResults } from "./place-results";
 import { PageResults } from "./page-results";
+import { RemovedFiltersNotice } from "./removed-filters-notice";
 import { resolvePlaceForRequest } from "./resolve-place";
 import { SearchBanner } from "./search-banner";
 
@@ -72,6 +75,7 @@ async function Results({
         place={place}
         keyword={keyword}
         typed={typed}
+        filters={{ theme: search.theme, format: search.format }}
         pageIndex={search.pageIndex}
         notice={
           debateFirst ? notebooksNotice(keyword, place?.displayName) : undefined
@@ -107,6 +111,30 @@ async function Results({
   );
 }
 
+// Rien à chercher : un lieu inconnu, ou ni lieu ni mot-clé.
+function NothingSearched({
+  resolution,
+}: {
+  resolution: Awaited<ReturnType<typeof resolvePlaceForRequest>>;
+}) {
+  return (
+    <>
+      <h1 className={fr.cx("fr-h3")}>Rechercher dans les cahiers</h1>
+      {resolution.status === "unknown" ? (
+        <p>
+          Aucun lieu ne correspond à « {resolution.input} ». Vérifiez son
+          orthographe, ou saisissez son code postal ou son département.
+        </p>
+      ) : (
+        <p>
+          Saisissez un lieu, un mot-clé, ou les deux, pour voir les pages des
+          cahiers qui y correspondent.
+        </p>
+      )}
+    </>
+  );
+}
+
 // Recherche par lieu et mot-clé : le bandeau et son formulaire prérempli,
 // puis les pages d'un lieu dans le lecteur, en liste sans lieu.
 export async function PageSearchSection({ search }: { search: PageSearch }) {
@@ -119,6 +147,15 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
   const searching =
     place !== undefined ||
     (resolution.status === "none" && search.keyword !== "");
+  // Le lieu reconnu passe par son code dans les liens, comme ailleurs.
+  const filters =
+    place === undefined
+      ? activeFilters(search, search.place)
+      : activeFilters(
+          { ...search, place: formatPlaceCodes(place.codes) },
+          place.label,
+        );
+  const searchKey = `${search.place}|${search.keyword}|${search.source}|${search.exact}|${search.theme}|${search.format}`;
   return (
     <>
       <SearchBanner breadcrumb={searchBreadcrumb(place, department)}>
@@ -126,37 +163,26 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
             propre à la recherche, les champs gardent les valeurs de la visite
             précédente au lieu de celles de l'URL. */}
         <HomeSearchForm
-          key={`${search.place}|${search.keyword}|${search.source}|${search.exact}`}
+          key={searchKey}
           id="search-pages"
           initialPlace={selectedPlace(place)}
           initialPlaceText={search.place}
           initialKeyword={search.keyword}
           initialSource={search.source}
+          initialFilters={{ theme: search.theme, format: search.format }}
           initialExact={search.exact}
         />
       </SearchBanner>
       <div className="fr-container fr-pt-4w fr-pb-7w">
-        {!searching && (
-          <h1 className={fr.cx("fr-h3")}>Rechercher dans les cahiers</h1>
-        )}
-        {resolution.status === "unknown" && (
-          <p>
-            Aucun lieu ne correspond à « {resolution.input} ». Vérifiez son
-            orthographe, ou saisissez son code postal ou son département.
-          </p>
-        )}
-        {resolution.status === "none" && search.keyword === "" && (
-          <p>
-            Saisissez un lieu, un mot-clé, ou les deux, pour voir les pages des
-            cahiers qui y correspondent.
-          </p>
-        )}
+        <RemovedFiltersNotice shown={search.filtersRemoved === true} />
+        <ActiveFilters filters={filters} />
+        {!searching && <NothingSearched resolution={resolution} />}
         {searching && keyword !== search.keyword && (
           <CorrectionNotice search={search} correction={keyword} />
         )}
         {searching && (
           <Suspense
-            key={`${search.place}|${search.keyword}|${search.exact}|${search.source}|${search.notebookId}|${search.display}|${search.pageIndex}`}
+            key={`${searchKey}|${search.notebookId}|${search.display}|${search.pageIndex}`}
             fallback={<p role="status">Recherche en cours…</p>}
           >
             <Results place={place} search={search} keyword={keyword} />

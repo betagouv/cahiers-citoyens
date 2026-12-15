@@ -53,4 +53,26 @@ describe("debateSummary", () => {
       "Aucune contribution du Grand Débat ne contient « xyz »",
     );
   });
+
+  it("finit par le thème et le format choisis", () => {
+    const filters = {
+      theme: "ecological_transition",
+      format: "local_meeting_report",
+    } as const;
+    const suffix =
+      ", thème «\u00a0La transition écologique\u00a0», format «\u00a0Compte rendu de réunion locale\u00a0»";
+
+    expect(debateSummary(4, "eau", "Doubs (25)", filters)).toBe(
+      `4 contributions du Grand Débat à Doubs (25) contiennent « eau »${suffix}`,
+    );
+    expect(debateSummary(1, "", undefined, filters)).toBe(
+      `1 contribution du Grand Débat${suffix}`,
+    );
+    expect(debateSummary(0, "eau", undefined, filters)).toBe(
+      `Aucune contribution du Grand Débat ne contient « eau »${suffix}`,
+    );
+    expect(debateSummary(0, "", undefined, filters)).toBe(
+      `Aucune contribution du Grand Débat${suffix}`,
+    );
+  });
 });

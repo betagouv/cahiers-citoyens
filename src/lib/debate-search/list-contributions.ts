@@ -10,7 +10,12 @@ import {
 } from "@/db/schema";
 import type { AuthorType, DebateTheme, FormKind } from "@/debate/contribution";
 import type { PlaceCodes } from "@/lib/page-search/place-codes";
-import { debateContainsKeyword, debateIn } from "./debate-in";
+import type { DebateFilters } from "./debate-filters";
+import {
+  debateContainsKeyword,
+  debateIn,
+  matchesDebateFilters,
+} from "./debate-in";
 
 export const DEBATE_PAGE_SIZE = 10;
 
@@ -34,21 +39,27 @@ export interface DebateHit {
   answers: DebateAnswer[];
 }
 
-function matching(place: PlaceCodes | undefined, keyword: string) {
+function matching(
+  place: PlaceCodes | undefined,
+  keyword: string,
+  filters: DebateFilters,
+) {
   return and(
     debateIn(place),
     keyword === "" ? undefined : debateContainsKeyword(keyword),
+    matchesDebateFilters(filters),
   );
 }
 
 export async function countContributions(
   place: PlaceCodes | undefined,
   keyword: string,
+  filters: DebateFilters = {},
 ): Promise<number> {
   const [row] = await getDatabase()
     .select({ total: count() })
     .from(debateContributions)
-    .where(matching(place, keyword));
+    .where(matching(place, keyword, filters));
   return row.total;
 }
 
@@ -79,13 +90,17 @@ async function listAnswers(
   return answers;
 }
 
+interface ListOptions extends DebateFilters {
+  pageSize?: number;
+}
+
 // Les contributions du lieu qui contiennent le mot-clé, de la plus ancienne
 // à la plus récente, avec leurs réponses dans l'ordre du formulaire.
 export async function listContributions(
   place: PlaceCodes | undefined,
   keyword: string,
   pageIndex: number,
-  pageSize: number = DEBATE_PAGE_SIZE,
+  { pageSize = DEBATE_PAGE_SIZE, ...filters }: ListOptions = {},
 ): Promise<DebateHit[]> {
   const rows = await getDatabase()
     .select({
@@ -110,7 +125,7 @@ export async function listContributions(
       departments,
       eq(departments.code, debateContributions.departmentCode),
     )
-    .where(matching(place, keyword))
+    .where(matching(place, keyword, filters))
     .orderBy(asc(debateContributions.createdAt), asc(debateContributions.id))
     .limit(pageSize)
     .offset((pageIndex - 1) * pageSize);

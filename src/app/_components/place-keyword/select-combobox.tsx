@@ -34,9 +34,17 @@ function SelectLabel({
   );
 }
 
+// Une valeur absente des options prend la première.
+function indexOfValue(options: readonly SelectOption[], value: string): number {
+  return Math.max(
+    options.findIndex((option) => option.value === value),
+    0,
+  );
+}
+
 // Liste à choix unique au motif « select-only combobox » d'ARIA 1.2 : un
 // `select` dont la liste ouverte a l'allure des suggestions du lieu. Le choix
-// part dans un champ caché.
+// part dans un champ caché, sauf une valeur vide : l'URL reste courte.
 export function SelectCombobox({
   id,
   label,
@@ -49,10 +57,7 @@ export function SelectCombobox({
   const labels = options.map((option) => option.label);
   const box = useSelectCombobox(
     labels,
-    Math.max(
-      options.findIndex((option) => option.value === defaultValue),
-      0,
-    ),
+    indexOfValue(options, defaultValue),
     // Seul un changement prévient : rechoisir la même option ne fait rien.
     (index) => {
       if (index !== box.selectedIndex) onChange?.(options[index].value);
@@ -85,7 +90,9 @@ export function SelectCombobox({
         >
           {selected.label}
         </div>
-        <input type="hidden" name={name} value={selected.value} />
+        {selected.value !== "" && (
+          <input type="hidden" name={name} value={selected.value} />
+        )}
         <ComboboxPopup
           id={id}
           label={label}

@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
 import {
+  debateDescription,
+  debateTitle,
+} from "@/lib/debate-search/debate-titles";
+import {
   searchDescription,
   searchTitle,
 } from "@/lib/page-search/results-summary";
@@ -9,7 +13,7 @@ import { resolvePlaceForRequest } from "./resolve-place";
 
 // Titre et description propres à chaque recherche. Les pages d'un lieu sont
 // indexables (une par commune ou département) ; une recherche par mot-clé,
-// filtrée sur un cahier ou affichée à la suite ne l'est pas, pour ne pas
+// filtrée (cahier, thème, format) ou affichée à la suite ne l'est pas, pour ne pas
 // multiplier des pages de résultats presque vides ou en double.
 export async function pageSearchMetadata(
   search: PageSearch,
@@ -24,10 +28,21 @@ export async function pageSearchMetadata(
     resolution.status === "found" &&
     search.keyword === "" &&
     search.notebookId === "" &&
-    search.display === "single";
+    search.display === "single" &&
+    search.theme === undefined &&
+    search.format === undefined &&
+    search.filtersRemoved !== true;
+  const robots = indexable ? undefined : { index: false, follow: true };
+  if (search.source === "debate") {
+    return {
+      title: debateTitle(keyword, label, search, search.pageIndex),
+      description: debateDescription(keyword, label, search),
+      robots,
+    };
+  }
   return {
     title: searchTitle(keyword, label, search.pageIndex),
     description: searchDescription(keyword, label),
-    robots: indexable ? undefined : { index: false, follow: true },
+    robots,
   };
 }
