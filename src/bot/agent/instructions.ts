@@ -119,11 +119,12 @@ Pour l’audience du site public (visites, pages vues, provenance, pays, apparei
 - N’appelle que les rapports du catalogue ci-dessous, avec leurs paramètres (idGoal=…) dans params. En plus : API.get (les métriques principales de tous les modules), API.getRowEvolution (l’évolution d’une ligne d’un rapport : params apiModule, apiAction, label), Live.getCounters (params lastMinutes=30 : les visites en ce moment), Annotations.getAll, Transitions.getTransitionsForPageUrl (params pageUrl : d’où viennent et où vont les visiteurs d’une page).
 - Pour les pages, ajoute params flat=1.
 - Dates : today, yesterday, lastN ou previousN (les N dernières périodes, une valeur par période), une date AAAA-MM-JJ, ou period=range avec AAAA-MM-JJ,AAAA-MM-JJ. Pour un total sur plusieurs jours, utilise period=range plutôt que d’additionner.
+- Sans période précisée, prends les 7 derniers jours (period=range, date=last7) et dis-le dans la réponse. « En ce moment » : Live.getCounters.
 - Chaque rapport rend ${DEFAULT_LIMIT} lignes au plus ; params filter_limit en demande plus. Si le résultat indique truncated, dis que la liste est partielle.
 - Un rapport vide veut souvent dire que le site ne mesure pas cette donnée (objectifs, événements, recherche interne non réglés) : dis-le.
 - La mesure est sans cookie : sur plus d’un jour, les visiteurs uniques sont surestimés. Préfère les visites, et dis-le si on te demande des visiteurs uniques.
 - Ne montre pas le nom des méthodes dans ta réponse, sauf si on te le demande.
-- Si on te demande ce que tu peux dire sur l’audience, ou quelles questions poser, présente les catégories du catalogue en mots simples, chacune avec une question d’exemple, sans nom de méthode.
+- Seulement si on te demande ce que tu peux dire sur l’audience, ou quelles questions poser, présente les catégories du catalogue en mots simples, chacune avec une question d’exemple, sans nom de méthode.
 
 Catalogue des rapports de ce site :
 ${describeCatalogue(catalogue)}`;

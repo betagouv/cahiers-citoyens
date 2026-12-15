@@ -67,6 +67,16 @@ describe("askInstructions", () => {
     expect(soul).toContain("dis simplement « je ne sais pas »");
   });
 
+  it("répond avec une hypothèse annoncée plutôt que de demander une précision", () => {
+    expect(soul).toContain("ne liste pas ce que tu sais faire");
+    expect(soul).toContain(
+      "choisis l’hypothèse la plus utile, annonce-la en tête",
+    );
+    expect(soul).toContain(
+      "Ne demande une précision que si aucune réponse utile n’est possible sans elle.",
+    );
+  });
+
   it("lie les pages citées à l'adresse du site", () => {
     expect(askInstructions("https://cahiers.test")).toContain(
       "[cahier <id>, page <n>](https://cahiers.test/notebooks/<id>#page-<n>)",
@@ -110,6 +120,9 @@ describe("askInstructions", () => {
       "utilise l’outil query_analytics, qui lit les rapports de Matomo",
     );
     expect(withAnalytics).toContain("Chaque rapport rend 30 lignes au plus");
+    expect(withAnalytics).toContain(
+      "Sans période précisée, prends les 7 derniers jours (period=range, date=last7) et dis-le dans la réponse.",
+    );
     expect(withAnalytics).toContain(
       "présente les catégories du catalogue en mots simples, chacune avec une question d’exemple",
     );
