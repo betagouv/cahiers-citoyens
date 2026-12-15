@@ -49,6 +49,16 @@ Restent changés à tort des mots très rares dans le corpus : « coupole » en 
 
 Sur un corpus réduit, sans les contributions du Grand Débat, aucun mot n'est assez fréquent et rien n'est corrigé.
 
+### Les fautes des contributeurs ne sont pas rapprochées
+
+Chercher « éducation » ne trouve pas les textes qui écrivent seulement « educaton » (RG-07, côté contributeur). Mesuré le 15 décembre 2026 sur les contributions du Grand Débat, avec la règle ci-dessus appliquée à l'envers (une faute est rattachée au mot qui la corrigerait) :
+
+- le gain est d'environ 0,1 % : 149 contributions de plus sur 119 210 pour « éducation », 4 par racine en médiane ;
+- 5,6 % des occurrences gagnées sont des mots justes, 8 sur 11 pour « couple » (« coupole ») ;
+- le gain est plafonné par la règle : une faute doit être 500 fois plus rare que le mot. À 100 fois, 20 % des occurrences gagnées seraient des mots justes ; à 10 fois, 66 %.
+
+Élargir la requête à l'exécution la rendrait 2,5 fois plus lente. Des variantes précalculées par mot écrit coûteraient environ 3 % de temps, mais une nouvelle vue et des changements dans les comptes, les suggestions, les listes et le surlignage. À mesurer de nouveau quand de vrais cahiers seront en ligne : leur transcription peut contenir d'autres fautes.
+
 ### Où la correction s'applique
 
 `searchedKeyword` (`searched-keyword.ts`) donne le mot réellement cherché à la page de résultats, au titre de l'onglet, à `/api/pages/count` et à `/search/export`. Pages, contributions, comptes, surlignage et lien vers le cahier partent de lui. `q` garde toujours la saisie dans l'URL, dans le champ et dans les liens. `exact=1` suit la pagination, les étiquettes de cahiers, l'affichage, l'export et le formulaire, jusqu'à ce qu'un autre mot-clé soit saisi.
