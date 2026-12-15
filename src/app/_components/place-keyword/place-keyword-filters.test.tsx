@@ -115,6 +115,29 @@ describe("PlaceKeywordFields, sous-filtres du Grand Débat", () => {
     ]);
   });
 
+  it("lance la recherche par un thème seul, et la relance en le retirant", async () => {
+    mounted = await mount(form("debate", undefined, false));
+
+    await choose("theme", "La transition écologique");
+    await act(() => vi.advanceTimersByTimeAsync(DEBOUNCE_MS));
+    expect(requested).toEqual([
+      "/api/pages/count?source=debate&theme=transition-ecologique",
+    ]);
+    expect(find('button[type="submit"]')?.textContent).toBe(
+      "Voir les 175 contributions",
+    );
+    await choose("theme", "Tous les thèmes");
+    await choose("format", "Contribution libre");
+    await choose("source", "Cahiers citoyens");
+
+    expect(submitted).toEqual([
+      "place=&q=&source=debate&theme=transition-ecologique",
+      "place=&q=&source=debate",
+      "place=&q=&source=debate&format=contribution-libre",
+      "place=&q=&source=notebooks&format=contribution-libre",
+    ]);
+  });
+
   it("compte les résultats filtrés sur le bouton", async () => {
     mounted = await mount(
       form("debate", {

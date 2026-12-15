@@ -1,4 +1,4 @@
-import type { DebateFilters } from "./debate-filters";
+import { type DebateFilters, hasDebateFilters } from "./debate-filters";
 import { filtersPhrase } from "./labels";
 
 // Titre de l'onglet de `?source=debate`, le pendant de `searchTitle`.
@@ -8,7 +8,13 @@ export function debateTitle(
   filters: DebateFilters,
   pageIndex: number,
 ): string {
-  if (keyword === "" && placeLabel === undefined) return "Rechercher";
+  if (
+    keyword === "" &&
+    placeLabel === undefined &&
+    !hasDebateFilters(filters)
+  ) {
+    return "Rechercher";
+  }
   const where = placeLabel === undefined ? "" : ` à ${placeLabel}`;
   const subject =
     keyword === ""

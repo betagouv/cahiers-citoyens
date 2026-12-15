@@ -1,5 +1,5 @@
 import { type SQL, sql } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 
 // Une proposition du champ « Mot-clé » regroupée par racine : la forme écrite
 // la plus fréquente, et le nombre de résultats de la racine.
@@ -25,7 +25,7 @@ export async function suggestStems(
   { forms, counts }: StemSuggestionSources,
   limit: number,
 ): Promise<StemSuggestion[]> {
-  const rows = await getDatabase().execute<{
+  const rows = await getSearchDatabase().execute<{
     word: string;
     stem: string;
     count: number;

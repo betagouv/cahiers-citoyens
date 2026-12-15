@@ -1,5 +1,5 @@
 import { type SQL, and, asc, desc, eq, sql } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import { notebooks, pages } from "@/db/schema";
 import type { Theme } from "@/lib/search/theme";
 import { HIGHLIGHT_END, HIGHLIGHT_START } from "./highlight-markers";
@@ -55,7 +55,7 @@ export async function findThemePages(
     publishedIn(undefined),
     matchesTheme(sql`${pages.words}`, theme),
   );
-  const db = getDatabase();
+  const db = getSearchDatabase();
   const [[{ total }], hits] = await Promise.all([
     db
       .select({ total: sql<number>`count(*)::int` })

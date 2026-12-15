@@ -1,9 +1,10 @@
 import {
   type DebateFilters,
   debateFilterParams,
+  hasDebateFilters,
   parseDebateFilters,
 } from "@/lib/debate-search/debate-filters";
-import { parsePageNumber } from "@/lib/notebooks";
+import { parsePageNumber } from "@/lib/page-number";
 import { parseKeyword } from "./keyword";
 import { type SearchSource, parseSearchSource } from "./search-source";
 
@@ -54,7 +55,7 @@ function parseSourceAndFilters({ source, theme, format }: SearchParams) {
     ? { source: parsedSource, ...filters }
     : {
         source: parsedSource,
-        filtersRemoved: debateFilterParams(filters).length > 0,
+        filtersRemoved: hasDebateFilters(filters),
       };
 }
 
@@ -73,6 +74,21 @@ export function parsePageSearch(params: SearchParams): PageSearch | undefined {
     notebookId: notebookId.length > MAX_NOTEBOOK_ID_LENGTH ? "" : notebookId,
     display: firstValue(display) === "continuous" ? "continuous" : "single",
   };
+}
+
+// Y a-t-il quelque chose à chercher ? Un lieu, un mot-clé, ou un thème ou un
+// format du Grand Débat. La source seule ne suffit pas.
+export function hasCriteria({
+  place,
+  keyword,
+  source,
+  ...filters
+}: Pick<PageSearch, "place" | "keyword" | "source"> & DebateFilters): boolean {
+  return (
+    place !== "" ||
+    keyword !== "" ||
+    (source === "debate" && hasDebateFilters(filters))
+  );
 }
 
 // Lien vers une page de résultats, l'inverse de `parsePageSearch` ; `place`

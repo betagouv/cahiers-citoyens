@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { fr } from "@codegouvfr/react-dsfr";
 import { Pagination } from "@codegouvfr/react-dsfr/Pagination";
 import type { DebateFilters } from "@/lib/debate-search/debate-filters";
@@ -17,6 +18,7 @@ import {
   type TypedKeyword,
   pageSearchHref,
 } from "@/lib/page-search/search-params";
+import { BroadSearchNotice } from "./broad-search-notice";
 import { DebateContributionCard } from "./debate-contribution-card";
 
 // Contributions montrées sous les cahiers, avant le lien vers toutes.
@@ -28,8 +30,10 @@ interface DebateResultsProps {
   typed: TypedKeyword;
   filters: DebateFilters;
   pageIndex: number;
-  // Une phrase sous le titre, par exemple sur les cahiers.
-  notice?: string;
+  // Sous le titre, par exemple un avis sur les cahiers.
+  notice?: ReactNode;
+  // Sans contribution trouvée, les pistes pour élargir la recherche.
+  emptyHelp?: ReactNode;
 }
 
 function debateHref(
@@ -75,6 +79,7 @@ export async function DebateResults({
   filters,
   pageIndex,
   notice,
+  emptyHelp,
 }: DebateResultsProps) {
   const [total, hits, words] = await Promise.all([
     countContributions(place?.codes, keyword, filters),
@@ -87,7 +92,13 @@ export async function DebateResults({
       <h1 id="results-title" className={fr.cx("fr-h3")}>
         {debateSummary(total, keyword, place?.displayName, filters)}
       </h1>
-      {notice !== undefined && <p>{notice}</p>}
+      <BroadSearchNotice
+        total={total}
+        keyword={keyword}
+        hasPlace={place !== undefined}
+      />
+      {notice}
+      {total === 0 && emptyHelp}
       {total > 0 && hits.length === 0 && (
         <p>
           Cette page de résultats n’existe pas.{" "}
@@ -128,7 +139,7 @@ export async function DebatePreview({
   place,
   keyword,
   typed,
-}: Omit<DebateResultsProps, "filters" | "pageIndex" | "notice">) {
+}: Omit<DebateResultsProps, "filters" | "pageIndex" | "notice" | "emptyHelp">) {
   const [total, hits, words] = await Promise.all([
     countContributions(place?.codes, keyword),
     listContributions(place?.codes, keyword, 1, {

@@ -1,5 +1,5 @@
 import { eq, inArray, sql } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import {
   departments,
   municipalities,
@@ -38,7 +38,7 @@ const pageCount = sql<number>`coalesce(${placePageCounts.pageCount}, 0)`;
 async function findDepartments(
   codes: readonly string[],
 ): Promise<ResolvedPlace | undefined> {
-  const rows = await getDatabase()
+  const rows = await getSearchDatabase()
     .select({ code: departments.code, name: departments.name, pageCount })
     .from(departments)
     .leftJoin(placePageCounts, eq(placePageCounts.place, departments.code))
@@ -65,7 +65,7 @@ async function findDepartments(
 async function findFormerMunicipality(
   code: string,
 ): Promise<ResolvedPlace | undefined> {
-  const [row] = await getDatabase()
+  const [row] = await getSearchDatabase()
     .select({
       name: municipalityCodeHistory.name,
       departmentCode: municipalityCodeHistory.departmentCode,
@@ -94,7 +94,7 @@ async function findFormerMunicipality(
 async function findCurrentMunicipality(
   code: string,
 ): Promise<ResolvedPlace | undefined> {
-  const [row] = await getDatabase()
+  const [row] = await getSearchDatabase()
     .select({
       name: municipalities.name,
       departmentCode: municipalities.departmentCode,

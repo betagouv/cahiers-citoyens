@@ -1,4 +1,4 @@
-import { parsePageNumber } from "@/lib/notebooks";
+import { parsePageNumber } from "@/lib/page-number";
 import { parseQuestion } from "./search";
 
 export const MAX_THEME_WORDS = 30;

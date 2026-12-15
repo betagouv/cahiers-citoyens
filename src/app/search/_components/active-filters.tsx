@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { fr } from "@codegouvfr/react-dsfr";
 import type { ActiveFilter } from "@/lib/page-search/active-filters";
+import { pageSearchHref } from "@/lib/page-search/search-params";
 
 // Les critères de la recherche, en tags à croix : chacun est un lien vers la
 // même recherche sans lui, utilisable sans JavaScript.
@@ -19,10 +20,10 @@ export function ActiveFilters({
         aria-labelledby="active-filters-title"
         className={fr.cx("fr-tags-group")}
       >
-        {filters.map(({ name, value, removeHref }) => (
+        {filters.map(({ name, value, remaining }) => (
           <li key={name} className="max-w-full">
             <Link
-              href={removeHref}
+              href={pageSearchHref(remaining)}
               className={`${fr.cx("fr-tag", "fr-tag--sm", "fr-tag--dismiss")} max-w-full`}
               aria-label={`Retirer le filtre ${name} : ${value}`}
             >

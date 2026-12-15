@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageSearchHref, parsePageSearch } from "./search-params";
+import { hasCriteria, pageSearchHref, parsePageSearch } from "./search-params";
 
 describe("parsePageSearch", () => {
   it("reconnaît la recherche par lieu et mot-clé à `place`, même vide", () => {
@@ -168,5 +168,18 @@ describe("pageSearchHref", () => {
     expect(pageSearchHref({ place: "25", exact: true })).toBe(
       "/search?place=25",
     );
+  });
+});
+
+describe("hasCriteria", () => {
+  const EMPTY = { place: "", keyword: "", source: "debate" } as const;
+  const theme = "ecological_transition";
+
+  it("veut un lieu, un mot-clé, ou un filtre du Grand Débat", () => {
+    expect(hasCriteria(EMPTY)).toBe(false);
+    expect(hasCriteria({ ...EMPTY, place: "42" })).toBe(true);
+    expect(hasCriteria({ ...EMPTY, keyword: "eau" })).toBe(true);
+    expect(hasCriteria({ ...EMPTY, theme })).toBe(true);
+    expect(hasCriteria({ ...EMPTY, source: "all", theme })).toBe(false);
   });
 });

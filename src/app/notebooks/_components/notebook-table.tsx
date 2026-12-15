@@ -4,7 +4,8 @@ import { Table } from "@codegouvfr/react-dsfr/Table";
 import { formatNumber } from "@/lib/format";
 import { notebookHref } from "@/lib/notebook-links";
 import { notebookPlaceLabel } from "@/lib/notebook-place";
-import { listNotebooks, parsePageNumber } from "@/lib/notebooks";
+import { listNotebooks } from "@/lib/notebooks";
+import { parsePageNumber } from "@/lib/page-number";
 
 export async function NotebookTable({
   searchParams,

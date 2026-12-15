@@ -20,18 +20,21 @@ export interface FakeClient {
 }
 
 export interface FakePostgres {
-  connect(url: string): FakeClient;
+  connect(url: string, options?: object): FakeClient;
   reply(...rowSets: unknown[][]): void;
   // La requête suivante échoue avec `error`, comme l'erreur du pilote.
   fail(error: unknown): void;
   reset(): void;
   readonly urls: string[];
+  // Les réglages de chaque connexion, `undefined` sans réglage.
+  readonly options: (object | undefined)[];
   readonly queries: RecordedQuery[];
   readonly ended: boolean;
 }
 
 export function createFakePostgres(): FakePostgres {
   const urls: string[] = [];
+  const options: (object | undefined)[] = [];
   const queries: RecordedQuery[] = [];
   const replies: (unknown[] | { error: unknown })[] = [];
   let ended = false;
@@ -61,8 +64,9 @@ export function createFakePostgres(): FakePostgres {
   };
 
   return {
-    connect(url) {
+    connect(url, connectionOptions) {
       urls.push(url);
+      options.push(connectionOptions);
       return client;
     },
     reply(...rowSets) {
@@ -73,11 +77,13 @@ export function createFakePostgres(): FakePostgres {
     },
     reset() {
       urls.length = 0;
+      options.length = 0;
       queries.length = 0;
       replies.length = 0;
       ended = false;
     },
     urls,
+    options,
     queries,
     get ended() {
       return ended;

@@ -1,5 +1,5 @@
 import { and, asc, count, eq, inArray } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import {
   debateAnswers,
   debateContributions,
@@ -56,7 +56,7 @@ export async function countContributions(
   keyword: string,
   filters: DebateFilters = {},
 ): Promise<number> {
-  const [row] = await getDatabase()
+  const [row] = await getSearchDatabase()
     .select({ total: count() })
     .from(debateContributions)
     .where(matching(place, keyword, filters));
@@ -66,7 +66,7 @@ export async function countContributions(
 async function listAnswers(
   ids: string[],
 ): Promise<Map<string, DebateAnswer[]>> {
-  const rows = await getDatabase()
+  const rows = await getSearchDatabase()
     .select({
       contributionId: debateAnswers.contributionId,
       question: debateQuestions.title,
@@ -102,7 +102,7 @@ export async function listContributions(
   pageIndex: number,
   { pageSize = DEBATE_PAGE_SIZE, ...filters }: ListOptions = {},
 ): Promise<DebateHit[]> {
-  const rows = await getDatabase()
+  const rows = await getSearchDatabase()
     .select({
       id: debateContributions.id,
       reference: debateContributions.reference,

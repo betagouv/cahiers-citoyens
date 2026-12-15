@@ -50,8 +50,8 @@ function KeywordOption({
   );
 }
 
-// Champ « Mot-clé » : les mots proposés existent tels quels dans les pages
-// publiées, avec le nombre de pages qui les contiennent.
+// Champ « Mot-clé » : chaque mot proposé compte les résultats de toutes ses
+// formes, singulier et pluriel, accents ou non.
 export function KeywordField({
   id,
   value,
@@ -67,7 +67,8 @@ export function KeywordField({
       label="Mot-clé"
       hint={
         <>
-          Par exemple : retraite
+          Par exemple : retraite, ou &quot;personnes âgées&quot; pour
+          l’expression exacte
           <span className={fr.cx("fr-sr-only")}>
             . Choisir un mot proposé lance la recherche.
           </span>
@@ -90,7 +91,7 @@ export function KeywordField({
       footer={
         <HelpBox
           title="Vous ne trouvez pas votre mot ?"
-          text={`Les suggestions reprennent les mots présents dans ${SOURCE_CORPUS[source]}. Essayez une autre forme du mot ou un mot proche.`}
+          text={`Les suggestions reprennent les mots présents dans ${SOURCE_CORPUS[source]}. Accents, majuscules et pluriels ne comptent pas : essayez plutôt un mot proche.`}
           linkLabel="Comprendre la recherche par mot-clé"
           href="/faq"
         />

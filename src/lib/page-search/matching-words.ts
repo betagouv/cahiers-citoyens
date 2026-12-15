@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { cache } from "react";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import { debateWordCounts, wordPageCounts } from "@/db/schema";
 import { highlightedWords, parseKeywordQuery } from "./keyword-query";
 
@@ -15,7 +15,7 @@ async function findMatchingWords(
     Array.from(word.toLowerCase().matchAll(WORD), ([part]) => part),
   );
   const stems = sql`array(select lexeme from unnest(to_tsvector('french_folded', ${words.join(" ")})))`;
-  const db = getDatabase();
+  const db = getSearchDatabase();
   const rows = await db
     .select({ word: wordPageCounts.word })
     .from(wordPageCounts)

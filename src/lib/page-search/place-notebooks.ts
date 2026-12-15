@@ -1,6 +1,6 @@
 import { asc, eq, sql } from "drizzle-orm";
 import { cache } from "react";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import { notebooks, pages } from "@/db/schema";
 import { containsKeyword } from "./count-pages";
 import type { PlaceCodes } from "./place-codes";
@@ -54,7 +54,7 @@ async function listNotebooks(
     keyword === ""
       ? sql<number>`count(*)::int`
       : sql<number>`(count(*) filter (where ${containsKeyword(keyword)}))::int`;
-  const rows = await getDatabase()
+  const rows = await getSearchDatabase()
     .select({
       id: notebooks.id,
       pageCount,
