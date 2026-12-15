@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pageSearchMetadata } from "./page-search-metadata";
 import { resolvePlaceForRequest } from "./resolve-place";
 
+vi.mock("@/lib/page-search/searched-keyword", () => ({
+  searchedKeyword: async (keyword: string, exact: boolean) =>
+    keyword === "educaton" && !exact ? "éducation" : keyword,
+}));
 vi.mock("./resolve-place", () => ({ resolvePlaceForRequest: vi.fn() }));
 
 const found = {
@@ -24,6 +28,7 @@ describe("pageSearchMetadata", () => {
       pageSearchMetadata({
         place: "71106",
         keyword: "",
+        exact: false,
         source: "all",
         pageIndex: 1,
         notebookId: "",
@@ -51,6 +56,7 @@ describe("pageSearchMetadata", () => {
     const metadata = await pageSearchMetadata({
       place: "01039",
       keyword: "",
+      exact: false,
       source: "all",
       pageIndex: 1,
       notebookId: "",
@@ -66,6 +72,7 @@ describe("pageSearchMetadata", () => {
     const metadata = await pageSearchMetadata({
       place: "71106",
       keyword: "retraite",
+      exact: false,
       source: "all",
       pageIndex: 2,
       notebookId: "",
@@ -76,10 +83,29 @@ describe("pageSearchMetadata", () => {
     expect(metadata.robots).toEqual({ index: false, follow: true });
   });
 
+  it("titre une recherche corrigée par le mot cherché", async () => {
+    const search = {
+      place: "71106",
+      keyword: "educaton",
+      source: "all",
+      pageIndex: 1,
+      notebookId: "",
+      display: "single",
+    } as const;
+
+    const corrected = await pageSearchMetadata({ ...search, exact: false });
+    const exact = await pageSearchMetadata({ ...search, exact: true });
+
+    expect(corrected.title).toBe("« éducation » à Charolles (71)");
+    expect(corrected.description).toContain("contiennent « éducation »");
+    expect(exact.title).toBe("« educaton » à Charolles (71)");
+  });
+
   it("n'indexe pas les pages d'un seul cahier de la commune", async () => {
     const metadata = await pageSearchMetadata({
       place: "71106",
       keyword: "",
+      exact: false,
       source: "all",
       pageIndex: 1,
       notebookId: "CC_A",
@@ -93,6 +119,7 @@ describe("pageSearchMetadata", () => {
     const metadata = await pageSearchMetadata({
       place: "71106",
       keyword: "",
+      exact: false,
       source: "all",
       pageIndex: 1,
       notebookId: "",
@@ -111,6 +138,7 @@ describe("pageSearchMetadata", () => {
     const metadata = await pageSearchMetadata({
       place: "zzz",
       keyword: "",
+      exact: false,
       source: "all",
       pageIndex: 1,
       notebookId: "",

@@ -34,6 +34,7 @@ function render(place: ResolvedPlace | undefined, pageIndex = 1) {
       place={place}
       placeCode={place === undefined ? "" : "71106"}
       keyword="retr"
+      typed={{ keyword: "retr", exact: false }}
       pageIndex={pageIndex}
     />,
   );

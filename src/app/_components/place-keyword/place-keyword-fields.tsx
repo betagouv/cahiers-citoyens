@@ -9,6 +9,7 @@ import { KeywordField } from "./keyword-field";
 import { PlaceField } from "./place-field";
 import { SourceField } from "./source-field";
 import { SubmitButton } from "./submit-button";
+import { useHydrated } from "./use-hydrated";
 import { usePageCount } from "./use-page-count";
 import { useWordSuggestions } from "./use-word-suggestions";
 
@@ -19,6 +20,8 @@ interface PlaceKeywordFieldsProps {
   initialPlaceText: string;
   initialKeyword: string;
   initialSource: SearchSource;
+  // `?exact=1` : le mot-clé affiché est cherché tel quel, sans correction.
+  initialExact?: boolean;
 }
 
 // Les champs lieu, mot-clé et source, et le bouton, qui annonce le nombre de pages à voir : celles
@@ -28,12 +31,13 @@ interface FieldValues {
   placeText: string;
   keyword: string;
   chosenWord: string | null;
+  exact: boolean;
 }
 
 // Les mots proposés pour la saisie, et le nombre de résultats annoncé par le
 // bouton : ceux du mot-clé quand c'est un mot entier, sinon ceux du lieu.
 function useSuggestionsAndCount(
-  { place, placeText, keyword, chosenWord }: FieldValues,
+  { place, placeText, keyword, chosenWord, exact }: FieldValues,
   source: SearchSource,
 ) {
   const words = useWordSuggestions(keyword, place?.code, source);
@@ -47,6 +51,7 @@ function useSuggestionsAndCount(
     placeText,
     knownWord ? keyword : "",
     source,
+    exact,
   );
   return { words, count };
 }
@@ -133,6 +138,7 @@ export function PlaceKeywordFields({
   initialPlaceText,
   initialKeyword,
   initialSource,
+  initialExact = false,
 }: PlaceKeywordFieldsProps) {
   const { place, placeText, onTextChange, onSelect } = usePlace(
     initialPlace,
@@ -147,10 +153,12 @@ export function PlaceKeywordFields({
     setKeyword,
     initialSource,
   });
-  const { words, count } = useSuggestionsAndCount(
-    { place, placeText, keyword, chosenWord },
-    source,
-  );
+  // Changer de lieu ou de source garde la recherche exacte ; saisir un autre
+  // mot-clé l'abandonne. Sans JavaScript, rien ne suit la saisie : le champ
+  // caché n'existe pas, et la recherche repart avec la correction.
+  const exact = useHydrated() && initialExact && keyword === initialKeyword;
+  const values = { place, placeText, keyword, chosenWord, exact };
+  const { words, count } = useSuggestionsAndCount(values, source);
   return (
     <>
       <div className="xl:min-w-60 xl:flex-1">
@@ -182,6 +190,7 @@ export function PlaceKeywordFields({
           onChange={actions.changeSource}
         />
       </div>
+      {exact && <input type="hidden" name="exact" value="1" />}
       <SubmitButton count={count} source={source} />
     </>
   );

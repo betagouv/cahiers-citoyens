@@ -110,3 +110,21 @@ export function highlightedWords({ terms }: KeywordQuery): string[] {
   );
   return significant(words, false);
 }
+
+// Les passages entre guillemets, découpés comme par `splitQuotes`, ou un mot.
+const QUOTED_OR_WORD = new RegExp(
+  `["“«][^"”»]*(?:["”»]|$)|${WORD.source}`,
+  "gu",
+);
+
+// La saisie où chaque mot hors guillemets de `replacements` est remplacé, le
+// reste inchangé : espaces, ponctuation, mots vides et expressions.
+export function replaceWords(
+  input: string,
+  replacements: ReadonlyMap<string, string>,
+): string {
+  return input.replace(
+    QUOTED_OR_WORD,
+    (found) => replacements.get(found) ?? found,
+  );
+}

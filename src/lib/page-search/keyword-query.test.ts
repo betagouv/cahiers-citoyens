@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { highlightedWords, parseKeywordQuery } from "./keyword-query";
+import {
+  highlightedWords,
+  parseKeywordQuery,
+  replaceWords,
+} from "./keyword-query";
 
 function terms(input: string) {
   return parseKeywordQuery(input).terms;
@@ -85,5 +89,32 @@ describe("highlightedWords", () => {
       "de",
       "la",
     ]);
+  });
+});
+
+describe("replaceWords", () => {
+  const replacements = new Map([
+    ["educaton", "éducation"],
+    ["retrite", "retraite"],
+  ]);
+
+  it("remplace les mots à leur place et garde le reste de la saisie", () => {
+    expect(replaceWords("l'educaton, la  retrite et l'eau", replacements)).toBe(
+      "l'éducation, la  retraite et l'eau",
+    );
+  });
+
+  it("ne touche ni aux expressions ni aux mots composés", () => {
+    for (const keyword of [
+      '"educaton"',
+      "« educaton populaire »",
+      "“educaton",
+      "anti-educaton",
+    ]) {
+      expect(replaceWords(`${keyword}`, replacements)).toBe(keyword);
+    }
+    expect(replaceWords('educaton "retrite" retrite', replacements)).toBe(
+      'éducation "retrite" retraite',
+    );
   });
 });

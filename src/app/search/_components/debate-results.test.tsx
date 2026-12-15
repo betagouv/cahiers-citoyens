@@ -55,7 +55,12 @@ describe("DebateResults", () => {
     vi.mocked(listContributions).mockResolvedValue([hit]);
 
     const html = await renderToHtml(
-      <DebateResults place={doubs} keyword="médecins" pageIndex={2} />,
+      <DebateResults
+        place={doubs}
+        keyword="médecins"
+        typed={{ keyword: "médecins", exact: false }}
+        pageIndex={2}
+      />,
     );
 
     expect(listContributions).toHaveBeenCalledWith(doubs.codes, "médecins", 2);
@@ -98,7 +103,12 @@ describe("DebateResults", () => {
     ]);
 
     const html = await renderToHtml(
-      <DebateResults place={undefined} keyword="" pageIndex={1} />,
+      <DebateResults
+        place={undefined}
+        keyword=""
+        typed={{ keyword: "", exact: false }}
+        pageIndex={1}
+      />,
     );
 
     expect(html).toContain("1 contribution du Grand Débat");
@@ -118,6 +128,7 @@ describe("DebateResults", () => {
       <DebateResults
         place={doubs}
         keyword="revoir"
+        typed={{ keyword: "revoir", exact: false }}
         pageIndex={1}
         notice="Aucune page des cahiers publiés ne contient « revoir »."
       />,
@@ -135,7 +146,12 @@ describe("DebateResults", () => {
     ]);
 
     const html = await renderToHtml(
-      <DebateResults place={doubs} keyword="" pageIndex={1} />,
+      <DebateResults
+        place={doubs}
+        keyword=""
+        typed={{ keyword: "", exact: false }}
+        pageIndex={1}
+      />,
     );
 
     expect(html).toContain(">Département (25)</a>");
@@ -146,7 +162,12 @@ describe("DebateResults", () => {
     vi.mocked(listContributions).mockResolvedValue([]);
 
     const html = await renderToHtml(
-      <DebateResults place={doubs} keyword="eau" pageIndex={9} />,
+      <DebateResults
+        place={doubs}
+        keyword="eau"
+        typed={{ keyword: "eau", exact: false }}
+        pageIndex={9}
+      />,
     );
 
     expect(html).toContain("Cette page de résultats n’existe pas.");
@@ -161,7 +182,12 @@ describe("DebateResults", () => {
     vi.mocked(listContributions).mockResolvedValue([]);
 
     const html = await renderToHtml(
-      <DebateResults place={doubs} keyword="xyz" pageIndex={1} />,
+      <DebateResults
+        place={doubs}
+        keyword="xyz"
+        typed={{ keyword: "xyz", exact: false }}
+        pageIndex={1}
+      />,
     );
 
     expect(html).toContain(
@@ -177,7 +203,11 @@ describe("DebatePreview", () => {
     vi.mocked(listContributions).mockResolvedValue([hit]);
 
     const html = await renderToHtml(
-      <DebatePreview place={undefined} keyword="médecins" />,
+      <DebatePreview
+        place={undefined}
+        keyword="médecins"
+        typed={{ keyword: "médecins", exact: false }}
+      />,
     );
 
     expect(listContributions).toHaveBeenCalledWith(undefined, "médecins", 1, 3);
@@ -193,7 +223,11 @@ describe("DebatePreview", () => {
     vi.mocked(listContributions).mockResolvedValue([]);
 
     const html = await renderToHtml(
-      <DebatePreview place={doubs} keyword="xyz" />,
+      <DebatePreview
+        place={doubs}
+        keyword="xyz"
+        typed={{ keyword: "xyz", exact: false }}
+      />,
     );
 
     expect(html).toContain("Aucune contribution du Grand Débat");

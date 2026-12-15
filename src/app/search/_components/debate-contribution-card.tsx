@@ -124,14 +124,10 @@ function Origin({ hit }: { hit: DebateHit }) {
         {hit.departmentCode !== null && (
           <>
             <Link
-              href={pageSearchHref(
-                hit.departmentCode,
-                "",
-                1,
-                "",
-                "single",
-                "debate",
-              )}
+              href={pageSearchHref({
+                place: hit.departmentCode,
+                source: "debate",
+              })}
               className={grey}
             >
               {hit.departmentName ?? "Département"} ({hit.departmentCode})

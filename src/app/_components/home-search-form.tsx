@@ -9,6 +9,7 @@ interface HomeSearchFormProps {
   initialPlaceText?: string;
   initialKeyword?: string;
   initialSource?: SearchSource;
+  initialExact?: boolean;
 }
 
 // Un vrai formulaire GET vers `/search` : sans JavaScript, il envoie le lieu
@@ -21,6 +22,7 @@ export function HomeSearchForm({
   initialPlaceText = "",
   initialKeyword = "",
   initialSource = "all",
+  initialExact = false,
 }: HomeSearchFormProps) {
   return (
     <Form
@@ -35,6 +37,7 @@ export function HomeSearchForm({
         initialPlaceText={initialPlaceText}
         initialKeyword={initialKeyword}
         initialSource={initialSource}
+        initialExact={initialExact}
       />
     </Form>
   );

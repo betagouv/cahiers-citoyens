@@ -2,6 +2,7 @@ import { fr } from "@codegouvfr/react-dsfr";
 import type { PlaceNotebook } from "@/lib/page-search/place-notebooks";
 import {
   type ReaderDisplay,
+  type TypedKeyword,
   pageSearchHref,
 } from "@/lib/page-search/search-params";
 import type { SearchSource } from "@/lib/page-search/search-source";
@@ -17,9 +18,14 @@ function pagesLabel(count: number): string {
   return count === 1 ? "1 page" : `${count} pages`;
 }
 
-function exportHref(placeCode: string, keyword: string, notebookId: string) {
+function exportHref(
+  placeCode: string,
+  { keyword, exact }: TypedKeyword,
+  notebookId: string,
+) {
   const params = new URLSearchParams({ place: placeCode });
   if (keyword !== "") params.set("q", keyword);
+  if (keyword !== "" && exact) params.set("exact", "1");
   if (notebookId !== "") params.set("notebook", notebookId);
   return `/search/export?${params}`;
 }
@@ -28,12 +34,12 @@ function exportHref(placeCode: string, keyword: string, notebookId: string) {
 export function ResultsHeader({
   title,
   placeCode,
-  keyword,
+  typed,
   selected,
 }: {
   title: string;
   placeCode: string;
-  keyword: string;
+  typed: TypedKeyword;
   selected: string;
 }) {
   return (
@@ -44,7 +50,7 @@ export function ResultsHeader({
       <div className="flex gap-2">
         <ShareButton title={title} />
         <a
-          href={exportHref(placeCode, keyword, selected)}
+          href={exportHref(placeCode, typed, selected)}
           className={fr.cx("fr-btn", "fr-btn--tertiary")}
           rel="nofollow"
           download
@@ -67,27 +73,36 @@ export function ResultsFilter({
   notebooks,
   selected,
   placeCode,
-  keyword,
+  typed,
   display,
   source,
 }: {
   notebooks: readonly PlaceNotebook[];
   selected: string;
   placeCode: string;
-  keyword: string;
+  typed: TypedKeyword;
   display: ReaderDisplay;
   source: SearchSource;
 }) {
   const withPages = notebooks.filter((notebook) => notebook.pageCount > 0);
+  function href(notebookId: string, shownAs: ReaderDisplay): string {
+    return pageSearchHref({
+      ...typed,
+      place: placeCode,
+      source,
+      notebookId,
+      display: shownAs,
+    });
+  }
   const items = [
     {
       label: "Tous les cahiers",
-      href: pageSearchHref(placeCode, keyword, 1, "", display, source),
+      href: href("", display),
       current: selected === "",
     },
     ...withPages.map((notebook) => ({
       label: `${notebook.label} (${pagesLabel(notebook.pageCount)})`,
-      href: pageSearchHref(placeCode, keyword, 1, notebook.id, display, source),
+      href: href(notebook.id, display),
       current: notebook.id === selected,
     })),
   ];
@@ -101,22 +116,8 @@ export function ResultsFilter({
       <DisplayControl
         current={display}
         hrefs={{
-          single: pageSearchHref(
-            placeCode,
-            keyword,
-            1,
-            selected,
-            "single",
-            source,
-          ),
-          continuous: pageSearchHref(
-            placeCode,
-            keyword,
-            1,
-            selected,
-            "continuous",
-            source,
-          ),
+          single: href(selected, "single"),
+          continuous: href(selected, "continuous"),
         }}
       />
     </div>

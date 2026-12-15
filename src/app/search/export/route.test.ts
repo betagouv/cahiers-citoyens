@@ -4,6 +4,10 @@ import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
 import { listReaderPages } from "@/lib/page-search/reader-pages";
 import { GET } from "./route";
 
+vi.mock("@/lib/page-search/searched-keyword", () => ({
+  searchedKeyword: async (keyword: string, exact: boolean) =>
+    keyword === "educaton" && !exact ? "éducation" : keyword,
+}));
 vi.mock("@/lib/page-search/find-place", () => ({ findPlace: vi.fn() }));
 vi.mock("@/lib/page-search/place-notebooks", async (importOriginal) => ({
   ...(await importOriginal<
@@ -106,4 +110,20 @@ it("répond 404 pour un lieu inconnu", async () => {
 
   expect(response.status).toBe(404);
   expect(listReaderPages).not.toHaveBeenCalled();
+});
+
+it("exporte les pages du mot corrigé, ou de la saisie avec `exact=1`", async () => {
+  await get("place=25462&q=educaton");
+  expect(listReaderPages).toHaveBeenLastCalledWith({
+    place: pontarlier,
+    keyword: "éducation",
+    notebookId: "",
+  });
+
+  await get("place=25462&q=educaton&exact=1");
+  expect(listReaderPages).toHaveBeenLastCalledWith({
+    place: pontarlier,
+    keyword: "educaton",
+    notebookId: "",
+  });
 });

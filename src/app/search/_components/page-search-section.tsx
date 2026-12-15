@@ -4,12 +4,15 @@ import { HomeSearchForm } from "@/app/_components/home-search-form";
 import type { ResolvedPlace } from "@/lib/page-search/find-place";
 import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
 import { formatPlaceCodes } from "@/lib/page-search/place-codes";
+import type { SelectedPlace } from "@/lib/page-search/place-label";
 import {
   type DepartmentCrumb,
   searchBreadcrumb,
 } from "@/lib/page-search/search-breadcrumb";
 import type { PageSearch } from "@/lib/page-search/search-params";
+import { searchedKeyword } from "@/lib/page-search/searched-keyword";
 import { onlyInDebate } from "@/lib/debate-search/only-in-debate";
+import { CorrectionNotice } from "./correction-notice";
 import { DebatePreview, DebateResults } from "./debate-results";
 import { PlaceResults } from "./place-results";
 import { PageResults } from "./page-results";
@@ -34,6 +37,16 @@ async function municipalityDepartment(
   return { name: first.departmentName, code: first.departmentCode };
 }
 
+// Le lieu reconnu, tel que le formulaire le préremplit.
+function selectedPlace(place: ResolvedPlace | undefined): SelectedPlace | null {
+  if (place === undefined) return null;
+  return {
+    code: formatPlaceCodes(place.codes),
+    label: place.label,
+    pageCount: place.pageCount,
+  };
+}
+
 // Sous le titre des contributions, quand aucune page ne contient le mot.
 function notebooksNotice(keyword: string, placeLabel: string | undefined) {
   const where = placeLabel === undefined ? "" : ` de ${placeLabel}`;
@@ -43,23 +56,25 @@ function notebooksNotice(keyword: string, placeLabel: string | undefined) {
 async function Results({
   place,
   search,
+  keyword,
 }: {
   place: ResolvedPlace | undefined;
   search: PageSearch;
+  // Le mot cherché : la saisie de `search`, ou sa correction.
+  keyword: string;
 }) {
+  const typed = { keyword: search.keyword, exact: search.exact };
   const debateFirst =
-    search.source === "all" &&
-    (await onlyInDebate(place?.codes, search.keyword));
+    search.source === "all" && (await onlyInDebate(place?.codes, keyword));
   if (search.source === "debate" || debateFirst) {
     return (
       <DebateResults
         place={place}
-        keyword={search.keyword}
+        keyword={keyword}
+        typed={typed}
         pageIndex={search.pageIndex}
         notice={
-          debateFirst
-            ? notebooksNotice(search.keyword, place?.displayName)
-            : undefined
+          debateFirst ? notebooksNotice(keyword, place?.displayName) : undefined
         }
       />
     );
@@ -69,14 +84,16 @@ async function Results({
       {place === undefined ? (
         <PageResults
           place={place}
-          keyword={search.keyword}
+          keyword={keyword}
+          typed={typed}
           pageIndex={search.pageIndex}
           source={search.source}
         />
       ) : (
         <PlaceResults
           place={place}
-          keyword={search.keyword}
+          keyword={keyword}
+          typed={typed}
           pageIndex={search.pageIndex}
           notebookId={search.notebookId}
           display={search.display}
@@ -84,7 +101,7 @@ async function Results({
         />
       )}
       {search.source === "all" && (
-        <DebatePreview place={place} keyword={search.keyword} />
+        <DebatePreview place={place} keyword={keyword} typed={typed} />
       )}
     </>
   );
@@ -93,9 +110,12 @@ async function Results({
 // Recherche par lieu et mot-clé : le bandeau et son formulaire prérempli,
 // puis les pages d'un lieu dans le lecteur, en liste sans lieu.
 export async function PageSearchSection({ search }: { search: PageSearch }) {
-  const resolution = await resolvePlaceForRequest(search.place);
+  const [resolution, keyword] = await Promise.all([
+    resolvePlaceForRequest(search.place),
+    searchedKeyword(search.keyword, search.exact),
+  ]);
   const place = resolution.status === "found" ? resolution.place : undefined;
-  const department = await municipalityDepartment(place, search.keyword);
+  const department = await municipalityDepartment(place, keyword);
   const searching =
     place !== undefined ||
     (resolution.status === "none" && search.keyword !== "");
@@ -106,20 +126,13 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
             propre à la recherche, les champs gardent les valeurs de la visite
             précédente au lieu de celles de l'URL. */}
         <HomeSearchForm
-          key={`${search.place}|${search.keyword}|${search.source}`}
+          key={`${search.place}|${search.keyword}|${search.source}|${search.exact}`}
           id="search-pages"
-          initialPlace={
-            place === undefined
-              ? null
-              : {
-                  code: formatPlaceCodes(place.codes),
-                  label: place.label,
-                  pageCount: place.pageCount,
-                }
-          }
+          initialPlace={selectedPlace(place)}
           initialPlaceText={search.place}
           initialKeyword={search.keyword}
           initialSource={search.source}
+          initialExact={search.exact}
         />
       </SearchBanner>
       <div className="fr-container fr-pt-4w fr-pb-7w">
@@ -138,12 +151,15 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
             cahiers qui y correspondent.
           </p>
         )}
+        {searching && keyword !== search.keyword && (
+          <CorrectionNotice search={search} correction={keyword} />
+        )}
         {searching && (
           <Suspense
-            key={`${search.place}|${search.keyword}|${search.source}|${search.notebookId}|${search.display}|${search.pageIndex}`}
+            key={`${search.place}|${search.keyword}|${search.exact}|${search.source}|${search.notebookId}|${search.display}|${search.pageIndex}`}
             fallback={<p role="status">Recherche en cours…</p>}
           >
-            <Results place={place} search={search} />
+            <Results place={place} search={search} keyword={keyword} />
           </Suspense>
         )}
       </div>

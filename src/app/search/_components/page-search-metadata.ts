@@ -4,6 +4,7 @@ import {
   searchTitle,
 } from "@/lib/page-search/results-summary";
 import type { PageSearch } from "@/lib/page-search/search-params";
+import { searchedKeyword } from "@/lib/page-search/searched-keyword";
 import { resolvePlaceForRequest } from "./resolve-place";
 
 // Titre et description propres à chaque recherche. Les pages d'un lieu sont
@@ -13,7 +14,10 @@ import { resolvePlaceForRequest } from "./resolve-place";
 export async function pageSearchMetadata(
   search: PageSearch,
 ): Promise<Metadata> {
-  const resolution = await resolvePlaceForRequest(search.place);
+  const [resolution, keyword] = await Promise.all([
+    resolvePlaceForRequest(search.place),
+    searchedKeyword(search.keyword, search.exact),
+  ]);
   const label =
     resolution.status === "found" ? resolution.place.displayName : undefined;
   const indexable =
@@ -22,8 +26,8 @@ export async function pageSearchMetadata(
     search.notebookId === "" &&
     search.display === "single";
   return {
-    title: searchTitle(search.keyword, label, search.pageIndex),
-    description: searchDescription(search.keyword, label),
+    title: searchTitle(keyword, label, search.pageIndex),
+    description: searchDescription(keyword, label),
     robots: indexable ? undefined : { index: false, follow: true },
   };
 }

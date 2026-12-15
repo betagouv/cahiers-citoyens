@@ -12,7 +12,10 @@ import {
 import type { ResolvedPlace } from "@/lib/page-search/find-place";
 import { matchingWords } from "@/lib/page-search/matching-words";
 import { formatPlaceCodes } from "@/lib/page-search/place-codes";
-import { pageSearchHref } from "@/lib/page-search/search-params";
+import {
+  type TypedKeyword,
+  pageSearchHref,
+} from "@/lib/page-search/search-params";
 import { DebateContributionCard } from "./debate-contribution-card";
 
 // Contributions montrées sous les cahiers, avant le lien vers toutes.
@@ -21,6 +24,7 @@ export const DEBATE_PREVIEW_SIZE = 3;
 interface DebateResultsProps {
   place: ResolvedPlace | undefined;
   keyword: string;
+  typed: TypedKeyword;
   pageIndex: number;
   // Une phrase sous le titre, par exemple sur les cahiers.
   notice?: string;
@@ -28,11 +32,16 @@ interface DebateResultsProps {
 
 function debateHref(
   place: ResolvedPlace | undefined,
-  keyword: string,
+  typed: TypedKeyword,
   page: number,
 ): string {
   const placeCode = place === undefined ? "" : formatPlaceCodes(place.codes);
-  return pageSearchHref(placeCode, keyword, page, "", "single", "debate");
+  return pageSearchHref({
+    ...typed,
+    place: placeCode,
+    source: "debate",
+    pageIndex: page,
+  });
 }
 
 function CardList({
@@ -58,6 +67,7 @@ function CardList({
 export async function DebateResults({
   place,
   keyword,
+  typed,
   pageIndex,
   notice,
 }: DebateResultsProps) {
@@ -76,7 +86,7 @@ export async function DebateResults({
       {total > 0 && hits.length === 0 && (
         <p>
           Cette page de résultats n’existe pas.{" "}
-          <Link href={debateHref(place, keyword, 1)}>
+          <Link href={debateHref(place, typed, 1)}>
             Revenir à la première page
           </Link>
         </p>
@@ -98,7 +108,7 @@ export async function DebateResults({
             defaultPage={pageIndex}
             showFirstLast
             getPageLinkProps={(page) => ({
-              href: debateHref(place, keyword, page),
+              href: debateHref(place, typed, page),
             })}
           />
         </div>
@@ -112,6 +122,7 @@ export async function DebateResults({
 export async function DebatePreview({
   place,
   keyword,
+  typed,
 }: Omit<DebateResultsProps, "pageIndex" | "notice">) {
   const [total, hits, words] = await Promise.all([
     countContributions(place?.codes, keyword),
@@ -131,7 +142,7 @@ export async function DebatePreview({
       {total > hits.length && (
         <p className="fr-mt-3w">
           <Link
-            href={debateHref(place, keyword, 1)}
+            href={debateHref(place, typed, 1)}
             className={fr.cx(
               "fr-link",
               "fr-icon-arrow-right-line",
