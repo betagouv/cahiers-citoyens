@@ -55,6 +55,30 @@ Sur un corpus réduit, sans les contributions du Grand Débat, aucun mot n'est a
 
 La recherche des mots proches (`similar-words.ts`) passe par l'opérateur `%` de `pg_trgm`, seul à utiliser les index. Son seuil est un réglage de connexion : `set local`, dans une transaction, évite de le laisser à la requête suivante du pool. Temps médian mesuré en local : 5 ms par mot, 12 ms au 95e centile.
 
+## Filtres du Grand Débat
+
+Quand la source est « Grand Débat », la recherche se restreint par thème (`?theme=`) et par format (`?format=`), une valeur chacun. `src/lib/debate-search/debate-filters.ts` associe les valeurs de l'URL à celles de la base ; des liens partagés les portent, elles ne se renomment pas. Une valeur inconnue est ignorée.
+
+- **Thème** : celui du formulaire, ou un de ceux que liste le compte rendu (`debate_meeting_reports.themes`). Un compte rendu sans thème ne sort d'aucun filtre par thème.
+- **Format** : contribution libre (`online_contribution`) ou compte rendu de réunion locale (`local_meeting_report`). Le questionnaire rapide n'est pas proposé : aucun n'est importé.
+
+`matchesDebateFilters` (`debate-in.ts`) est la seule condition SQL ; la liste et le compte la partagent. Les suggestions de mots gardent le nombre de toutes les contributions du lieu ; le bouton, lui, compte avec les filtres.
+
+Thème et format n'ont pas de sens hors du Grand Débat. `parsePageSearch` les écarte d'une autre source et lève `filtersRemoved`, d'où l'avis de la page. Le formulaire et le tag de la source les laissent donc exprès dans l'URL quand on quitte le Grand Débat ; les liens de la page suivante ne les portent plus.
+
+### Temps
+
+Mesures `explain analyze` du 15 décembre 2026 en local, 576 812 contributions, médiane de trois passages, en millisecondes. Thème : « L'organisation de l'État et des services publics ».
+
+| Recherche         | Compte | Compte, thème | Liste | Liste, thème |
+| ----------------- | ------ | ------------- | ----- | ------------ |
+| « éducation »     | 523    | 254           | 557   | 304          |
+| « hôpital »       | 108    | 115           | 139   | 142          |
+| « éducation », 42 | 12     | 13            | 17    | 15           |
+| « hôpital », 42   | 5      | 7             | 7     | 8            |
+
+Le filtre n'ajoute rien de sensible : pas d'index de plus. À froid, une recherche dans toute la France peut prendre environ 2 s, avec ou sans filtre.
+
 ## Structures
 
 | Objet                                                                                                    | Contenu                                                                       | Sert                                      |
@@ -105,7 +129,7 @@ Toutes en `GET`, cacheables (`Cache-Control: public, max-age=60, s-maxage=300, s
 
 - `/api/suggestions/places?q=Char` : 8 lieux au plus ;
 - `/api/suggestions/words?q=retr&place=71106` : 8 mots au plus, `place` facultatif ;
-- `/api/pages/count?place=71106&q=retraite` : `{ "pageCount": 7 }`, mot-clé corrigé sauf avec `exact=1`.
+- `/api/pages/count?place=71106&q=retraite` : `{ "pageCount": 7, "contributionCount": 40 }`, mot-clé corrigé sauf avec `exact=1` ; `source=debate` accepte `theme` et `format`.
 
 Le navigateur attend 150 ms après la dernière frappe et abandonne la requête précédente (`AbortController`).
 
@@ -113,4 +137,4 @@ Le navigateur attend 150 ms après la dernière frappe et abandonne la requête 
 
 `/search` distingue deux recherches par la présence de `place` dans l'URL, même vide : le formulaire lieu et mot-clé l'envoie toujours, la barre de recherche de l'en-tête (question en langage courant, réponse rédigée par Albert) n'envoie que `q`. `place` accepte un code INSEE, un ou plusieurs codes de département séparés par des virgules (`areaHref`), ou le texte saisi sans JavaScript, interprété par la première suggestion. 20 pages par page de résultats, dans l'ordre des cahiers ; extrait surligné par `ts_headline('french_folded', …)`, qui marque toutes les formes du mot-clé.
 
-Une page de lieu (`/search?place=25`) est indexable ; une recherche par mot-clé est en `noindex, follow`.
+Une page de lieu (`/search?place=25`) est indexable ; une recherche par mot-clé, par thème ou par format est en `noindex, follow`.

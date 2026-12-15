@@ -34,6 +34,10 @@ const contribution = [
   "2019-02-14 10:00:00",
 ];
 
+// La condition que le compte et la liste partagent.
+const FILTERED =
+  '("debate_contributions"."form_id" in (select id from "debate_forms" where theme = $1) or exists (select 1 from "debate_meeting_reports" where contribution_id = "debate_contributions"."id" and $2 = any(themes))) and "debate_contributions"."form_id" in (select id from "debate_forms" where kind = $3)';
+
 describe("countContributions", () => {
   it("compte les contributions visibles d'un département qui contiennent le mot", async () => {
     fake.reply([[4]]);
@@ -69,6 +73,23 @@ describe("countContributions", () => {
     await countContributions(undefined, "médecin");
 
     expect(query(0).params).toEqual(["médecin"]);
+  });
+
+  it("filtre par thème du formulaire ou du compte rendu, et par format", async () => {
+    fake.reply([[1]]);
+
+    await countContributions(undefined, "", {
+      theme: "ecological_transition",
+      format: "local_meeting_report",
+    });
+
+    const { sql, params } = query(0);
+    expect(sql).toContain(FILTERED);
+    expect(params).toEqual([
+      "ecological_transition",
+      "ecological_transition",
+      "local_meeting_report",
+    ]);
   });
 });
 
@@ -147,7 +168,7 @@ describe("listContributions", () => {
       ],
     ]);
 
-    const hits = await listContributions(undefined, "", 1, 3);
+    const hits = await listContributions(undefined, "", 1, { pageSize: 3 });
 
     expect(hits.map(({ themes }) => themes)).toEqual([
       ["ecological_transition", "taxes_and_public_spending"],
@@ -155,6 +176,18 @@ describe("listContributions", () => {
     ]);
     expect(hits.map(({ answers }) => answers)).toEqual([[], []]);
     expect(query(0).params.at(-1)).toBe(3);
+  });
+
+  it("filtre comme le compte, dix par page", async () => {
+    fake.reply([]);
+
+    await listContributions(undefined, "", 2, {
+      theme: "ecological_transition",
+      format: "local_meeting_report",
+    });
+
+    expect(query(0).sql).toContain(FILTERED);
+    expect(query(0).params.slice(-2)).toEqual([10, 10]);
   });
 
   it("ne lit pas les réponses d'une page vide", async () => {

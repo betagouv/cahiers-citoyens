@@ -29,7 +29,7 @@ it("compte les pages et les contributions d'un lieu et d'un mot-clé", async () 
   const response = await get("place=71106&q=%20retraite%20");
 
   expect(countPages).toHaveBeenCalledWith(charolles, "retraite");
-  expect(countContributions).toHaveBeenCalledWith(charolles, "retraite");
+  expect(countContributions).toHaveBeenCalledWith(charolles, "retraite", {});
   expect(response.headers.get("cache-control")).toContain("s-maxage=300");
   await expect(response.json()).resolves.toEqual({
     pageCount: 7,
@@ -47,7 +47,25 @@ it("ne compte que la source choisie", async () => {
     { pageCount: 0, contributionCount: 40 },
   );
   expect(countPages).toHaveBeenCalledOnce();
-  expect(countContributions).toHaveBeenCalledWith(undefined, "retraite");
+  expect(countContributions).toHaveBeenCalledWith(undefined, "retraite", {});
+});
+
+it("filtre les contributions par thème et format, pour le seul Grand Débat", async () => {
+  const query =
+    "q=retraite&theme=transition-ecologique&format=contribution-libre";
+
+  await get(`${query}&source=debate`);
+  expect(countContributions).toHaveBeenLastCalledWith(undefined, "retraite", {
+    theme: "ecological_transition",
+    format: "online_contribution",
+  });
+
+  await get(query);
+  expect(countContributions).toHaveBeenLastCalledWith(
+    undefined,
+    "retraite",
+    {},
+  );
 });
 
 it("ne compte pas toutes les contributions de France sans lieu ni mot", async () => {
@@ -69,7 +87,7 @@ it("compte le mot corrigé, ou la saisie avec `exact=1`", async () => {
   await get("q=educaton");
 
   expect(countPages).toHaveBeenCalledWith(undefined, "éducation");
-  expect(countContributions).toHaveBeenCalledWith(undefined, "éducation");
+  expect(countContributions).toHaveBeenCalledWith(undefined, "éducation", {});
 
   await get("q=educaton&exact=1");
   expect(countPages).toHaveBeenLastCalledWith(undefined, "educaton");

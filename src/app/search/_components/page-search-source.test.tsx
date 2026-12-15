@@ -110,6 +110,63 @@ describe("PageSearchSection, selon la source", () => {
   });
 });
 
+describe("PageSearchSection, filtres actifs", () => {
+  const loire = {
+    status: "found",
+    place: {
+      codes: { kind: "departments", codes: ["42"] },
+      label: "Loire (42)",
+      displayName: "Loire (42)",
+      pageCount: 0,
+    },
+  } as const;
+
+  it("montre les quatre critères au-dessus des résultats, le lieu par son code", async () => {
+    vi.mocked(resolvePlaceForRequest).mockResolvedValue(loire);
+
+    const html = await renderToHtml(
+      <PageSearchSection
+        search={{
+          ...SEARCH,
+          place: "loire",
+          keyword: "educaton",
+          source: "debate",
+          theme: "state_and_public_services",
+        }}
+      />,
+    );
+
+    expect(html.match(/aria-label="Retirer le filtre [^"]*"/g)).toEqual([
+      'aria-label="Retirer le filtre lieu : Loire (42)"',
+      'aria-label="Retirer le filtre mot-clé : « educaton »"',
+      'aria-label="Retirer le filtre source : Grand Débat"',
+      'aria-label="Retirer le filtre thème : L’organisation de l’État et des services publics"',
+    ]);
+    expect(html).toContain(
+      'href="/search?place=42&amp;q=educaton&amp;source=debate"',
+    );
+    expect(html.indexOf("Filtres actifs")).toBeLessThan(
+      html.indexOf("Débat éducation"),
+    );
+    expect(html).toMatch(/<select[^>]*name="theme"/);
+    expect(html).not.toContain("votre sélection a été retirée");
+  });
+
+  it("dit que thème et format ont été retirés avec la source", async () => {
+    vi.mocked(resolvePlaceForRequest).mockResolvedValue(loire);
+
+    const html = await renderToHtml(
+      <PageSearchSection
+        search={{ ...SEARCH, place: "42", filtersRemoved: true }}
+      />,
+    );
+
+    expect(html).toContain("votre sélection a été retirée");
+    expect(html.match(/Retirer le filtre/g)).toHaveLength(1);
+    expect(html).not.toContain("theme=");
+  });
+});
+
 describe("PageSearchSection, mot-clé corrigé", () => {
   beforeEach(() => {
     vi.mocked(resolvePlaceForRequest).mockResolvedValue({ status: "none" });

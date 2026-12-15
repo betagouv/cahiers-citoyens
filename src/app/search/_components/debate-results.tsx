@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { fr } from "@codegouvfr/react-dsfr";
 import { Pagination } from "@codegouvfr/react-dsfr/Pagination";
+import type { DebateFilters } from "@/lib/debate-search/debate-filters";
 import { debateSummary } from "@/lib/debate-search/labels";
 import { formatNumber } from "@/lib/format";
 import {
@@ -25,6 +26,7 @@ interface DebateResultsProps {
   place: ResolvedPlace | undefined;
   keyword: string;
   typed: TypedKeyword;
+  filters: DebateFilters;
   pageIndex: number;
   // Une phrase sous le titre, par exemple sur les cahiers.
   notice?: string;
@@ -33,6 +35,7 @@ interface DebateResultsProps {
 function debateHref(
   place: ResolvedPlace | undefined,
   typed: TypedKeyword,
+  filters: DebateFilters,
   page: number,
 ): string {
   const placeCode = place === undefined ? "" : formatPlaceCodes(place.codes);
@@ -40,6 +43,7 @@ function debateHref(
     ...typed,
     place: placeCode,
     source: "debate",
+    ...filters,
     pageIndex: page,
   });
 }
@@ -68,25 +72,26 @@ export async function DebateResults({
   place,
   keyword,
   typed,
+  filters,
   pageIndex,
   notice,
 }: DebateResultsProps) {
   const [total, hits, words] = await Promise.all([
-    countContributions(place?.codes, keyword),
-    listContributions(place?.codes, keyword, pageIndex),
+    countContributions(place?.codes, keyword, filters),
+    listContributions(place?.codes, keyword, pageIndex, filters),
     matchingWords(keyword),
   ]);
   const pageCount = Math.max(1, Math.ceil(total / DEBATE_PAGE_SIZE));
   return (
     <section aria-labelledby="results-title">
       <h1 id="results-title" className={fr.cx("fr-h3")}>
-        {debateSummary(total, keyword, place?.displayName)}
+        {debateSummary(total, keyword, place?.displayName, filters)}
       </h1>
       {notice !== undefined && <p>{notice}</p>}
       {total > 0 && hits.length === 0 && (
         <p>
           Cette page de résultats n’existe pas.{" "}
-          <Link href={debateHref(place, typed, 1)}>
+          <Link href={debateHref(place, typed, filters, 1)}>
             Revenir à la première page
           </Link>
         </p>
@@ -108,7 +113,7 @@ export async function DebateResults({
             defaultPage={pageIndex}
             showFirstLast
             getPageLinkProps={(page) => ({
-              href: debateHref(place, typed, page),
+              href: debateHref(place, typed, filters, page),
             })}
           />
         </div>
@@ -123,10 +128,12 @@ export async function DebatePreview({
   place,
   keyword,
   typed,
-}: Omit<DebateResultsProps, "pageIndex" | "notice">) {
+}: Omit<DebateResultsProps, "filters" | "pageIndex" | "notice">) {
   const [total, hits, words] = await Promise.all([
     countContributions(place?.codes, keyword),
-    listContributions(place?.codes, keyword, 1, DEBATE_PREVIEW_SIZE),
+    listContributions(place?.codes, keyword, 1, {
+      pageSize: DEBATE_PREVIEW_SIZE,
+    }),
     matchingWords(keyword),
   ]);
   return (
@@ -142,7 +149,7 @@ export async function DebatePreview({
       {total > hits.length && (
         <p className="fr-mt-3w">
           <Link
-            href={debateHref(place, typed, 1)}
+            href={debateHref(place, typed, {}, 1)}
             className={fr.cx(
               "fr-link",
               "fr-icon-arrow-right-line",

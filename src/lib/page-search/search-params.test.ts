@@ -11,6 +11,7 @@ describe("parsePageSearch", () => {
       pageIndex: 1,
       notebookId: "",
       display: "single",
+      filtersRemoved: false,
     });
     expect(parsePageSearch({ place: [" 71106 ", "25"], page: "3" })).toEqual({
       place: "71106",
@@ -20,6 +21,7 @@ describe("parsePageSearch", () => {
       pageIndex: 3,
       notebookId: "",
       display: "single",
+      filtersRemoved: false,
     });
   });
 
@@ -39,6 +41,38 @@ describe("parsePageSearch", () => {
     expect(parsePageSearch({ place: "25462", source: "x" })).toMatchObject({
       source: "all",
     });
+  });
+
+  it("lit thème et format du Grand Débat, et ignore une valeur inconnue", () => {
+    expect(
+      parsePageSearch({
+        place: "42",
+        source: "debate",
+        theme: "etat-et-services-publics",
+        format: "contribution-libre",
+      }),
+    ).toMatchObject({
+      theme: "state_and_public_services",
+      format: "online_contribution",
+    });
+    expect(
+      parsePageSearch({ place: "42", source: "debate", theme: "x" }),
+    ).toMatchObject({ source: "debate", theme: undefined });
+  });
+
+  it("écarte thème et format d'une autre source, et le signale", () => {
+    for (const source of ["all", "notebooks"]) {
+      const search = parsePageSearch({
+        place: "42",
+        source,
+        theme: "transition-ecologique",
+      });
+      expect(search).toMatchObject({ source, filtersRemoved: true });
+      expect(search?.theme).toBeUndefined();
+    }
+    expect(
+      parsePageSearch({ place: "42", theme: "x", format: "" }),
+    ).toMatchObject({ filtersRemoved: false });
   });
 
   it("ne désactive la correction qu'avec `exact=1`", () => {
@@ -105,6 +139,20 @@ describe("pageSearchHref", () => {
     ).toBe("/search?place=25&q=m%C3%A9decin&source=debate&page=2");
     expect(pageSearchHref({ place: "25", source: "all" })).toBe(
       "/search?place=25",
+    );
+  });
+
+  it("garde le thème et le format", () => {
+    expect(
+      pageSearchHref({
+        place: "42",
+        source: "debate",
+        theme: "ecological_transition",
+        format: "local_meeting_report",
+        pageIndex: 2,
+      }),
+    ).toBe(
+      "/search?place=42&source=debate&theme=transition-ecologique&format=compte-rendu-de-reunion&page=2",
     );
   });
 
