@@ -28,8 +28,9 @@ beforeEach(() => {
 });
 
 const SEND = `https://matrix.test/_matrix/client/v3/rooms/${encodeURIComponent(DM)}/send`;
+const RECENT = `https://matrix.test/_matrix/client/v3/rooms/${encodeURIComponent(DM)}/messages`;
 
-it("répond, chiffré, à l'admin qui lui écrit sans mention dans le salon privé, et ignore un autre compte", async () => {
+it("répond, chiffré et hors fil, à l'admin qui lui écrit sans mention dans le salon privé, et ignore un autre compte", async () => {
   const { first, alice, encrypted } = await adminInDm(fake);
   const question = await alice.encrypt("$q", {
     msgtype: "m.text",
@@ -55,16 +56,21 @@ it("répond, chiffré, à l'admin qui lui écrit sans mention dans le salon priv
       to_device: { events: alice.roomKeyEvents },
       rooms: { join: { [DM]: { timeline: { events: [question, intruder] } } } },
     },
-    routes: (url) =>
-      url.endsWith("/account_data/m.direct")
-        ? Response.json({ [ALICE]: [DM] })
-        : undefined,
+    routes: (url) => {
+      if (url.endsWith("/account_data/m.direct")) {
+        return Response.json({ [ALICE]: [DM] });
+      }
+      return url.startsWith(RECENT)
+        ? Response.json({ chunk: [question] })
+        : undefined;
+    },
   });
   fake.reply(savedState("s2", sentStore(first)));
   await expect(
     runBotJob({ ...ADMIN_ENV, TCHAP_MODERATOR_IDS: ALICE }, runtime),
   ).resolves.toBe(0);
 
+  expect(runtime.urls.filter((url) => url === RECENT)).toHaveLength(1);
   expect(runtime.urls.filter((url) => url.includes("/send/"))).toEqual([
     `${SEND}/m.reaction/react-%24q`,
     `${SEND}/m.room.encrypted/reply-%24q`,
@@ -81,9 +87,9 @@ it("répond, chiffré, à l'admin qui lui écrit sans mention dans le salon priv
   ).resolves.toMatchObject({
     content: {
       body: "Je ne peux pas encore répondre aux questions.\n\nL’accès au modèle de langue n’est pas configuré.",
-      "m.relates_to": { rel_type: "m.thread", event_id: "$q" },
     },
   });
+  expect(reply).not.toHaveProperty("m.relates_to");
   expect(runtime.api.map(({ path }) => path)).toEqual([
     "/api/bot/epoch",
     "/api/bot/audit",

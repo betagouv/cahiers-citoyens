@@ -57,6 +57,17 @@ export function threadReply(
   };
 }
 
+// Sans fil, une réponse simple dans la conversation, sans citation.
+export function conversationReply(
+  text: string,
+  threadRootId: string | undefined,
+  inReplyTo: string,
+): TchapTextContent {
+  return threadRootId === undefined
+    ? { msgtype: "m.text", body: text }
+    : threadReply(text, threadRootId, inReplyTo);
+}
+
 export function resultText(
   { notebookId, page }: ReportTarget,
   result: ActionResult,

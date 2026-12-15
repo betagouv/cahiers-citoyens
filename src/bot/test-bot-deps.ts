@@ -52,12 +52,14 @@ function fakeAskDeps(
   };
 }
 
-// Relectures servies par `events` et `threads` ; une absence vaut un 404.
+// Relectures servies par `events`, `threads` et `recent` ; une absence vaut
+// un 404.
 function fakeReads(
   trace: unknown[],
   events: Record<string, FetchedEvent>,
   threads: Record<string, FetchedEvent[]>,
-): Pick<BotDeps, "fetchEvent" | "fetchThread"> {
+  recent: Record<string, FetchedEvent[]>,
+): Pick<BotDeps, "fetchEvent" | "fetchThread" | "fetchRecent"> {
   return {
     fetchEvent: vi.fn(async (roomId: string, eventId: string) => {
       trace.push(["fetch", roomId, eventId]);
@@ -70,6 +72,12 @@ function fakeReads(
       const replies = threads[rootId];
       if (replies === undefined) throw new Error("Tchap en 404");
       return replies;
+    }),
+    fetchRecent: vi.fn(async (roomId: string) => {
+      trace.push(["recent", roomId]);
+      const messages = recent[roomId];
+      if (messages === undefined) throw new Error("Tchap en 404");
+      return messages;
     }),
   };
 }
@@ -213,12 +221,14 @@ export function fakeDevice(): BotDevice {
 // Un faux environnement qui trace chaque appel, rejoue les lots de `/sync`
 // dans l'ordre, puis s'arrête quand il n'en reste plus. `events` tient lieu
 // des événements que le serveur renvoie à la relecture, `threads` des
-// réponses de chaque fil, par racine.
+// réponses de chaque fil, par racine, `recent` des derniers messages de
+// chaque salon.
 export function fakeDeps(
   token: string | undefined,
   syncs: (SyncBatch | Error)[],
   events: Record<string, FetchedEvent> = {},
   threads: Record<string, FetchedEvent[]> = {},
+  recent: Record<string, FetchedEvent[]> = {},
 ): BotDeps & { trace: unknown[] } {
   const trace: unknown[] = [];
   const deps: BotDeps & { trace: unknown[] } = {
@@ -250,7 +260,7 @@ export function fakeDeps(
       trace.push(["send", roomId, content, txnId]);
       return `$sent-${txnId}`;
     }),
-    ...fakeReads(trace, events, threads),
+    ...fakeReads(trace, events, threads, recent),
     hidePage: vi.fn<BotDeps["hidePage"]>(async (notebookId, page) => {
       trace.push(["hide", notebookId, page]);
       return "hidden";

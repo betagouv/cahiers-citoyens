@@ -46,13 +46,24 @@ function reaction(overrides: Partial<RoomReaction>): RoomReaction {
 }
 
 describe("decide, dans la conversation privée avec un admin", () => {
-  it("répond à l'admin sans qu'il mentionne l'assistant", () => {
+  it("répond à l'admin hors fil, sans qu'il mentionne l'assistant", () => {
     expect(decide(message({}), ADMIN_MODERATOR)).toEqual({
       kind: "ask",
       question: "Combien de cahiers ?",
       roomId: PRIVATE,
       inReplyTo: "$question",
-      threadRootId: "$question",
+      threadRootId: undefined,
+      sender: ADMIN,
+    });
+  });
+
+  it("répond hors fil à une commande posée hors fil", () => {
+    expect(decide(message({ body: "masquer" }), ADMIN_MODERATOR)).toEqual({
+      kind: "reply",
+      reply: "outside-thread",
+      roomId: PRIVATE,
+      inReplyTo: "$question",
+      threadRootId: undefined,
       sender: ADMIN,
     });
   });
@@ -100,6 +111,15 @@ describe("decide, dans la conversation privée avec un admin", () => {
         ADMIN_MODERATOR,
       ),
     ).toEqual({ kind: "ignore", reason: "room-not-allowed" });
+  });
+
+  it("répond toujours dans un fil à l'admin qui mentionne l'assistant dans un salon autorisé", () => {
+    expect(
+      decide(
+        message({ roomId: "!equipe:matrix.test", mentionedUserIds: [BOT] }),
+        ADMIN_MODERATOR,
+      ),
+    ).toMatchObject({ kind: "ask", threadRootId: "$question" });
   });
 
   it("demande toujours la mention à l'admin dans un salon autorisé", () => {
