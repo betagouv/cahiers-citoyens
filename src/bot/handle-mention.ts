@@ -3,7 +3,7 @@ import type { BotAction } from "./decide";
 import { handleAsk } from "./handle-ask";
 import type { FormattedText } from "./markdown-message";
 import { mentionReply } from "./mention-replies";
-import { applyPageAction, threadReply } from "./page-action";
+import { applyPageAction, conversationReply } from "./page-action";
 import { type ReportMessage, parseReportRoot } from "./report-root";
 import { acknowledged, errorMessage, sendReply } from "./respond";
 import { richMessage } from "./rich-message";
@@ -34,7 +34,7 @@ async function replyText(
   const sent = await sendReply(
     roomId,
     {
-      ...threadReply(message.body, action.threadRootId, eventId),
+      ...conversationReply(message.body, action.threadRootId, eventId),
       ...message,
     },
     `reply-${eventId}`,

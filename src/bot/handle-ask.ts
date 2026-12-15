@@ -3,11 +3,11 @@ import type { ConversationTurn } from "./agent/ask-database";
 import type { BotAskOutcome, BotDeps } from "./bot-deps";
 import type { BotAction } from "./decide";
 import { type FormattedText, formatMarkdown } from "./markdown-message";
-import { threadReply } from "./page-action";
+import { conversationReply } from "./page-action";
 import { acknowledged, errorMessage, sendReply } from "./respond";
 import { richMessage } from "./rich-message";
 import { senderFirstName } from "./sender-name";
-import { questionHistory } from "./thread-history";
+import { outsideThreads, questionHistory } from "./thread-history";
 import { truncate } from "./truncate";
 
 type AskAction = Extract<BotAction, { kind: "ask" }>;
@@ -58,7 +58,8 @@ function auditParams(
 }
 
 // Une question sur la base : le modèle interroge la base en lecture seule,
-// sa réponse part dans le fil, puis le journal garde la question et le SQL.
+// sa réponse part dans le fil visé, ou hors fil s'il n'y en a pas, puis le
+// journal garde la question et le SQL.
 async function answer(
   action: AskAction | FollowUpAction,
   history: readonly ConversationTurn[],
@@ -78,7 +79,7 @@ async function answer(
   const sent = await sendReply(
     roomId,
     {
-      ...threadReply(reply.body, action.threadRootId, eventId),
+      ...conversationReply(reply.body, action.threadRootId, eventId),
       ...reply,
       "m.mentions": {},
     },
@@ -101,7 +102,8 @@ async function answer(
 // La racine et les dernières réponses du fil, ou `undefined` si le serveur
 // ne les rend pas.
 async function readThread(
-  { roomId, threadRootId }: AskAction | FollowUpAction,
+  roomId: string,
+  threadRootId: string,
   deps: BotDeps,
 ): Promise<FetchedEvent[] | undefined> {
   try {
@@ -116,20 +118,44 @@ async function readThread(
   }
 }
 
-// Une question posée en mentionnant l'assistant. Dans le fil d'une question
-// précédente, le modèle reçoit l'échange ; sinon, ou si le fil ne se relit
-// pas, la question seule.
+// Les derniers messages de la conversation hors fil, ou `undefined` si le
+// serveur ne les rend pas.
+async function readConversation(
+  roomId: string,
+  deps: BotDeps,
+): Promise<FetchedEvent[] | undefined> {
+  try {
+    return outsideThreads(await deps.fetchRecent(roomId));
+  } catch (error) {
+    deps.log({ event: "bot.lookup-failed", error: errorMessage(error) });
+    return undefined;
+  }
+}
+
+// L'échange qui précède la question : le fil où elle est posée, ou la
+// conversation pour une question hors fil. Rien pour un fil qu'elle ouvre.
+async function readHistory(
+  { roomId, threadRootId, inReplyTo }: AskAction,
+  deps: BotDeps,
+): Promise<FetchedEvent[] | undefined> {
+  if (threadRootId === undefined) return readConversation(roomId, deps);
+  if (threadRootId === inReplyTo) return undefined;
+  return readThread(roomId, threadRootId, deps);
+}
+
+// Une question posée en mentionnant l'assistant, ou par un admin dans sa
+// conversation privée. Le modèle reçoit l'échange qui la précède ; sans
+// échange, ou s'il ne se relit pas, la question seule.
 export async function handleAsk(
   action: AskAction,
   botUserId: string,
   deps: BotDeps,
 ): Promise<void> {
-  const inThread = action.threadRootId !== action.inReplyTo;
-  const thread = inThread ? await readThread(action, deps) : undefined;
+  const events = await readHistory(action, deps);
   const history =
-    thread === undefined
+    events === undefined
       ? undefined
-      : questionHistory(thread, botUserId, action.inReplyTo);
+      : questionHistory(events, botUserId, action.inReplyTo);
   await answer(action, history ?? [], deps);
 }
 
@@ -140,7 +166,7 @@ export async function handleFollowUp(
   botUserId: string,
   deps: BotDeps,
 ): Promise<void> {
-  const thread = await readThread(action, deps);
+  const thread = await readThread(action.roomId, action.threadRootId, deps);
   if (thread === undefined) return;
   const history = questionHistory(thread, botUserId, action.inReplyTo);
   if (history === undefined) return;

@@ -37,20 +37,26 @@ function repliedTo(deps: ReturnType<typeof fakeDeps>): string[] {
 }
 
 describe("runBot et la conversation privée avec l'admin", () => {
-  it("répond à l'admin sans mention, et ignore tout autre compte, même avec une mention", async () => {
-    const deps = fakeDeps("s1", [
-      batch("s2", {
-        events: [
-          said(ADMIN_ROOM, ADMIN, "$admin"),
-          said(ADMIN_ROOM, "@alice:matrix.test", "$alice", {
-            mentionedUserIds: [BOT],
-          }),
-          said("!ailleurs:matrix.test", ADMIN, "$ailleurs", {
-            mentionedUserIds: [BOT],
-          }),
-        ],
-      }),
-    ]);
+  it("répond hors fil à l'admin sans mention, et ignore tout autre compte, même avec une mention", async () => {
+    const deps = fakeDeps(
+      "s1",
+      [
+        batch("s2", {
+          events: [
+            said(ADMIN_ROOM, ADMIN, "$admin"),
+            said(ADMIN_ROOM, "@alice:matrix.test", "$alice", {
+              mentionedUserIds: [BOT],
+            }),
+            said("!ailleurs:matrix.test", ADMIN, "$ailleurs", {
+              mentionedUserIds: [BOT],
+            }),
+          ],
+        }),
+      ],
+      {},
+      {},
+      { [ADMIN_ROOM]: [] },
+    );
 
     await runBot(ADMINS, deps);
 
@@ -61,6 +67,13 @@ describe("runBot et la conversation privée avec l'admin", () => {
       "Camille",
     );
     expect(repliedTo(deps)).toEqual([`${ADMIN_ROOM} reply-$admin`]);
+    expect(vi.mocked(deps.send).mock.calls[0]?.[1]).toEqual({
+      msgtype: "m.text",
+      body: "12 cahiers.",
+      format: "org.matrix.custom.html",
+      formatted_body: "<p>12 cahiers.</p>",
+      "m.mentions": {},
+    });
   });
 
   it("sans admin, la conversation reste un salon hors liste", async () => {

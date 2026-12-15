@@ -3,6 +3,7 @@ import {
   ACTION_FAILED_REPLY,
   type PageRequest,
   applyPageAction,
+  conversationReply,
   resultText,
   threadReply,
   undoButton,
@@ -53,6 +54,28 @@ function audit(outcome: string, extra = {}) {
     },
   ];
 }
+
+describe("conversationReply", () => {
+  it("répond dans le fil quand il y en a un", () => {
+    expect(conversationReply("12 cahiers.", "$racine", "$cible")).toEqual({
+      msgtype: "m.text",
+      body: "12 cahiers.",
+      "m.relates_to": {
+        rel_type: "m.thread",
+        event_id: "$racine",
+        is_falling_back: true,
+        "m.in_reply_to": { event_id: "$cible" },
+      },
+    });
+  });
+
+  it("répond dans la conversation, sans fil ni citation, quand il n'y en a pas", () => {
+    expect(conversationReply("12 cahiers.", undefined, "$cible")).toEqual({
+      msgtype: "m.text",
+      body: "12 cahiers.",
+    });
+  });
+});
 
 describe("resultText", () => {
   it.each([

@@ -221,6 +221,25 @@ async function parseChunk(
   return events;
 }
 
+// Une page d'événements lue à rebours, rendue de la plus ancienne à la plus
+// récente.
+async function fetchChunk(
+  account: TchapAccount,
+  path: string,
+  roomId: string,
+  decryptor: EventDecryptor,
+  { fetch, timeoutMs = 10_000 }: RequestOptions,
+): Promise<FetchedEvent[]> {
+  const response = await fetch(`${homeserverBase(account)}${path}`, {
+    method: "GET",
+    headers: { authorization: `Bearer ${account.accessToken}` },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) throw new Error(`Tchap en ${response.status}`);
+  const events = await parseChunk(await response.json(), roomId, decryptor);
+  return events.reverse();
+}
+
 // Les dernières réponses d'un fil, sans sa racine, de la plus ancienne à la
 // plus récente.
 export async function fetchThread(
@@ -229,19 +248,40 @@ export async function fetchThread(
   rootId: string,
   limit: number,
   decryptor: EventDecryptor,
-  { fetch, timeoutMs = 10_000 }: RequestOptions,
+  options: RequestOptions,
 ): Promise<FetchedEvent[]> {
   const room = encodeURIComponent(roomId);
   const root = encodeURIComponent(rootId);
-  const response = await fetch(
-    `${homeserverBase(account)}/_matrix/client/v1/rooms/${room}/relations/${root}/m.thread?limit=${limit}&dir=b`,
-    {
-      method: "GET",
-      headers: { authorization: `Bearer ${account.accessToken}` },
-      signal: AbortSignal.timeout(timeoutMs),
-    },
+  return fetchChunk(
+    account,
+    `/_matrix/client/v1/rooms/${room}/relations/${root}/m.thread?limit=${limit}&dir=b`,
+    roomId,
+    decryptor,
+    options,
   );
-  if (!response.ok) throw new Error(`Tchap en ${response.status}`);
-  const events = await parseChunk(await response.json(), roomId, decryptor);
-  return events.reverse();
+}
+
+// Les messages qui portent un texte, en clair ou chiffrés : ni réaction, ni
+// changement d'état du salon.
+const MESSAGE_FILTER = encodeURIComponent(
+  JSON.stringify({ types: ["m.room.message", "m.room.encrypted"] }),
+);
+
+// Les derniers messages du salon, fils compris, de la plus ancienne à la
+// plus récente.
+export async function fetchRecent(
+  account: TchapAccount,
+  roomId: string,
+  limit: number,
+  decryptor: EventDecryptor,
+  options: RequestOptions,
+): Promise<FetchedEvent[]> {
+  const room = encodeURIComponent(roomId);
+  return fetchChunk(
+    account,
+    `/_matrix/client/v3/rooms/${room}/messages?dir=b&limit=${limit}&filter=${MESSAGE_FILTER}`,
+    roomId,
+    decryptor,
+    options,
+  );
 }

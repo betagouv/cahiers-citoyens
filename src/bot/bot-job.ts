@@ -4,6 +4,7 @@ import { parseDatabaseUrl } from "../ingestion/database-url";
 import { type Fetch, putRoomEvent } from "../lib/tchap";
 import {
   fetchEvent,
+  fetchRecent,
   fetchThread,
   joinRoom,
   leaveRoom,
@@ -82,6 +83,8 @@ function matrixReads(
       fetchEvent(tchap, roomId, eventId, device, { fetch }),
     fetchThread: (roomId, rootId) =>
       fetchThread(tchap, roomId, rootId, MAX_HISTORY_TURNS, device, { fetch }),
+    fetchRecent: (roomId) =>
+      fetchRecent(tchap, roomId, MAX_HISTORY_TURNS, device, { fetch }),
   };
 }
 

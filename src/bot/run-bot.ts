@@ -155,9 +155,10 @@ async function startSession(
     restored: store !== undefined,
     epoch,
   });
-  const { sync, fetchEvent, fetchThread } = reads;
+  const { sync, fetchEvent, fetchThread, fetchRecent } = reads;
   const { send, react } = writes;
-  const deps = { ...start, sync, fetchEvent, fetchThread, send, react };
+  const matrix = { sync, fetchEvent, fetchThread, fetchRecent, send, react };
+  const deps = { ...start, ...matrix };
   const rooms = await openRooms(
     settings,
     savedRooms,

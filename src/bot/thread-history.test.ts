@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { FetchedEvent } from "../lib/tchap-account";
-import { MAX_HISTORY_TURNS, questionHistory } from "./thread-history";
+import {
+  MAX_HISTORY_TURNS,
+  outsideThreads,
+  questionHistory,
+} from "./thread-history";
 
 const BOT = "@bot:matrix.test";
 const MODERATOR = "@modo:matrix.test";
@@ -75,5 +79,34 @@ describe("questionHistory", () => {
       role: "user",
       text: `${"a".repeat(999)}…`,
     });
+  });
+});
+
+describe("outsideThreads", () => {
+  it("garde les messages de la conversation et leurs réponses citées, sans les fils ni les modifications", () => {
+    const reply = event("$c", MODERATOR, {
+      msgtype: "m.text",
+      body: "et hier ?",
+      "m.relates_to": { "m.in_reply_to": { event_id: "$r" } },
+    });
+    const odd = event("$o", MODERATOR, {
+      msgtype: "m.text",
+      body: "bonjour",
+      "m.relates_to": null,
+    });
+    const inThread = event("$t", MODERATOR, {
+      msgtype: "m.text",
+      body: "dans le fil",
+      "m.relates_to": { rel_type: "m.thread", event_id: "$racine" },
+    });
+    const edit = event("$e", MODERATOR, {
+      msgtype: "m.text",
+      body: "* corrigé",
+      "m.relates_to": { rel_type: "m.replace", event_id: "$q" },
+    });
+
+    expect(
+      outsideThreads([QUESTION, inThread, ANSWER, edit, reply, odd]),
+    ).toEqual([QUESTION, ANSWER, reply, odd]);
   });
 });

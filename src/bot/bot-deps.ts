@@ -104,6 +104,9 @@ export interface MatrixReads {
   // Les dernières réponses d'un fil, sans sa racine, de la plus ancienne à la
   // plus récente.
   fetchThread(roomId: string, rootId: string): Promise<FetchedEvent[]>;
+  // Les derniers messages du salon, fils compris, de la plus ancienne à la
+  // plus récente.
+  fetchRecent(roomId: string): Promise<FetchedEvent[]>;
 }
 
 // Les écritures dans les salons, liées à l'appareil ouvert : dans un salon

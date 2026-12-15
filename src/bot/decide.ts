@@ -19,8 +19,14 @@ interface ReplyTarget {
   roomId: string;
   inReplyTo: string;
   // Le fil du message, ou un nouveau fil dont il devient la racine.
-  threadRootId: string;
+  // `undefined` : la réponse part dans la conversation, hors fil.
+  threadRootId: string | undefined;
   sender: string;
+}
+
+// Une réponse qui part toujours dans un fil.
+interface ThreadedTarget extends ReplyTarget {
+  threadRootId: string;
 }
 
 export type BotAction =
@@ -37,14 +43,18 @@ export type BotAction =
   | ({ kind: "reply"; reply: MentionReply } & ReplyTarget)
   // Commande d'un modérateur dans un fil : la racine, à relire, doit être un
   // signalement.
-  | ({ kind: "command"; command: PageActionKind } & ReplyTarget)
+  | ({ kind: "command"; command: PageActionKind } & ThreadedTarget)
   // Question d'un modérateur sur la base, dans un fil ou hors fil.
   | ({ kind: "ask"; question: string } & ReplyTarget)
   // Message d'un modérateur dans un fil, sans mention : une relance si le
   // fil, à relire, porte une réponse de l'assistant à une question.
-  | ({ kind: "follow-up"; question: string } & ReplyTarget)
+  | ({ kind: "follow-up"; question: string } & ThreadedTarget)
   // ZIP posté par un modérateur : un dépôt de cahiers à transmettre au site.
-  | ({ kind: "delivery"; filename: string; source: FileSource } & ReplyTarget)
+  | ({
+      kind: "delivery";
+      filename: string;
+      source: FileSource;
+    } & ThreadedTarget)
   // Clic d'un modérateur sur un bouton : le message visé, à relire, doit
   // porter une page.
   | {
@@ -130,10 +140,14 @@ function decideMessage(
   if (!mentions(message, botUserId) && !fromAdminInPrivate(message, context)) {
     return decideUnmentioned(message, moderatorIds);
   }
-  const target = {
+  // Seul avec l'assistant, l'admin converse hors fil : un fil n'y sert qu'à
+  // répondre dans un fil déjà ouvert.
+  const target: ReplyTarget = {
     roomId: message.roomId,
     inReplyTo: message.eventId,
-    threadRootId: message.threadRootId ?? message.eventId,
+    threadRootId:
+      message.threadRootId ??
+      (fromAdminInPrivate(message, context) ? undefined : message.eventId),
     sender: message.sender,
   };
   const request = parseMention(mentionText(message, botUserId));
@@ -145,13 +159,15 @@ function decideMessage(
       return moderator
         ? { kind: "ask", question: request.question, ...target }
         : { kind: "reply", reply: "not-a-moderator-ask", ...target };
-    case "command":
-      if (message.threadRootId === undefined) {
+    case "command": {
+      const { threadRootId } = message;
+      if (threadRootId === undefined) {
         return { kind: "reply", reply: "outside-thread", ...target };
       }
       return moderator
-        ? { kind: "command", command: request.command, ...target }
+        ? { kind: "command", command: request.command, ...target, threadRootId }
         : { kind: "reply", reply: "not-a-moderator", ...target };
+    }
   }
 }
 
