@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   highlightedWords,
+  isSingleWord,
   parseKeywordQuery,
   replaceWords,
+  withoutQuotes,
 } from "./keyword-query";
 
 function terms(input: string) {
@@ -116,5 +118,27 @@ describe("replaceWords", () => {
     expect(replaceWords('educaton "retrite" retrite', replacements)).toBe(
       'éducation "retrite" retraite',
     );
+  });
+});
+
+describe("withoutQuotes", () => {
+  it.each([
+    ['"impôts locaux"', "impôts locaux"],
+    ["école « personnes âgées »", "école personnes âgées"],
+    ["“retraite", "retraite"],
+    ["retraite", "retraite"],
+  ])("%j devient %j", (input, expected) => {
+    expect(withoutQuotes(input)).toBe(expected);
+  });
+});
+
+describe("isSingleWord", () => {
+  it.each([
+    ["retr", true],
+    ["les retr", true],
+    ["impôts locaux", false],
+    ['"retr"', false],
+  ])("%j : %j", (input, expected) => {
+    expect(isSingleWord(parseKeywordQuery(input))).toBe(expected);
   });
 });

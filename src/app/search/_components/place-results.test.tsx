@@ -58,6 +58,8 @@ function render(props: {
   notebookId?: string;
   display?: "single" | "continuous";
   source?: "all" | "notebooks";
+  contributionCount?: number;
+  emptyHelp?: React.ReactNode;
 }) {
   return renderToHtml(
     <PlaceResults
@@ -68,6 +70,8 @@ function render(props: {
       notebookId={props.notebookId ?? ""}
       display={props.display ?? "single"}
       source={props.source ?? "all"}
+      contributionCount={props.contributionCount}
+      emptyHelp={props.emptyHelp}
     />,
   );
 }
@@ -257,8 +261,30 @@ describe("PlaceResults", () => {
     expect(html).toContain(
       "Aucune page publiée à Pontarlier (25) pour l’instant",
     );
-    expect(html).toContain("Voir l’état de publication");
+    expect(html).toContain("ne sont pas encore en ligne");
+    expect(html).not.toContain("Pistes");
     expect(findReaderPages).not.toHaveBeenCalled();
+  });
+
+  it("dit la même chose avec un mot-clé, pas que le mot est absent", async () => {
+    vi.mocked(listPlaceNotebooks).mockResolvedValue([]);
+
+    const html = await render({ keyword: "eau", emptyHelp: <p>Pistes</p> });
+
+    expect(html).toContain(
+      "Aucune page publiée à Pontarlier (25) pour l’instant</h1>",
+    );
+    expect(html).toContain("ne sont pas encore en ligne");
+    expect(html).toContain("<p>Pistes</p>");
+    expect(html).not.toContain("Pas un mot");
+  });
+
+  it("conseille des guillemets, pas un lieu, au-delà de 10 000 résultats", async () => {
+    const html = await render({ keyword: "eau", contributionCount: 10_000 });
+
+    expect(html).toMatch(
+      /Plus de 10.000 résultats avec ceux du Grand Débat\. Affinez avec une expression entre guillemets\./,
+    );
   });
 
   it("lit les pages d'un département dans le même lecteur", async () => {

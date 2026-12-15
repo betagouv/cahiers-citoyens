@@ -57,7 +57,7 @@ La recherche des mots proches (`similar-words.ts`) passe par l'opérateur `%` de
 
 ## Filtres du Grand Débat
 
-Quand la source est « Grand Débat », la recherche se restreint par thème (`?theme=`) et par format (`?format=`), une valeur chacun. `src/lib/debate-search/debate-filters.ts` associe les valeurs de l'URL à celles de la base ; des liens partagés les portent, elles ne se renomment pas. Une valeur inconnue est ignorée.
+Quand la source est « Grand Débat », la recherche se restreint par thème (`?theme=`) et par format (`?format=`), une valeur chacun. `src/lib/debate-search/debate-filters.ts` associe les valeurs de l'URL à celles de la base ; des liens partagés les portent, elles ne se renomment pas. Une valeur inconnue est ignorée. Un thème ou un format suffit à lancer une recherche, sans lieu ni mot-clé.
 
 - **Thème** : celui du formulaire, ou un de ceux que liste le compte rendu (`debate_meeting_reports.themes`). Un compte rendu sans thème ne sort d'aucun filtre par thème.
 - **Format** : contribution libre (`online_contribution`) ou compte rendu de réunion locale (`local_meeting_report`). Le questionnaire rapide n'est pas proposé : aucun n'est importé.
@@ -138,3 +138,25 @@ Le navigateur attend 150 ms après la dernière frappe et abandonne la requête 
 `/search` distingue deux recherches par la présence de `place` dans l'URL, même vide : le formulaire lieu et mot-clé l'envoie toujours, la barre de recherche de l'en-tête (question en langage courant, réponse rédigée par Albert) n'envoie que `q`. `place` accepte un code INSEE, un ou plusieurs codes de département séparés par des virgules (`areaHref`), ou le texte saisi sans JavaScript, interprété par la première suggestion. 20 pages par page de résultats, dans l'ordre des cahiers ; extrait surligné par `ts_headline('french_folded', …)`, qui marque toutes les formes du mot-clé.
 
 Une page de lieu (`/search?place=25`) est indexable ; une recherche par mot-clé, par thème ou par format est en `noindex, follow`.
+
+### Aucun résultat
+
+Trois cas, trois messages :
+
+- le lieu n'a aucune page publiée : « Les cahiers de ce territoire ne sont pas encore en ligne », avec la part publiée du corpus (`PUBLISHED_SHARE_PERCENT`, `src/lib/publication-progress.ts`, à mettre à jour à la main). Avec « Toutes les sources », les contributions du lieu restent montrées ;
+- le lieu a des pages, mais aucune avec un mot-clé d'un seul mot : « « retr » n'est pas un mot des cahiers », et les mots qui commencent ainsi ;
+- tout autre résultat vide : « Aucun résultat pour cette recherche. »
+
+Dans les trois cas, des liens proposent d'élargir (`widerSearches`, `src/lib/page-search/wider-searches.ts`) : sans les guillemets, puis en retirant un filtre à la fois. Chaque lien porte son nombre de résultats, et ceux qui n'en donnent aucun sont retirés. Les comptes partent ensemble et arrivent après le message, sans le retarder.
+
+### Plus de 10 000 résultats
+
+Au-delà de 10 000 pages et contributions montrées, une ligne conseille d'affiner (`broadSearchAdvice`, `broad-search.ts`), seulement avec un mot-clé. Elle ne conseille que ce qui manque : un lieu, ou une expression entre guillemets.
+
+### Délai et erreurs
+
+La recherche publique a son propre groupe de connexions (`getSearchDatabase`, `src/db/client.ts`), où Postgres arrête toute requête de plus de 10 s. Les migrations, les imports et le bot gardent des connexions sans délai. 10 s laissent passer la recherche la plus lente mesurée en local (4,1 s à froid pour « plus » dans toute la France, 0,55 s ensuite).
+
+Ce groupe s'ajoute à celui du reste du site : prévoir jusqu'à 10 connexions de plus par processus, fermées après une minute sans requête. Le délai est un paramètre d'ouverture de connexion (`statement_timeout`), que certains répartiteurs de connexions refusent.
+
+Une erreur ou un délai dépassé affiche « La recherche n'a pas abouti » et « Réessayer », qui redemande le rendu au serveur. Les résultats seuls sont remplacés quand l'erreur vient d'eux ; si le lieu lui-même n'a pas pu être lu, `src/app/search/error.tsx` reconstruit le formulaire depuis l'URL. Dans les deux cas, l'URL et les filtres restent.

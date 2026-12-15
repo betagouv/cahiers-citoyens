@@ -1,5 +1,5 @@
 import { and, eq, inArray, like, sql } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import { notebooks, pages, stemPageCounts, wordPageCounts } from "@/db/schema";
 import { foldAccents } from "./fold-accents";
 import { likePrefix } from "./like-prefix";
@@ -21,7 +21,7 @@ function fromCounts(
   scopes: readonly string[],
   pattern: string,
 ): StemSuggestionSources {
-  const db = getDatabase();
+  const db = getSearchDatabase();
   return {
     forms: sql`${db
       .select({
@@ -57,7 +57,7 @@ function fromCounts(
 // (index de `notebooks.insee_code`, puis clé primaire de `pages`), une fois
 // pour les formes écrites, une fois pour les racines.
 function fromPages(place: PlaceCodes, pattern: string): StemSuggestionSources {
-  const db = getDatabase();
+  const db = getSearchDatabase();
   return {
     forms: sql`${db
       .select({

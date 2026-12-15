@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { activeFilters } from "./active-filters";
-import type { PageSearch } from "./search-params";
+import { type PageSearch, pageSearchHref } from "./search-params";
 
 const EMPTY: PageSearch = {
   place: "",
@@ -13,8 +13,19 @@ const EMPTY: PageSearch = {
   filtersRemoved: false,
 };
 
+// Chaque critère, et le lien vers la recherche sans lui.
+function hrefs(search: PageSearch, placeLabel: string) {
+  return activeFilters(search, placeLabel).map(
+    ({ name, value, remaining }) => ({
+      name,
+      value,
+      removeHref: pageSearchHref(remaining),
+    }),
+  );
+}
+
 it("donne chaque critère et la même recherche sans lui, page 1", () => {
-  const filters = activeFilters(
+  const filters = hrefs(
     {
       ...EMPTY,
       place: "42",
@@ -60,7 +71,7 @@ it("donne chaque critère et la même recherche sans lui, page 1", () => {
 });
 
 it("retire le cahier choisi avec son lieu", () => {
-  const [place, source] = activeFilters(
+  const [place, source] = hrefs(
     { ...EMPTY, place: "25462", source: "notebooks", notebookId: "CC_A" },
     "Pontarlier (25)",
   );

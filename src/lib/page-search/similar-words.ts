@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import {
   debateStemCounts,
   debateWordCounts,
@@ -33,7 +33,7 @@ export interface SimilarWord {
 export function findSimilarWords(
   typedWords: readonly string[],
 ): Promise<SimilarWord[]> {
-  return getDatabase().transaction(async (tx) => {
+  return getSearchDatabase().transaction(async (tx) => {
     await tx.execute(
       sql`set local pg_trgm.similarity_threshold = ${sql.raw(String(MIN_SIMILARITY))}`,
     );

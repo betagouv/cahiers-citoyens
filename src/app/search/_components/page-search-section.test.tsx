@@ -1,5 +1,6 @@
 import { Children, type ReactNode, isValidElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PageSearch } from "@/lib/page-search/search-params";
 import { renderToHtml } from "@/test/render";
 import { PageSearchSection } from "./page-search-section";
 import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
@@ -14,53 +15,11 @@ vi.mock("./resolve-place", () => ({ resolvePlaceForRequest: vi.fn() }));
 vi.mock("@/lib/page-search/place-notebooks", () => ({
   listPlaceNotebooks: vi.fn(),
 }));
-vi.mock("./place-results", () => ({
-  PlaceResults: ({
-    notebookId,
-    display,
-    pageIndex,
-  }: {
-    notebookId: string;
-    display: string;
-    pageIndex: number;
-  }) => (
+vi.mock("./results", () => ({
+  Results: ({ search, keyword }: { search: PageSearch; keyword: string }) => (
     <p>
-      Commune {notebookId} {display} {pageIndex}
+      Résultats : {search.place}|{keyword}|{search.pageIndex}
     </p>
-  ),
-}));
-vi.mock("./page-results", () => ({
-  PageResults: ({
-    keyword,
-    pageIndex,
-  }: {
-    keyword: string;
-    pageIndex: number;
-  }) => (
-    <p>
-      Résultats {keyword} {pageIndex}
-    </p>
-  ),
-}));
-
-vi.mock("@/lib/debate-search/only-in-debate", () => ({
-  onlyInDebate: async (_place: unknown, keyword: string) =>
-    keyword === "revoir",
-}));
-vi.mock("./debate-results", () => ({
-  DebateResults: ({
-    keyword,
-    notice,
-  }: {
-    keyword: string;
-    notice?: string;
-  }) => (
-    <p>
-      Débat {keyword} {notice}
-    </p>
-  ),
-  DebatePreview: ({ keyword }: { keyword: string }) => (
-    <p>Aperçu débat {keyword}</p>
   ),
 }));
 
@@ -99,7 +58,7 @@ describe("PageSearchSection", () => {
     expect(html).toMatch(
       /<input[^>]*name="place"[^>]*value="Guadeloupe, Martinique"/,
     );
-    expect(html).toContain("Commune  single 2");
+    expect(html).toContain("Résultats : 971,972||2");
     expect(html).toContain('aria-current="page">Guadeloupe, Martinique</a>');
     expect(listPlaceNotebooks).not.toHaveBeenCalled();
   });
@@ -143,7 +102,7 @@ describe("PageSearchSection", () => {
     expect(listPlaceNotebooks).toHaveBeenCalledWith(pontarlier.codes, "");
     expect(html).toMatch(/href="\/search\?place=25"[^>]*>Doubs \(25\)<\/a>/);
     expect(html).toContain('aria-current="page">Pontarlier</a>');
-    expect(html).toContain("Commune CC_A continuous 3");
+    expect(html).toContain("Résultats : 25462||3");
     expect(html).not.toContain("<h1");
   });
 
@@ -210,8 +169,7 @@ describe("PageSearchSection", () => {
       />,
     );
 
-    expect(html).toContain("Résultats retraite 1");
-    expect(html).toContain("Aperçu débat retraite");
+    expect(html).toContain("Résultats : |retraite|1");
   });
 
   it("invite à saisir quelque chose quand tout est vide", async () => {
@@ -234,6 +192,33 @@ describe("PageSearchSection", () => {
     expect(html).toContain("Saisissez un lieu, un mot-clé, ou les deux");
     expect(html).toContain("Rechercher dans les cahiers</h1>");
     expect(html).not.toContain("Résultats");
+  });
+
+  it("cherche par thème ou format seuls dans le Grand Débat", async () => {
+    vi.mocked(resolvePlaceForRequest).mockResolvedValue({ status: "none" });
+    const search = {
+      place: "",
+      keyword: "",
+      exact: false,
+      source: "debate",
+      pageIndex: 1,
+      notebookId: "",
+      display: "single",
+    } as const;
+
+    const byTheme = await renderToHtml(
+      <PageSearchSection
+        search={{ ...search, theme: "ecological_transition" }}
+      />,
+    );
+    const sourceOnly = await renderToHtml(
+      <PageSearchSection search={search} />,
+    );
+
+    expect(byTheme).toContain("Résultats : ||1");
+    expect(byTheme).not.toContain("Saisissez");
+    expect(sourceOnly).toContain("ou choisissez un thème ou un format");
+    expect(sourceOnly).not.toContain("Résultats :");
   });
 
   it("signale un lieu inconnu et garde sa saisie", async () => {

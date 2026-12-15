@@ -11,7 +11,10 @@ it("titre l'onglet par le mot-clé, le lieu, les filtres et la page", () => {
     "« hôpital » dans le Grand Débat",
   );
   expect(debateTitle("", "Loire (42)", {}, 1)).toBe("Grand Débat à Loire (42)");
-  expect(debateTitle("", undefined, theme, 1)).toBe("Rechercher");
+  expect(debateTitle("", undefined, theme, 1)).toBe(
+    "Grand Débat, thème «\u00a0La transition écologique\u00a0»",
+  );
+  expect(debateTitle("", undefined, {}, 1)).toBe("Rechercher");
 });
 
 it("décrit les contributions montrées", () => {

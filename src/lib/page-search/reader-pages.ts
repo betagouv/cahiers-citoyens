@@ -1,5 +1,5 @@
 import { type SQL, and, asc, eq } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import { notebooks, pages } from "@/db/schema";
 import { containsKeyword } from "./count-pages";
 import type { PlaceCodes } from "./place-codes";
@@ -41,7 +41,7 @@ export function findReaderPages(
   offset: number,
   limit: number,
 ): Promise<ReaderPage[]> {
-  return getDatabase()
+  return getSearchDatabase()
     .select({
       notebookId: pages.notebookId,
       number: pages.number,
@@ -66,7 +66,7 @@ export interface ExportedPage {
 
 // Toutes les pages du filtre, dans le même ordre, pour l'export en texte.
 export function listReaderPages(filter: ReaderFilter): Promise<ExportedPage[]> {
-  return getDatabase()
+  return getSearchDatabase()
     .select({
       notebookId: pages.notebookId,
       number: pages.number,

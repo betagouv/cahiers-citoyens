@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PageSearch } from "@/lib/page-search/search-params";
 import { renderToHtml } from "@/test/render";
 import { PageSearchSection } from "./page-search-section";
 import { resolvePlaceForRequest } from "./resolve-place";
@@ -11,32 +12,11 @@ vi.mock("./resolve-place", () => ({ resolvePlaceForRequest: vi.fn() }));
 vi.mock("@/lib/page-search/place-notebooks", () => ({
   listPlaceNotebooks: async () => [],
 }));
-vi.mock("./place-results", () => ({
-  PlaceResults: ({ display }: { display: string }) => <p>Commune {display}</p>,
-}));
-vi.mock("./page-results", () => ({
-  PageResults: ({ keyword }: { keyword: string }) => (
-    <p>Résultats {keyword} 1</p>
-  ),
-}));
-vi.mock("@/lib/debate-search/only-in-debate", () => ({
-  onlyInDebate: async (_place: unknown, keyword: string) =>
-    keyword === "revoir",
-}));
-vi.mock("./debate-results", () => ({
-  DebateResults: ({
-    keyword,
-    notice,
-  }: {
-    keyword: string;
-    notice?: string;
-  }) => (
+vi.mock("./results", () => ({
+  Results: ({ search, keyword }: { search: PageSearch; keyword: string }) => (
     <p>
-      Débat {keyword} {notice}
+      Résultats : {search.place}|{keyword}|{search.pageIndex}
     </p>
-  ),
-  DebatePreview: ({ keyword }: { keyword: string }) => (
-    <p>Aperçu débat {keyword}</p>
   ),
 }));
 
@@ -52,62 +32,6 @@ const SEARCH = {
 
 beforeEach(() => {
   vi.mocked(resolvePlaceForRequest).mockReset();
-});
-
-describe("PageSearchSection, selon la source", () => {
-  it("met les contributions en tête quand aucune page n'a le mot", async () => {
-    vi.mocked(resolvePlaceForRequest).mockResolvedValue({
-      status: "found",
-      place: {
-        codes: { kind: "departments", codes: ["45"] },
-        label: "Loiret (45)",
-        displayName: "Loiret (45)",
-        pageCount: 4,
-      },
-    });
-
-    const html = await renderToHtml(
-      <PageSearchSection
-        search={{ ...SEARCH, place: "45", keyword: "revoir" }}
-      />,
-    );
-
-    expect(html).toContain(
-      "Débat revoir Aucune page des cahiers publiés de Loiret (45) ne contient « revoir ».",
-    );
-    expect(html).not.toContain("single");
-  });
-
-  it.each([
-    ["notebooks", ["Résultats retraite 1"], ["débat"]],
-    ["debate", ["Débat retraite"], ["Résultats", "Aperçu"]],
-  ] as const)(
-    "ne cherche que dans la source %s",
-    async (source, shown, hidden) => {
-      vi.mocked(resolvePlaceForRequest).mockResolvedValue({ status: "none" });
-
-      const html = await renderToHtml(
-        <PageSearchSection
-          search={{ ...SEARCH, keyword: "retraite", source }}
-        />,
-      );
-
-      for (const text of shown) expect(html).toContain(text);
-      for (const text of hidden) expect(html).not.toContain(text);
-    },
-  );
-
-  it("le dit aussi sans lieu", async () => {
-    vi.mocked(resolvePlaceForRequest).mockResolvedValue({ status: "none" });
-
-    const html = await renderToHtml(
-      <PageSearchSection search={{ ...SEARCH, keyword: "revoir" }} />,
-    );
-
-    expect(html).toContain(
-      "Aucune page des cahiers publiés ne contient « revoir ».",
-    );
-  });
 });
 
 describe("PageSearchSection, filtres actifs", () => {
@@ -146,7 +70,7 @@ describe("PageSearchSection, filtres actifs", () => {
       'href="/search?place=42&amp;q=educaton&amp;source=debate"',
     );
     expect(html.indexOf("Filtres actifs")).toBeLessThan(
-      html.indexOf("Débat éducation"),
+      html.indexOf("Résultats : 42|éducation"),
     );
     expect(html).toMatch(/<select[^>]*name="theme"/);
     expect(html).not.toContain("votre sélection a été retirée");
@@ -180,10 +104,9 @@ describe("PageSearchSection, mot-clé corrigé", () => {
     expect(html).toContain("Résultats pour « <strong>éducation</strong> ».");
     expect(html).toContain("Rechercher exactement « educaton » ?</a>");
     expect(html.indexOf("Résultats pour")).toBeLessThan(
-      html.indexOf("Résultats éducation 1"),
+      html.indexOf("Résultats : |éducation"),
     );
-    expect(html).toContain("Résultats éducation 1");
-    expect(html).toContain("Aperçu débat éducation");
+    expect(html).toContain("Résultats : |éducation|1");
     expect(html).toMatch(/<input[^>]*name="q"[^>]*value="educaton"/);
   });
 
@@ -194,8 +117,7 @@ describe("PageSearchSection, mot-clé corrigé", () => {
       />,
     );
 
-    expect(html).toContain("Résultats educaton 1");
-    expect(html).toContain("Aperçu débat educaton");
+    expect(html).toContain("Résultats : |educaton|1");
     expect(html).not.toContain("Rechercher exactement");
   });
 });

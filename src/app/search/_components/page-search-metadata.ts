@@ -15,9 +15,7 @@ import { resolvePlaceForRequest } from "./resolve-place";
 // indexables (une par commune ou département) ; une recherche par mot-clé,
 // filtrée (cahier, thème, format) ou affichée à la suite ne l'est pas, pour ne pas
 // multiplier des pages de résultats presque vides ou en double.
-export async function pageSearchMetadata(
-  search: PageSearch,
-): Promise<Metadata> {
+async function describeSearch(search: PageSearch): Promise<Metadata> {
   const [resolution, keyword] = await Promise.all([
     resolvePlaceForRequest(search.place),
     searchedKeyword(search.keyword, search.exact),
@@ -45,4 +43,17 @@ export async function pageSearchMetadata(
     description: searchDescription(keyword, label),
     robots,
   };
+}
+
+// Sans base, un titre général : une erreur levée ici remplacerait toute la
+// page, formulaire compris.
+export async function pageSearchMetadata(
+  search: PageSearch,
+): Promise<Metadata> {
+  try {
+    return await describeSearch(search);
+  } catch (error) {
+    console.error("Recherche : titre de la page en échec", error);
+    return { title: "Rechercher", robots: { index: false, follow: true } };
+  }
 }

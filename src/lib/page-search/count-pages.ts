@@ -1,5 +1,5 @@
 import { type SQL, and, eq, inArray, sql } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import { notebooks, pages, placePageCounts, stemPageCounts } from "@/db/schema";
 import { type KeywordQuery, parseKeywordQuery } from "./keyword-query";
 import { keywordTsQuery } from "./keyword-ts-query";
@@ -22,7 +22,7 @@ function placeCodes(place: PlaceCodes): string[] {
 }
 
 async function countPlacePages(place: PlaceCodes): Promise<number> {
-  const [row] = await getDatabase()
+  const [row] = await getSearchDatabase()
     .select({
       pageCount: sql<number>`coalesce(sum(${placePageCounts.pageCount}), 0)::int`,
     })
@@ -41,7 +41,7 @@ function keywordCountQuery(
   place: PlaceCodes | undefined,
   query: KeywordQuery,
 ): SQL {
-  const live = getDatabase()
+  const live = getSearchDatabase()
     .select({ pageCount: sql`count(*)` })
     .from(pages)
     .innerJoin(notebooks, eq(notebooks.id, pages.notebookId))
@@ -50,7 +50,7 @@ function keywordCountQuery(
   if (place?.kind === "municipality" || term?.kind !== "word") {
     return sql`(${live})`;
   }
-  const precomputed = getDatabase()
+  const precomputed = getSearchDatabase()
     .select({ pageCount: sql`coalesce(sum(${stemPageCounts.pageCount}), 0)` })
     .from(stemPageCounts)
     .where(
@@ -73,7 +73,7 @@ export async function countPages(
     return place === undefined ? 0 : countPlacePages(place);
   }
   const query = parseKeywordQuery(keyword);
-  const [row] = await getDatabase().execute<{ page_count: number }>(
+  const [row] = await getSearchDatabase().execute<{ page_count: number }>(
     sql`select (${keywordCountQuery(place, query)})::int as page_count`,
   );
   return row.page_count;

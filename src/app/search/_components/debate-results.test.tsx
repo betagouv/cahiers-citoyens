@@ -175,13 +175,30 @@ describe("DebateResults", () => {
         typed={{ keyword: "revoir", exact: false }}
         filters={{}}
         pageIndex={1}
-        notice="Aucune page des cahiers publiés ne contient « revoir »."
+        notice={<p>Aucune page des cahiers.</p>}
+        emptyHelp={<p>Pistes</p>}
       />,
     );
 
-    expect(html).toMatch(
-      /<\/h1><p>Aucune page des cahiers publiés ne contient « revoir »\.<\/p>/,
+    expect(html).toMatch(/<\/h1><p>Aucune page des cahiers\.<\/p>/);
+    expect(html).not.toContain("Pistes");
+  });
+
+  it("conseille d'affiner au-delà de 10 000 contributions", async () => {
+    vi.mocked(countContributions).mockResolvedValue(10_001);
+    vi.mocked(listContributions).mockResolvedValue([hit]);
+
+    const html = await renderToHtml(
+      <DebateResults
+        place={undefined}
+        keyword="impôt"
+        typed={{ keyword: "impôt", exact: false }}
+        filters={{}}
+        pageIndex={1}
+      />,
     );
+
+    expect(html).toMatch(/Plus de 10.000 résultats\. Affinez avec un lieu ou/);
   });
 
   it("nomme le département par son code quand son nom manque", async () => {
@@ -235,6 +252,7 @@ describe("DebateResults", () => {
         typed={{ keyword: "xyz", exact: false }}
         filters={{}}
         pageIndex={1}
+        emptyHelp={<p>Pistes</p>}
       />,
     );
 
@@ -242,6 +260,7 @@ describe("DebateResults", () => {
       "Aucune contribution du Grand Débat à Doubs (25) ne contient « xyz »",
     );
     expect(html).not.toContain("n’existe pas");
+    expect(html).toContain("<p>Pistes</p>");
   });
 });
 
