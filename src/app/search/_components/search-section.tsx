@@ -14,6 +14,7 @@ import {
 import { EmptyQuestion } from "./empty-question";
 import { Outcome } from "./outcome";
 import { PageSearchSection } from "./page-search-section";
+import { QuestionTracking } from "./question-tracking";
 import { ThemeSection } from "./theme-section";
 
 // Une demande de thème part vers sa liste complète, décrite par l'URL ; sous
@@ -27,7 +28,10 @@ async function Results({ question }: { question: string }) {
       ? await findPassagePages(question, outcome.passages)
       : [];
   return (
-    <Outcome question={question} notices={outcome.notices} pages={pages} />
+    <>
+      <Outcome question={question} notices={outcome.notices} pages={pages} />
+      <QuestionTracking question={question} hasResults={pages.length > 0} />
+    </>
   );
 }
 

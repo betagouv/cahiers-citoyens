@@ -1,4 +1,5 @@
 import { type SQL, and, eq, inArray, sql } from "drizzle-orm";
+import { cache } from "react";
 import { getSearchDatabase } from "@/db/client";
 import { notebooks, pages, placePageCounts, stemPageCounts } from "@/db/schema";
 import { type KeywordQuery, parseKeywordQuery } from "./keyword-query";
@@ -63,9 +64,7 @@ function keywordCountQuery(
     from (select array(select lexeme from unnest(to_tsvector('french_folded', ${term.text}))) as stems) as lexemes)`;
 }
 
-// Le nombre de pages publiées d'un lieu, d'un mot-clé, ou des deux. Le même
-// filtre sert la liste des résultats (`listPages`).
-export async function countPages(
+async function countMatchingPages(
   place: PlaceCodes | undefined,
   keyword: string,
 ): Promise<number> {
@@ -78,3 +77,8 @@ export async function countPages(
   );
   return row.page_count;
 }
+
+// Le nombre de pages publiées d'un lieu, d'un mot-clé, ou des deux. Le même
+// filtre sert la liste des résultats (`listPages`). Mis en cache le temps
+// d'une requête : les résultats et la mesure d'audience le lisent.
+export const countPages = cache(countMatchingPages);

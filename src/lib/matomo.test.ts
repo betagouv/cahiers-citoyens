@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type MatomoCommand,
+  configuredMatomo,
   matomoSettings,
   startTracking,
-  trackNavigation,
   whenPageSettled,
 } from "./matomo";
 
@@ -22,42 +22,41 @@ describe("matomoSettings", () => {
   });
 });
 
-describe("startTracking", () => {
-  it("compte la page d'arrivée sans cookie", () => {
-    const queue: MatomoCommand[] = [];
+describe("configuredMatomo", () => {
+  afterEach(() => vi.unstubAllEnvs());
 
-    startTracking(queue, {
-      scriptUrl: "https://stats.example/matomo.js",
-      trackerUrl: "https://stats.example/matomo.php",
-      siteId: "7",
-    });
+  it("lit les réglages du build", () => {
+    vi.stubEnv("NEXT_PUBLIC_MATOMO_URL", "");
+    expect(configuredMatomo()).toBeUndefined();
+
+    vi.stubEnv("NEXT_PUBLIC_MATOMO_URL", "https://stats.example/");
+    vi.stubEnv("NEXT_PUBLIC_MATOMO_SITE_ID", "7");
+    expect(configuredMatomo()?.siteId).toBe("7");
+  });
+});
+
+describe("startTracking", () => {
+  it("règle le suivi sans cookie ni page vue, requêtes nettoyées", () => {
+    const queue: MatomoCommand[] = [];
+    function cleanRequest(request: string) {
+      return request;
+    }
+
+    startTracking(
+      queue,
+      {
+        scriptUrl: "https://stats.example/matomo.js",
+        trackerUrl: "https://stats.example/matomo.php",
+        siteId: "7",
+      },
+      cleanRequest,
+    );
 
     expect(queue).toEqual([
       ["disableCookies"],
       ["setTrackerUrl", "https://stats.example/matomo.php"],
       ["setSiteId", "7"],
-      ["enableLinkTracking"],
-      ["trackPageView"],
-    ]);
-  });
-});
-
-describe("trackNavigation", () => {
-  it("compte la nouvelle page avec sa provenance", () => {
-    const queue: MatomoCommand[] = [];
-
-    trackNavigation(queue, {
-      referrer: "https://site.example/",
-      url: "https://site.example/faq",
-      title: "Questions fréquentes | Cahiers citoyens",
-    });
-
-    expect(queue).toEqual([
-      ["setReferrerUrl", "https://site.example/"],
-      ["setCustomUrl", "https://site.example/faq"],
-      ["setDocumentTitle", "Questions fréquentes | Cahiers citoyens"],
-      ["trackPageView"],
-      ["enableLinkTracking"],
+      ["setCustomRequestProcessing", cleanRequest],
     ]);
   });
 });
@@ -89,6 +88,19 @@ describe("whenPageSettled", () => {
       url: "https://site.example/search?q=eau",
       title: "Recherche « eau » | Cahiers citoyens",
     });
+  });
+
+  it("attend un titre au chargement du site, sans page de départ", () => {
+    const page = { url: "https://site.example/", title: "" };
+    const settled = vi.fn();
+    whenPageSettled("", () => ({ ...page }), settled);
+
+    vi.advanceTimersByTime(500);
+    expect(settled).not.toHaveBeenCalled();
+    page.title = "Cahiers citoyens";
+    vi.advanceTimersByTime(200);
+
+    expect(settled).toHaveBeenCalledExactlyOnceWith(page);
   });
 
   it("compte la page au bout de 3 s si son titre change sans cesse", () => {

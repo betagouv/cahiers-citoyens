@@ -1,4 +1,5 @@
 import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { cache } from "react";
 import { getSearchDatabase } from "@/db/client";
 import {
   debateAnswers,
@@ -51,16 +52,30 @@ function matching(
   );
 }
 
-export async function countContributions(
+// Mis en cache le temps d'une requête : les résultats, leur aperçu et la
+// mesure d'audience le lisent. Thème et format passent un à un, car `cache`
+// distingue deux objets de même contenu.
+const countMatching = cache(
+  async (
+    place: PlaceCodes | undefined,
+    keyword: string,
+    theme: DebateFilters["theme"],
+    format: DebateFilters["format"],
+  ): Promise<number> => {
+    const [row] = await getSearchDatabase()
+      .select({ total: count() })
+      .from(debateContributions)
+      .where(matching(place, keyword, { theme, format }));
+    return row.total;
+  },
+);
+
+export function countContributions(
   place: PlaceCodes | undefined,
   keyword: string,
-  filters: DebateFilters = {},
+  { theme, format }: DebateFilters = {},
 ): Promise<number> {
-  const [row] = await getSearchDatabase()
-    .select({ total: count() })
-    .from(debateContributions)
-    .where(matching(place, keyword, filters));
-  return row.total;
+  return countMatching(place, keyword, theme, format);
 }
 
 async function listAnswers(

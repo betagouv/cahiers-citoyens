@@ -5,6 +5,7 @@ import { firstHighlight } from "@/lib/page-search/highlight";
 import { findThemePages } from "@/lib/page-search/theme-pages";
 import { type ThemeSearch, themeHref } from "@/lib/search/theme";
 import { HitList } from "./hit-list";
+import { QuestionTracking } from "./question-tracking";
 import { ThemeTags } from "./theme-tags";
 
 // « 12 pages parlent de « santé » » : le premier mot cherché nomme le thème.
@@ -31,6 +32,7 @@ async function ThemeResults({ search }: { search: ThemeSearch }) {
           pageHref={(page) => themeHref(theme, page, question)}
         />
       )}
+      <QuestionTracking question={question} hasResults={total > 0} />
     </section>
   );
 }
