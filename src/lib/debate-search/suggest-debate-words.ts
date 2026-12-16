@@ -1,5 +1,5 @@
 import { and, inArray, like, sql } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import {
   debateContributions,
   debateStemCounts,
@@ -25,7 +25,7 @@ function fromCounts(
   scopes: readonly string[],
   pattern: string,
 ): StemSuggestionSources {
-  const db = getDatabase();
+  const db = getSearchDatabase();
   return {
     forms: sql`${db
       .select({
@@ -63,7 +63,7 @@ function fromContributions(
   place: PlaceCodes,
   pattern: string,
 ): StemSuggestionSources {
-  const db = getDatabase();
+  const db = getSearchDatabase();
   return {
     forms: sql`${db
       .select({

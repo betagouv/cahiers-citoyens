@@ -55,3 +55,7 @@ export function debateFilterParams({
   if (format !== undefined) params.push(["format", FORMAT_SLUGS[format]]);
   return params;
 }
+
+export function hasDebateFilters(filters: DebateFilters): boolean {
+  return debateFilterParams(filters).length > 0;
+}

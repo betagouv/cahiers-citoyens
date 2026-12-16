@@ -1,5 +1,5 @@
 import { type SQL, sql } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import { likePrefix } from "./like-prefix";
 import { type PlaceInput, parsePlaceInput } from "./place-input";
 import type { PlaceSuggestion } from "./place-label";
@@ -149,7 +149,7 @@ function toSuggestion(row: PlaceRow): PlaceSuggestion {
 export async function suggestPlaces(value: string): Promise<PlaceSuggestion[]> {
   const input = parsePlaceInput(value);
   if (input === undefined) return [];
-  const rows = await getDatabase().execute<PlaceRow>(
+  const rows = await getSearchDatabase().execute<PlaceRow>(
     placeSuggestionsQuery(input),
   );
   return rows.map(toSuggestion);

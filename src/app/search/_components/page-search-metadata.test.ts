@@ -165,6 +165,28 @@ describe("pageSearchMetadata", () => {
     });
   });
 
+  it("titre sans détail, hors index, quand la base ne répond pas", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    vi.mocked(resolvePlaceForRequest).mockRejectedValue(new Error("base"));
+
+    await expect(
+      pageSearchMetadata({
+        place: "71106",
+        keyword: "",
+        exact: false,
+        source: "all",
+        pageIndex: 1,
+        notebookId: "",
+        display: "single",
+      }),
+    ).resolves.toEqual({
+      title: "Rechercher",
+      robots: { index: false, follow: true },
+    });
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
   it("n'indexe pas un lieu inconnu", async () => {
     vi.mocked(resolvePlaceForRequest).mockResolvedValue({
       status: "unknown",

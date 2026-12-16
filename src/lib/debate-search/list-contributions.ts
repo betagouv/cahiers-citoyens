@@ -1,5 +1,6 @@
 import { and, asc, count, eq, inArray } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { cache } from "react";
+import { getSearchDatabase } from "@/db/client";
 import {
   debateAnswers,
   debateContributions,
@@ -51,22 +52,36 @@ function matching(
   );
 }
 
-export async function countContributions(
+// Mis en cache le temps d'une requête : les résultats, leur aperçu et la
+// mesure d'audience le lisent. Thème et format passent un à un, car `cache`
+// distingue deux objets de même contenu.
+const countMatching = cache(
+  async (
+    place: PlaceCodes | undefined,
+    keyword: string,
+    theme: DebateFilters["theme"],
+    format: DebateFilters["format"],
+  ): Promise<number> => {
+    const [row] = await getSearchDatabase()
+      .select({ total: count() })
+      .from(debateContributions)
+      .where(matching(place, keyword, { theme, format }));
+    return row.total;
+  },
+);
+
+export function countContributions(
   place: PlaceCodes | undefined,
   keyword: string,
-  filters: DebateFilters = {},
+  { theme, format }: DebateFilters = {},
 ): Promise<number> {
-  const [row] = await getDatabase()
-    .select({ total: count() })
-    .from(debateContributions)
-    .where(matching(place, keyword, filters));
-  return row.total;
+  return countMatching(place, keyword, theme, format);
 }
 
 async function listAnswers(
   ids: string[],
 ): Promise<Map<string, DebateAnswer[]>> {
-  const rows = await getDatabase()
+  const rows = await getSearchDatabase()
     .select({
       contributionId: debateAnswers.contributionId,
       question: debateQuestions.title,
@@ -102,7 +117,7 @@ export async function listContributions(
   pageIndex: number,
   { pageSize = DEBATE_PAGE_SIZE, ...filters }: ListOptions = {},
 ): Promise<DebateHit[]> {
-  const rows = await getDatabase()
+  const rows = await getSearchDatabase()
     .select({
       id: debateContributions.id,
       reference: debateContributions.reference,

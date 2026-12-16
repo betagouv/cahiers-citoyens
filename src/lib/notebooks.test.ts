@@ -5,7 +5,6 @@ import {
   listNotebooks,
   notebookExists,
   notebookIdFromPath,
-  parsePageNumber,
 } from "./notebooks";
 
 const fake = await vi.hoisted(async () => {
@@ -17,21 +16,6 @@ vi.stubEnv("DATABASE_URL", "postgres://test/app");
 
 beforeEach(() => {
   fake.reset();
-});
-
-describe("parsePageNumber", () => {
-  it("lit un entier positif", () => {
-    expect(parsePageNumber("3")).toBe(3);
-    expect(parsePageNumber(["2", "5"])).toBe(2);
-  });
-
-  it("ramène à la page 1 toute autre valeur", () => {
-    expect(parsePageNumber(undefined)).toBe(1);
-    expect(parsePageNumber("0")).toBe(1);
-    expect(parsePageNumber("-2")).toBe(1);
-    expect(parsePageNumber("1.5")).toBe(1);
-    expect(parsePageNumber("abc")).toBe(1);
-  });
 });
 
 describe("notebookIdFromPath", () => {

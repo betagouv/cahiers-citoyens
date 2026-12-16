@@ -76,6 +76,15 @@ it("ne compte pas toutes les contributions de France sans lieu ni mot", async ()
   expect(countContributions).not.toHaveBeenCalled();
 });
 
+it("compte un thème choisi seul", async () => {
+  const response = await get("theme=transition-ecologique&source=debate");
+
+  await expect(response.json()).resolves.toEqual({
+    pageCount: 0,
+    contributionCount: 40,
+  });
+});
+
 it("refuse un lieu invalide", async () => {
   const response = await get("place=Charolles&q=retraite");
 

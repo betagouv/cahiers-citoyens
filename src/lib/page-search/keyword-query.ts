@@ -102,6 +102,20 @@ export function parseKeywordQuery(input: string): KeywordQuery {
   return { terms: [...wordTerms, ...phraseTerms] };
 }
 
+// La saisie sans ses guillemets : chaque mot y redevient un terme.
+export function withoutQuotes(input: string): string {
+  return input
+    .replace(/["“”«»]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Une saisie d'un seul mot, hors guillemets : la seule qui puisse être un début
+// de mot.
+export function isSingleWord({ terms }: KeywordQuery): boolean {
+  return terms.length === 1 && terms[0].kind === "word";
+}
+
 // Les mots à surligner : ceux des termes, expressions comprises, sans les
 // mots vides tant qu'il en reste d'autres.
 export function highlightedWords({ terms }: KeywordQuery): string[] {

@@ -1,7 +1,10 @@
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { fr } from "@codegouvfr/react-dsfr";
 import { HomeSearchForm } from "@/app/_components/home-search-form";
-import type { ResolvedPlace } from "@/lib/page-search/find-place";
+import type {
+  PlaceResolution,
+  ResolvedPlace,
+} from "@/lib/page-search/find-place";
 import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
 import { formatPlaceCodes } from "@/lib/page-search/place-codes";
 import type { SelectedPlace } from "@/lib/page-search/place-label";
@@ -9,18 +12,18 @@ import {
   type DepartmentCrumb,
   searchBreadcrumb,
 } from "@/lib/page-search/search-breadcrumb";
-import type { PageSearch } from "@/lib/page-search/search-params";
+import { type PageSearch, hasCriteria } from "@/lib/page-search/search-params";
+import type { SearchSource } from "@/lib/page-search/search-source";
 import { searchedKeyword } from "@/lib/page-search/searched-keyword";
-import { onlyInDebate } from "@/lib/debate-search/only-in-debate";
 import { activeFilters } from "@/lib/page-search/active-filters";
 import { ActiveFilters } from "./active-filters";
 import { CorrectionNotice } from "./correction-notice";
-import { DebatePreview, DebateResults } from "./debate-results";
-import { PlaceResults } from "./place-results";
-import { PageResults } from "./page-results";
 import { RemovedFiltersNotice } from "./removed-filters-notice";
 import { resolvePlaceForRequest } from "./resolve-place";
+import { Results } from "./results";
 import { SearchBanner } from "./search-banner";
+import { SearchErrorBoundary } from "./search-error-boundary";
+import { SearchTracking } from "./search-tracking";
 
 // Le département d'une commune, lu sur ses cahiers : le maillon du fil
 // d'Ariane entre l'accueil et la commune.
@@ -50,72 +53,13 @@ function selectedPlace(place: ResolvedPlace | undefined): SelectedPlace | null {
   };
 }
 
-// Sous le titre des contributions, quand aucune page ne contient le mot.
-function notebooksNotice(keyword: string, placeLabel: string | undefined) {
-  const where = placeLabel === undefined ? "" : ` de ${placeLabel}`;
-  return `Aucune page des cahiers publiés${where} ne contient « ${keyword} ».`;
-}
-
-async function Results({
-  place,
-  search,
-  keyword,
-}: {
-  place: ResolvedPlace | undefined;
-  search: PageSearch;
-  // Le mot cherché : la saisie de `search`, ou sa correction.
-  keyword: string;
-}) {
-  const typed = { keyword: search.keyword, exact: search.exact };
-  const debateFirst =
-    search.source === "all" && (await onlyInDebate(place?.codes, keyword));
-  if (search.source === "debate" || debateFirst) {
-    return (
-      <DebateResults
-        place={place}
-        keyword={keyword}
-        typed={typed}
-        filters={{ theme: search.theme, format: search.format }}
-        pageIndex={search.pageIndex}
-        notice={
-          debateFirst ? notebooksNotice(keyword, place?.displayName) : undefined
-        }
-      />
-    );
-  }
-  return (
-    <>
-      {place === undefined ? (
-        <PageResults
-          place={place}
-          keyword={keyword}
-          typed={typed}
-          pageIndex={search.pageIndex}
-          source={search.source}
-        />
-      ) : (
-        <PlaceResults
-          place={place}
-          keyword={keyword}
-          typed={typed}
-          pageIndex={search.pageIndex}
-          notebookId={search.notebookId}
-          display={search.display}
-          source={search.source}
-        />
-      )}
-      {search.source === "all" && (
-        <DebatePreview place={place} keyword={keyword} typed={typed} />
-      )}
-    </>
-  );
-}
-
-// Rien à chercher : un lieu inconnu, ou ni lieu ni mot-clé.
+// Rien à chercher : un lieu inconnu, ou aucun critère.
 function NothingSearched({
   resolution,
+  source,
 }: {
-  resolution: Awaited<ReturnType<typeof resolvePlaceForRequest>>;
+  resolution: PlaceResolution;
+  source: SearchSource;
 }) {
   return (
     <>
@@ -127,11 +71,27 @@ function NothingSearched({
         </p>
       ) : (
         <p>
-          Saisissez un lieu, un mot-clé, ou les deux, pour voir les pages des
-          cahiers qui y correspondent.
+          {source === "debate"
+            ? "Saisissez un lieu ou un mot-clé, ou choisissez un thème ou un format, pour voir les contributions qui y correspondent."
+            : "Saisissez un lieu, un mot-clé, ou les deux, pour voir les pages des cahiers qui y correspondent."}
         </p>
       )}
     </>
+  );
+}
+
+// Les résultats en flux. Une erreur les remplace sans toucher au formulaire, et
+// « Réessayer » rend le focus à cette région. À clé par recherche : l'état
+// d'erreur ne s'efface pas tant que la page reste `/search`.
+function ResultsRegion({ children }: { children: ReactNode }) {
+  return (
+    <div role="region" aria-label="Résultats de la recherche" tabIndex={-1}>
+      <SearchErrorBoundary>
+        <Suspense fallback={<p role="status">Recherche en cours…</p>}>
+          {children}
+        </Suspense>
+      </SearchErrorBoundary>
+    </div>
   );
 }
 
@@ -144,17 +104,13 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
   ]);
   const place = resolution.status === "found" ? resolution.place : undefined;
   const department = await municipalityDepartment(place, keyword);
-  const searching =
-    place !== undefined ||
-    (resolution.status === "none" && search.keyword !== "");
+  const searching = resolution.status !== "unknown" && hasCriteria(search);
   // Le lieu reconnu passe par son code dans les liens, comme ailleurs.
-  const filters =
+  const linkedSearch =
     place === undefined
-      ? activeFilters(search, search.place)
-      : activeFilters(
-          { ...search, place: formatPlaceCodes(place.codes) },
-          place.label,
-        );
+      ? search
+      : { ...search, place: formatPlaceCodes(place.codes) };
+  const filters = activeFilters(linkedSearch, place?.label ?? search.place);
   const searchKey = `${search.place}|${search.keyword}|${search.source}|${search.exact}|${search.theme}|${search.format}`;
   return (
     <>
@@ -176,18 +132,24 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
       <div className="fr-container fr-pt-4w fr-pb-7w">
         <RemovedFiltersNotice shown={search.filtersRemoved === true} />
         <ActiveFilters filters={filters} />
-        {!searching && <NothingSearched resolution={resolution} />}
+        {!searching && (
+          <NothingSearched resolution={resolution} source={search.source} />
+        )}
         {searching && keyword !== search.keyword && (
           <CorrectionNotice search={search} correction={keyword} />
         )}
         {searching && (
-          <Suspense
+          <ResultsRegion
             key={`${searchKey}|${search.notebookId}|${search.display}|${search.pageIndex}`}
-            fallback={<p role="status">Recherche en cours…</p>}
           >
-            <Results place={place} search={search} keyword={keyword} />
-          </Suspense>
+            <Results place={place} search={linkedSearch} keyword={keyword} />
+          </ResultsRegion>
         )}
+        <SearchTracking
+          resolution={resolution}
+          search={linkedSearch}
+          keyword={keyword}
+        />
       </div>
     </>
   );

@@ -13,13 +13,6 @@ vi.mock("@/lib/page-search/list-pages", async (importOriginal) => ({
   listPages: vi.fn(),
 }));
 
-const charolles = {
-  codes: { kind: "municipality", code: "71106" },
-  label: "Charolles (71)",
-  displayName: "Charolles (71)",
-  pageCount: 286,
-} as const;
-
 const hit = {
   notebookId: "nb-1",
   number: 12,
@@ -40,7 +33,6 @@ describe("PageResults", () => {
 
     const html = await renderToHtml(
       <PageResults
-        place={charolles}
         keyword="retraite"
         typed={{ keyword: "retraite", exact: false }}
         pageIndex={1}
@@ -48,11 +40,9 @@ describe("PageResults", () => {
       />,
     );
 
-    expect(countPages).toHaveBeenCalledWith(charolles.codes, "retraite");
-    expect(listPages).toHaveBeenCalledWith(charolles.codes, "retraite", 1);
-    expect(html).toContain(
-      "7 pages à Charolles (71) contiennent « retraite »</h1>",
-    );
+    expect(countPages).toHaveBeenCalledWith(undefined, "retraite");
+    expect(listPages).toHaveBeenCalledWith(undefined, "retraite", 1);
+    expect(html).toContain("7 pages contiennent « retraite »</h1>");
     expect(html).toContain("<ol");
     expect(html).not.toContain("fr-pagination");
     expect(html).not.toContain("Page 1 sur");
@@ -64,7 +54,6 @@ describe("PageResults", () => {
 
     const html = await renderToHtml(
       <PageResults
-        place={undefined}
         keyword="retraite"
         typed={{ keyword: "retraite", exact: false }}
         pageIndex={2}
@@ -78,34 +67,12 @@ describe("PageResults", () => {
     expect(html).toContain('href="/search?place=&amp;q=retraite"');
   });
 
-  it("explique l'absence de page", async () => {
-    vi.mocked(countPages).mockResolvedValue(0);
-    vi.mocked(listPages).mockResolvedValue([]);
-
-    const html = await renderToHtml(
-      <PageResults
-        place={charolles}
-        keyword=""
-        typed={{ keyword: "", exact: false }}
-        pageIndex={1}
-        source="all"
-      />,
-    );
-
-    expect(html).toContain(
-      "Aucune page publiée à Charolles (71) pour l’instant",
-    );
-    expect(html).toContain('href="/publication"');
-    expect(html).not.toContain("<ol");
-  });
-
   it("passe la main à NotAWord pour un mot-clé sans page", async () => {
     vi.mocked(countPages).mockResolvedValue(0);
     vi.mocked(listPages).mockResolvedValue([]);
 
     const html = await renderToHtml(
       <PageResults
-        place={charolles}
         keyword="retr"
         typed={{ keyword: "retr", exact: false }}
         pageIndex={1}
@@ -122,7 +89,6 @@ describe("PageResults", () => {
 
     const html = await renderToHtml(
       <PageResults
-        place={charolles}
         keyword="retraite"
         typed={{ keyword: "retraite", exact: false }}
         pageIndex={9}
@@ -131,6 +97,25 @@ describe("PageResults", () => {
     );
 
     expect(html).toContain("Cette page de résultats n’existe pas.");
-    expect(html).toContain('href="/search?place=71106&amp;q=retraite"');
+    expect(html).toContain('href="/search?place=&amp;q=retraite"');
+  });
+
+  it("conseille d'affiner au-delà de 10 000 résultats, sources réunies", async () => {
+    vi.mocked(countPages).mockResolvedValue(7);
+    vi.mocked(listPages).mockResolvedValue([hit]);
+
+    const html = await renderToHtml(
+      <PageResults
+        keyword="retraite"
+        typed={{ keyword: "retraite", exact: false }}
+        pageIndex={1}
+        source="all"
+        contributionCount={10_000}
+      />,
+    );
+
+    expect(html).toMatch(
+      /<\/h1><p[^>]*>Plus de 10.000 résultats avec ceux du Grand Débat\. Affinez/,
+    );
   });
 });

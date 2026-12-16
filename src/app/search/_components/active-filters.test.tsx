@@ -2,6 +2,16 @@ import { expect, it } from "vitest";
 import { renderToHtml } from "@/test/render";
 import { ActiveFilters } from "./active-filters";
 
+const EAU = {
+  place: "42",
+  keyword: "eau",
+  exact: false,
+  source: "all",
+  pageIndex: 1,
+  notebookId: "",
+  display: "single",
+} as const;
+
 it("montre chaque critère en lien de retrait au nom explicite", async () => {
   const html = await renderToHtml(
     <ActiveFilters
@@ -9,12 +19,12 @@ it("montre chaque critère en lien de retrait au nom explicite", async () => {
         {
           name: "lieu",
           value: "Loire (42)",
-          removeHref: "/search?place=&q=eau",
+          remaining: { ...EAU, place: "" },
         },
         {
           name: "mot-clé",
           value: "« eau »",
-          removeHref: "/search?place=42",
+          remaining: { ...EAU, keyword: "" },
         },
       ]}
     />,

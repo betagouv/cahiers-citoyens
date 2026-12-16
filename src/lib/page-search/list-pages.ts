@@ -1,5 +1,5 @@
 import { and, asc, eq, sql } from "drizzle-orm";
-import { getDatabase } from "@/db/client";
+import { getSearchDatabase } from "@/db/client";
 import { notebooks, pages } from "@/db/schema";
 import { containsKeyword } from "./count-pages";
 import { parseKeywordQuery } from "./keyword-query";
@@ -33,7 +33,7 @@ export function listPages(
       ? sql<string>`left(${pages.text}, ${PLAIN_EXCERPT_LENGTH})`
       : sql<string>`ts_headline('french_folded', ${pages.text}, ${keywordTsQuery(parseKeywordQuery(keyword))}, ${HEADLINE_OPTIONS})`;
   return (
-    getDatabase()
+    getSearchDatabase()
       .select({
         notebookId: pages.notebookId,
         number: pages.number,

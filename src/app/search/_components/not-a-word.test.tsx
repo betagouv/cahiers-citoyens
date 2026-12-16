@@ -28,14 +28,20 @@ const hit = {
 
 const retraite = [{ word: "retraite", stem: "retrait", pageCount: 7 }];
 
-function render(place: ResolvedPlace | undefined, pageIndex = 1) {
+function render(
+  place: ResolvedPlace | undefined,
+  pageIndex = 1,
+  keyword = "retr",
+) {
   return renderToHtml(
     <NotAWord
       place={place}
       placeCode={place === undefined ? "" : "71106"}
-      keyword="retr"
-      typed={{ keyword: "retr", exact: false }}
+      keyword={keyword}
+      typed={{ keyword, exact: false }}
       pageIndex={pageIndex}
+      source="notebooks"
+      emptyHelp={<p>Pistes</p>}
     />,
   );
 }
@@ -63,7 +69,9 @@ describe("NotAWord", () => {
     );
     expect(html).toContain(">Charolles (71), page 3</a>");
     expect(html).not.toContain("<mark");
-    expect(html).toContain('href="/search?place=71106&amp;q=retr"');
+    expect(html).toContain(
+      'href="/search?place=71106&amp;q=retr&amp;source=notebooks"',
+    );
   });
 
   it("montre les pages du lieu même sans mot à proposer", async () => {
@@ -96,6 +104,23 @@ describe("NotAWord", () => {
     expect(html).toContain(
       "Aucune page publiée à Charolles (71) ne contient « retr »",
     );
-    expect(html).toContain('href="/publication"');
+    expect(html).toContain("<p>Pistes</p>");
   });
+
+  it.each(['"personnes agees"', "personnes agees"])(
+    "ne dit pas de %s que ce n'est pas un mot",
+    async (keyword) => {
+      vi.mocked(suggestWords).mockResolvedValue([]);
+
+      const html = await render(charolles, 1, keyword);
+
+      expect(html).toContain(
+        "Aucune page publiée à Charolles (71) ne contient",
+      );
+      expect(html).not.toContain("n’est pas un mot");
+      expect(html.indexOf("Pistes")).toBeLessThan(
+        html.indexOf("Les 21 pages de Charolles (71)"),
+      );
+    },
+  );
 });

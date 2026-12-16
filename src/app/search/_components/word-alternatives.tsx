@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { pageSearchHref } from "@/lib/page-search/search-params";
+import type { SearchSource } from "@/lib/page-search/search-source";
 import {
   type WordSuggestion,
   pageCountLabel,
@@ -9,6 +10,7 @@ interface WordAlternativesProps {
   suggestions: WordSuggestion[];
   placeCode: string;
   keyword: string;
+  source: SearchSource;
 }
 
 // Les mots des pages du lieu qui commencent par la saisie, chacun menant à
@@ -17,6 +19,7 @@ export function WordAlternatives({
   suggestions,
   placeCode,
   keyword,
+  source,
 }: WordAlternativesProps) {
   if (suggestions.length === 0) return null;
   return (
@@ -27,7 +30,9 @@ export function WordAlternatives({
       <ul aria-labelledby="word-alternatives-title">
         {suggestions.map(({ word, pageCount }) => (
           <li key={word}>
-            <Link href={pageSearchHref({ place: placeCode, keyword: word })}>
+            <Link
+              href={pageSearchHref({ place: placeCode, keyword: word, source })}
+            >
               {word}
             </Link>{" "}
             ({pageCountLabel(pageCount)})

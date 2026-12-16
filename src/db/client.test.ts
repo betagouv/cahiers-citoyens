@@ -53,5 +53,26 @@ describe("getDatabase", () => {
 
     expect(second).toBe(first);
     expect(fake.urls).toEqual(["postgres://test/app"]);
+    expect(fake.options).toEqual([undefined]);
+  });
+});
+
+describe("getSearchDatabase", () => {
+  it("ouvre une seule fois des connexions à part, au délai borné", async () => {
+    vi.stubEnv("DATABASE_URL", "postgres://test/app");
+    const { getDatabase, getSearchDatabase } = await loadClient();
+
+    const search = getSearchDatabase();
+
+    expect(getSearchDatabase()).toBe(search);
+    expect(getDatabase()).not.toBe(search);
+    expect(fake.options).toEqual([
+      {
+        connect_timeout: 10,
+        idle_timeout: 60,
+        connection: { statement_timeout: 10_000 },
+      },
+      undefined,
+    ]);
   });
 });

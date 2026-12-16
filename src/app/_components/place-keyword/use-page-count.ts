@@ -3,6 +3,7 @@
 import {
   type DebateFilters,
   debateFilterParams,
+  hasDebateFilters,
 } from "@/lib/debate-search/debate-filters";
 import { parseKeyword } from "@/lib/page-search/keyword";
 import type { SelectedPlace } from "@/lib/page-search/place-label";
@@ -22,7 +23,9 @@ function countUrl(
   const placeIsSettled = place !== null || placeText.trim() === "";
   if (!placeIsSettled) return null;
   // Les pages d'un lieu seul sont connues par sa suggestion.
-  if (keyword === "" && (place === null || source === "notebooks")) return null;
+  if (keyword === "" && source === "notebooks") return null;
+  const filtered = source === "debate" && hasDebateFilters(filters);
+  if (keyword === "" && place === null && !filtered) return null;
   const params = new URLSearchParams();
   if (keyword !== "") params.set("q", keyword);
   if (place !== null) params.set("place", place.code);

@@ -12,6 +12,7 @@ describe("WordAlternatives", () => {
         ]}
         placeCode="71106"
         keyword="retr"
+        source="notebooks"
       />,
     );
 
@@ -20,14 +21,21 @@ describe("WordAlternatives", () => {
     );
     expect(html).toContain('<ul aria-labelledby="word-alternatives-title">');
     expect(html).toMatch(
-      /<a href="\/search\?place=71106&amp;q=retraite">retraite<\/a> \(7 pages\)/,
+      /<a href="\/search\?place=71106&amp;q=retraite&amp;source=notebooks">retraite<\/a> \(7 pages\)/,
     );
-    expect(html).toMatch(/q=retrait%C3%A9">retraité<\/a> \(1 page\)/);
+    expect(html).toMatch(
+      /q=retrait%C3%A9&amp;source=notebooks">retraité<\/a> \(1 page\)/,
+    );
   });
 
   it("ne dit rien sans mot à proposer", async () => {
     const html = await renderToHtml(
-      <WordAlternatives suggestions={[]} placeCode="" keyword="zzz" />,
+      <WordAlternatives
+        suggestions={[]}
+        placeCode=""
+        keyword="zzz"
+        source="all"
+      />,
     );
 
     expect(html).toBe("");

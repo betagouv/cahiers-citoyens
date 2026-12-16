@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { fr } from "@codegouvfr/react-dsfr";
 import { Pagination } from "@codegouvfr/react-dsfr/Pagination";
 import type { ResolvedPlace } from "@/lib/page-search/find-place";
@@ -20,8 +21,9 @@ import {
   pageSearchHref,
 } from "@/lib/page-search/search-params";
 import type { SearchSource } from "@/lib/page-search/search-source";
-import { NoPages } from "./no-pages";
+import { BroadSearchNotice } from "./broad-search-notice";
 import { NotAWord } from "./not-a-word";
+import { NotOnlineNotice } from "./not-online-notice";
 import { ReaderPageCard } from "./reader-page-card";
 import { ReadingNotice } from "./reading-notice";
 import { ResultsFilter, ResultsHeader } from "./results-toolbar";
@@ -42,6 +44,10 @@ interface PlaceResultsProps {
   notebookId: string;
   display: ReaderDisplay;
   source: SearchSource;
+  // Contributions du Grand Débat montrées sous les pages.
+  contributionCount?: number;
+  // Les pistes pour élargir une recherche sans résultat.
+  emptyHelp?: ReactNode;
 }
 
 interface ReaderProps {
@@ -143,6 +149,8 @@ interface ReaderSectionProps {
   source: SearchSource;
   typed: TypedKeyword;
   title: string;
+  // Pages et contributions montrées.
+  resultCount: number;
 }
 
 // Le titre et ses actions, le filtre et l'affichage, les pages lues, puis la
@@ -157,18 +165,13 @@ function ReaderSection({
   source,
   typed,
   title,
+  resultCount,
 }: ReaderSectionProps) {
   const selected = selectedNotebookId(notebooks, notebookId);
   const placeCode = formatPlaceCodes(codes);
+  const link = { ...typed, place: placeCode, source, display };
   function pageHref(page: number): string {
-    return pageSearchHref({
-      ...typed,
-      place: placeCode,
-      source,
-      notebookId: selected,
-      display,
-      pageIndex: page,
-    });
+    return pageSearchHref({ ...link, notebookId: selected, pageIndex: page });
   }
   return (
     <>
@@ -177,6 +180,12 @@ function ReaderSection({
         placeCode={placeCode}
         typed={typed}
         selected={selected}
+      />
+      <BroadSearchNotice
+        total={resultCount}
+        keyword={keyword}
+        hasPlace
+        withDebate={source === "all"}
       />
       <ResultsFilter
         notebooks={notebooks}
@@ -208,7 +217,8 @@ function ReaderSection({
 }
 
 // Les pages d'une commune ou d'un département, une par écran ou à la suite,
-// sous leur titre. Un mot-clé absent du lieu passe la main à `NotAWord`.
+// sous leur titre. Sans aucune page en ligne, avec ou sans mot-clé, l'avis le
+// dit ; un mot-clé absent des pages du lieu passe la main à `NotAWord`.
 export async function PlaceResults({
   place,
   keyword,
@@ -217,11 +227,24 @@ export async function PlaceResults({
   notebookId,
   display,
   source,
+  contributionCount = 0,
+  emptyHelp,
 }: PlaceResultsProps) {
   const { codes } = place;
   const notebooks = await listPlaceNotebooks(codes, keyword);
+  if (notebooks.length === 0) {
+    return (
+      <section aria-labelledby="results-title">
+        <h1 id="results-title" className={fr.cx("fr-h3", "fr-mb-2w")}>
+          {resultsSummary(0, "", place.displayName)}
+        </h1>
+        <NotOnlineNotice />
+        {emptyHelp}
+      </section>
+    );
+  }
   const total = notebooks.reduce((sum, item) => sum + item.pageCount, 0);
-  if (total === 0 && keyword !== "") {
+  if (total === 0) {
     return (
       <NotAWord
         place={place}
@@ -229,32 +252,25 @@ export async function PlaceResults({
         keyword={keyword}
         typed={typed}
         pageIndex={pageIndex}
+        source={source}
+        emptyHelp={emptyHelp}
       />
     );
   }
-  const title = resultsSummary(total, keyword, place.displayName);
   return (
     <section aria-labelledby="results-title">
-      {total === 0 ? (
-        <>
-          <h1 id="results-title" className={fr.cx("fr-h3", "fr-mb-2w")}>
-            {title}
-          </h1>
-          <NoPages />
-        </>
-      ) : (
-        <ReaderSection
-          codes={codes}
-          keyword={keyword}
-          pageIndex={pageIndex}
-          notebooks={notebooks}
-          notebookId={notebookId}
-          display={display}
-          source={source}
-          typed={typed}
-          title={title}
-        />
-      )}
+      <ReaderSection
+        codes={codes}
+        keyword={keyword}
+        pageIndex={pageIndex}
+        notebooks={notebooks}
+        notebookId={notebookId}
+        display={display}
+        source={source}
+        typed={typed}
+        title={resultsSummary(total, keyword, place.displayName)}
+        resultCount={total + contributionCount}
+      />
     </section>
   );
 }
