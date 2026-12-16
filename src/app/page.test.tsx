@@ -28,6 +28,8 @@ describe("Home", () => {
       /<h1[^>]*>Rechercher <br class="md:hidden"\/>des cahiers citoyens<\/h1>/,
     );
     expect(html).toMatch(/<form[^>]*action="\/search"/);
+    // La question en langage courant est masquée pour le moment.
+    expect(html).not.toContain("Poser une question aux cahiers");
     expect(html).toMatch(
       /<h2[^>]*>Comment ces textes ont été transcrits<\/h2>/,
     );
