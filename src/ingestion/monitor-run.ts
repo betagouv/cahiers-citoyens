@@ -1,5 +1,6 @@
 import type { Database } from "../db/client";
 import type { SendAlert } from "./alert";
+import type { AnnounceStep } from "./delivery-steps";
 import type { ObjectStore } from "./object-store";
 import { reportFinishedDeliveries } from "./report-deliveries";
 import { type RunError, runError } from "./run-error";
@@ -10,6 +11,7 @@ export interface MonitorDependencies {
   db: Database;
   store: ObjectStore;
   alert: SendAlert;
+  announce: AnnounceStep;
   now: () => Date;
 }
 

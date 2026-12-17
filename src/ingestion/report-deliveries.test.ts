@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDatabase } from "../db/client";
 import type { SendAlert } from "./alert";
+import type { AnnounceStep } from "./delivery-steps";
 import { createFileBucket } from "./file-bucket";
 import { reportFinishedDeliveries } from "./report-deliveries";
 import {
@@ -52,7 +53,8 @@ function delivery(
 function setup() {
   const store = createFileBucket(join(dir.path, "bucket"));
   const alert = vi.fn<SendAlert>(() => Promise.resolve());
-  return { store, alert, deps: { db, store, alert } };
+  const announce = vi.fn<AnnounceStep>(() => Promise.resolve());
+  return { store, alert, announce, deps: { db, store, alert, announce } };
 }
 
 async function readReport(name: string): Promise<unknown> {
@@ -62,8 +64,8 @@ async function readReport(name: string): Promise<unknown> {
 }
 
 describe("reportFinishedDeliveries", () => {
-  it("écrit un rapport par dépôt fini, le note et alerte sur refus ou abandon", async () => {
-    const { alert, deps } = setup();
+  it("écrit un rapport par dépôt fini, le note, alerte sur refus ou abandon et annonce l'issue", async () => {
+    const { alert, announce, deps } = setup();
     vi.mocked(listUnreportedDeliveries).mockResolvedValue([
       delivery(1, "applied"),
       delivery(2, "rejected"),
@@ -92,6 +94,29 @@ describe("reportFinishedDeliveries", () => {
     expect(alert.mock.calls.map(([sent]) => sent.event)).toEqual([
       "delivery.rejected",
       "delivery.failed",
+    ]);
+    expect(announce.mock.calls).toEqual([
+      [
+        {
+          step: "applied",
+          delivery: "delivery-2026-11-21-0930.zip",
+          counts: { published: 1, replaced: 0, unchanged: 0 },
+        },
+      ],
+      [
+        {
+          step: "rejected",
+          delivery: "delivery-2026-11-22-0930.zip",
+          errors: [{ code: "missing-image", message: "x" }],
+        },
+      ],
+      [
+        {
+          step: "abandoned",
+          delivery: "delivery-2026-11-23-0930.zip",
+          attempts: 3,
+        },
+      ],
     ]);
   });
 

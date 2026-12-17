@@ -39,6 +39,7 @@ function deps(overrides: Partial<IngestDependencies> = {}): IngestDependencies {
     images: { put: vi.fn(), remove: vi.fn() },
     embedPending: vi.fn(async () => 12),
     alert: vi.fn(),
+    announce: vi.fn(async () => {}),
     notifyUnhidden: vi.fn(async () => {}),
     now: clock(),
     log: vi.fn(),

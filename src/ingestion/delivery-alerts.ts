@@ -1,7 +1,7 @@
 import type { Alert } from "./alert";
 import type { ReportError } from "./delivery-report";
 
-function codes(errors: readonly ReportError[]): string {
+export function errorCodes(errors: readonly ReportError[]): string {
   return [...new Set(errors.map(({ code }) => code))].sort().join(", ");
 }
 
@@ -11,8 +11,8 @@ export function rejectedAlert(
 ): Alert {
   return {
     event: "delivery.rejected",
-    text: `Dépôt ${delivery} refusé : ${errors.length} erreur(s) (${codes(errors)}).`,
-    details: { delivery, errors: errors.length, codes: codes(errors) },
+    text: `Dépôt ${delivery} refusé : ${errors.length} erreur(s) (${errorCodes(errors)}).`,
+    details: { delivery, errors: errors.length, codes: errorCodes(errors) },
   };
 }
 
