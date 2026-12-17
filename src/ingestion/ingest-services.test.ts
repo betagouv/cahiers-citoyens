@@ -113,6 +113,34 @@ describe("openIngestServices", () => {
     vi.unstubAllGlobals();
   });
 
+  it("annonce les étapes des dépôts dans le salon TCHAP_DELIVERY_ROOM_ID", async () => {
+    const fetch = vi.fn(() =>
+      Promise.resolve(Response.json({ event_id: "$e" })),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const services = openIngestServices(
+      {
+        DATABASE_URL: URL,
+        TCHAP_HOMESERVER_URL: "https://matrix.test",
+        TCHAP_ACCESS_TOKEN: "jeton-fictif",
+        TCHAP_DELIVERY_ROOM_ID: "!depots:matrix.test",
+      },
+      fileStorage,
+      vi.fn(),
+    );
+
+    await services.announce({
+      step: "received",
+      delivery: "delivery-2026-11-24-0930.zip",
+    });
+
+    expect(fetch).toHaveBeenCalledWith(
+      "https://matrix.test/_matrix/client/v3/rooms/!depots%3Amatrix.test/send/m.room.message/delivery-step-delivery-2026-11-24-0930.zip-received",
+      expect.anything(),
+    );
+    vi.unstubAllGlobals();
+  });
+
   it("ne vectorise pas sans clé Albert", () => {
     const services = openIngestServices(
       { DATABASE_URL: URL },

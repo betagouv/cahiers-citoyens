@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDatabase } from "../db/client";
 import type { SendAlert } from "./alert";
 import { claimDelivery } from "./delivery-rows";
+import type { AnnounceStep } from "./delivery-steps";
 import { createFileBucket } from "./file-bucket";
 import type { ObjectStore } from "./object-store";
 import { incomingNames, receiveIncoming } from "./receive-incoming";
@@ -18,9 +19,10 @@ const B = "delivery-2026-11-25-0930.zip";
 
 const NOW = new Date("2026-11-26T08:00:00Z");
 const alert = vi.fn<SendAlert>(() => Promise.resolve());
+const announce = vi.fn<AnnounceStep>(() => Promise.resolve());
 
 function deps(store: ObjectStore) {
-  return { db, store, alert, now: () => NOW };
+  return { db, store, alert, announce, now: () => NOW };
 }
 
 let dir: TempDir;
@@ -33,6 +35,7 @@ afterEach(async () => {
   await dir.remove();
   vi.mocked(claimDelivery).mockReset();
   alert.mockClear();
+  announce.mockClear();
 });
 
 function claimed(
@@ -82,6 +85,10 @@ describe("receiveIncoming", () => {
       `deliveries/${A}`,
       `deliveries/${B}`,
     ]);
+    expect(announce.mock.calls).toEqual([
+      [{ step: "received", delivery: A }],
+      [{ step: "received", delivery: B }],
+    ]);
   });
 
   it("reprend le déplacement d'un dépôt déjà reçu mais encore en cours", async () => {
@@ -130,6 +137,10 @@ describe("receiveIncoming", () => {
       A,
       B,
     ]);
+    expect(announce.mock.calls).toEqual([
+      [{ step: "duplicate", delivery: A }],
+      [{ step: "duplicate", delivery: B }],
+    ]);
   });
 
   it("laisse dans incoming/ un dépôt qu'il n'a pas pu enregistrer", async () => {
@@ -142,5 +153,6 @@ describe("receiveIncoming", () => {
       duplicates: [],
     });
     expect(await store.list("")).toEqual([`incoming/${A}`]);
+    expect(announce).not.toHaveBeenCalled();
   });
 });

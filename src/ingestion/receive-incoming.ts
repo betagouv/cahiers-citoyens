@@ -7,6 +7,7 @@ import {
   serializeReport,
 } from "./delivery-report";
 import { claimDelivery } from "./delivery-rows";
+import type { AnnounceStep } from "./delivery-steps";
 import type { ObjectStore } from "./object-store";
 import { type RunError, runError } from "./run-error";
 
@@ -17,6 +18,7 @@ export interface ReceiveDependencies {
   db: Database;
   store: ObjectStore;
   alert: SendAlert;
+  announce: AnnounceStep;
   now: () => Date;
 }
 
@@ -44,13 +46,14 @@ export function incomingNames(keys: readonly string[]): string[] {
 // Rapport écrit avant la suppression : un arrêt entre les deux laisse le ZIP,
 // et le job suivant réécrit le même refus.
 async function refuseDuplicate(
-  { store, alert, now }: ReceiveDependencies,
+  { store, alert, announce, now }: ReceiveDependencies,
   name: string,
 ): Promise<void> {
   const report = buildDuplicateReport(name, now());
   await store.writeJson(duplicateReportKey(name), serializeReport(report));
   await store.remove(`${INCOMING_PREFIX}${name}`);
   await alert(rejectedAlert(name, report.errors));
+  await announce({ step: "duplicate", delivery: name });
 }
 
 // Renvoie false pour un renvoi refusé.
@@ -68,6 +71,7 @@ async function receive(
   // endroits, et la reprise recopie les mêmes octets.
   await deps.store.copy(incoming, `${DELIVERIES_PREFIX}${name}`);
   await deps.store.remove(incoming);
+  await deps.announce({ step: "received", delivery: name });
   return true;
 }
 

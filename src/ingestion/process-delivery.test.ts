@@ -13,6 +13,7 @@ import {
   moveDelivery,
   readDeliveryStatus,
 } from "./delivery-rows";
+import type { AnnounceStep } from "./delivery-steps";
 import { createFileBucket } from "./file-bucket";
 import { processDelivery } from "./process-delivery";
 import { exampleDeliveryZip } from "./test-delivery";
@@ -46,7 +47,7 @@ async function depsWith(zip: Buffer | undefined) {
       contentLength: zip.length,
     });
   }
-  return { db, store, images, log: vi.fn() };
+  return { db, store, images, announce: vi.fn<AnnounceStep>(), log: vi.fn() };
 }
 
 beforeEach(async () => {
@@ -80,6 +81,11 @@ describe("processDelivery", () => {
     expect(delivery.verified.notebooks).toHaveLength(1);
     expect(delivery.zipPath.endsWith(`/${NAME}`)).toBe(true);
     await expect(access(delivery.zipPath)).rejects.toThrow("ENOENT");
+    expect(deps.announce).toHaveBeenCalledExactlyOnceWith({
+      step: "applying",
+      delivery: NAME,
+      notebooks: 1,
+    });
   });
 
   it("reprend sans transition un dépôt laissé en applying", async () => {
@@ -111,6 +117,7 @@ describe("processDelivery", () => {
     const [[, , errors]] = vi.mocked(markRejected).mock.calls;
     expect(errors.map(({ code }) => code)).toEqual(["unreadable-archive"]);
     expect(applyDelivery).not.toHaveBeenCalled();
+    expect(deps.announce).not.toHaveBeenCalled();
   });
 
   it("passe à failed sur une erreur de notre côté, avec le message", async () => {
@@ -128,6 +135,10 @@ describe("processDelivery", () => {
     expect(moveDelivery).toHaveBeenCalledWith(db, 7, "applying", "failed", {
       failure: "stockage injoignable",
     });
+    expect(vi.mocked(deps.announce).mock.calls).toEqual([
+      [{ step: "applying", delivery: NAME, notebooks: 1 }],
+      [{ step: "attempt-failed", delivery: NAME, attempt: 1 }],
+    ]);
   });
 
   it("échoue si le ZIP manque dans deliveries/", async () => {
@@ -149,6 +160,9 @@ describe("processDelivery", () => {
       expect(result.move.to).toBe(status);
     }
     expect(moveDelivery).not.toHaveBeenCalled();
+    expect(
+      vi.mocked(deps.announce).mock.calls.map(([step]) => step.step),
+    ).toEqual(["applying", "applying", "applying"]);
   });
 
   it("abandonne un dépôt interrompu trop de fois", async () => {
@@ -159,8 +173,14 @@ describe("processDelivery", () => {
       attempts: MAX_ATTEMPTS,
     };
 
-    const result = await processDelivery(await depsWith(undefined), stuck);
+    const deps = await depsWith(undefined);
+    const result = await processDelivery(deps, stuck);
 
+    expect(deps.announce).toHaveBeenCalledExactlyOnceWith({
+      step: "attempt-failed",
+      delivery: NAME,
+      attempt: MAX_ATTEMPTS,
+    });
     expect(result).toEqual({
       move: { name: NAME, from: "verifying", to: "failed" },
       errors: [

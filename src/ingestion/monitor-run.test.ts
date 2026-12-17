@@ -14,6 +14,7 @@ const deps = {
   db: createDatabase("postgres://test/app"),
   store: createFileBucket("unused"),
   alert: vi.fn(),
+  announce: vi.fn(),
   now: () => new Date(0),
 };
 

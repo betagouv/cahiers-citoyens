@@ -1,6 +1,7 @@
 import type { Database } from "../db/client";
 import type { SendAlert } from "./alert";
 import { listPendingDeliveries } from "./delivery-rows";
+import type { AnnounceStep } from "./delivery-steps";
 import type { ImageStorage } from "./image-storage";
 import { INGEST_JOB, recordJobRun } from "./job-runs";
 import { monitorRun } from "./monitor-run";
@@ -22,6 +23,8 @@ export interface IngestDependencies {
   // Absent sans clé Albert : les chunks attendent un job configuré.
   embedPending: EmbedPending | undefined;
   alert: SendAlert;
+  // Étapes de chaque dépôt, dans le salon des dépôts s'il est configuré.
+  announce: AnnounceStep;
   notifyUnhidden: NotifyUnhidden;
   now: () => Date;
   log: (message: string) => void;

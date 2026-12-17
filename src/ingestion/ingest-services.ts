@@ -5,6 +5,11 @@ import { type SendAlert, createAlerter } from "./alert";
 import { parseS3Settings } from "../lib/s3-storage";
 import { parseTchapConfig } from "../lib/tchap";
 import { parseDatabaseUrl } from "./database-url";
+import {
+  type AnnounceStep,
+  createStepAnnouncer,
+  parseDeliveryRoom,
+} from "./delivery-steps";
 import { type ImageStorage, createS3ImageStorage } from "./image-storage";
 import type { EmbedPending } from "./ingest-run";
 import { type ObjectStore, createS3ObjectStore } from "./object-store";
@@ -24,6 +29,7 @@ export interface IngestServices extends Storage {
   lock: RunLock;
   embedPending: EmbedPending | undefined;
   alert: SendAlert;
+  announce: AnnounceStep;
   notifyUnhidden: NotifyUnhidden;
   close(): Promise<void>;
 }
@@ -71,6 +77,11 @@ export function openIngestServices(
     embedPending: albertEmbedder(db, env, log),
     // Webhook optionnel : sans lui, les alertes ne vont qu'aux logs.
     alert: createAlerter({ webhookUrl: env.ALERT_WEBHOOK_URL, fetch, log }),
+    announce: createStepAnnouncer({
+      tchap: parseDeliveryRoom(env),
+      fetch,
+      log,
+    }),
     // Le salon des signalements, s'il est configuré.
     notifyUnhidden: createUnhiddenNotifier({
       tchap: parseTchapConfig(env),

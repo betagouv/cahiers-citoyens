@@ -13,6 +13,7 @@ import {
   readDeliveryStatus,
 } from "./delivery-rows";
 import type { DeliveryStatus } from "./delivery-status";
+import type { AnnounceStep } from "./delivery-steps";
 import { errorMessage } from "./error-message";
 import type { ImageStorage } from "./image-storage";
 import type { ObjectStore } from "./object-store";
@@ -24,6 +25,7 @@ export interface ProcessDependencies {
   db: Database;
   store: ObjectStore;
   images: ImageStorage;
+  announce: AnnounceStep;
   log: (message: string) => void;
 }
 
@@ -74,6 +76,11 @@ async function verifyAndApply(
       return { status: "rejected", unhiddenPages: [] };
     }
     if (status === "verifying") await markApplying(deps.db, row);
+    await deps.announce({
+      step: "applying",
+      delivery: row.name,
+      notebooks: result.delivery.notebooks.length,
+    });
     const applied = await applyDelivery(
       { db: deps.db, storage: deps.images, log: deps.log },
       { id: row.id, zipPath, verified: result.delivery },
@@ -85,18 +92,24 @@ async function verifyAndApply(
   });
 }
 
-// Passe le dépôt à `failed` avec le message. S'il a quitté son statut entre
-// temps (appliqué, puis le recalcul des comptes a échoué), il le garde.
+// Passe le dépôt à `failed` avec le message, et l'annonce. S'il a quitté son
+// statut entre temps (appliqué, puis le recalcul des comptes a échoué), il le
+// garde.
 async function markFailed(
-  db: Database,
-  id: number,
+  deps: ProcessDependencies,
+  row: DeliveryRow,
   message: string,
 ): Promise<DeliveryStatus> {
-  const status = await readDeliveryStatus(db, id, false);
+  const status = await readDeliveryStatus(deps.db, row.id, false);
   if (status === "applied" || status === "rejected" || status === "failed") {
     return status;
   }
-  await moveDelivery(db, id, status, "failed", { failure: message });
+  await moveDelivery(deps.db, row.id, status, "failed", { failure: message });
+  await deps.announce({
+    step: "attempt-failed",
+    delivery: row.name,
+    attempt: Math.min(row.attempts + 1, MAX_ATTEMPTS),
+  });
   return "failed";
 }
 
@@ -124,11 +137,8 @@ export async function processDelivery(
   } catch (error) {
     errors.push(runError(row.name, error));
     try {
-      return {
-        move: move(await markFailed(deps.db, row.id, errorMessage(error))),
-        errors,
-        unhiddenPages: [],
-      };
+      const status = await markFailed(deps, row, errorMessage(error));
+      return { move: move(status), errors, unhiddenPages: [] };
     } catch (markError) {
       errors.push(runError(row.name, markError));
       return { move: move(row.status), errors, unhiddenPages: [] };
