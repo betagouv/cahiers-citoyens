@@ -1,7 +1,8 @@
 import type { BotDeps } from "./bot-deps";
 import type { BotAction } from "./decide";
 import { applyPageAction } from "./page-action";
-import { type ReportMessage, parseReportMessage } from "./report-root";
+import type { ReportMessage } from "../lib/page-report/report-edit";
+import { parseReportMessage } from "./report-root";
 import { errorMessage, showTyping } from "./respond";
 
 type ButtonAction = Extract<BotAction, { kind: "button" }>;

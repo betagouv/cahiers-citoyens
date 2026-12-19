@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FetchedEvent } from "../lib/tchap-account";
 import { handleAsk, handleFollowUp } from "./handle-ask";
-import { threadReply } from "./page-action";
+import { threadReply } from "../lib/page-report/action-reply";
 import { BOT, ROOM, fakeDeps } from "./test-bot-deps";
 
 const MODERATOR = "@modo:matrix.test";

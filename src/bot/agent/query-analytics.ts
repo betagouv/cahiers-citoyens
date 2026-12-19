@@ -1,14 +1,10 @@
+import {
+  type AnalyticsConfig,
+  callMatomo,
+  isObject,
+} from "../../lib/matomo-api";
 import type { Fetch } from "../../lib/tchap";
-import { errorMessage } from "../respond";
 import { truncate } from "../truncate";
-
-// L'API Reporting de Matomo, avec un jeton qui n'a que le droit de lecture
-// (« view ») sur le site.
-export interface AnalyticsConfig {
-  apiUrl: string;
-  siteId: string;
-  token: string;
-}
 
 export const PERIODS = ["day", "week", "month", "year", "range"] as const;
 
@@ -45,7 +41,6 @@ export interface AnalyticsReader {
 
 export const MAX_DATA_LENGTH = 8000;
 export const DEFAULT_LIMIT = "30";
-const TIMEOUT_MS = 20_000;
 
 // Hors catalogue mais permises : des lectures agrégées transverses.
 // `API.getProcessedReport` n'y est pas : il lirait n'importe quel module.
@@ -111,44 +106,6 @@ export function describeAnalyticsRequest({
     .map(([key, value]) => ` ${key}=${value}`)
     .join("");
   return `matomo ${method} period=${period} date=${date}${extra}`;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// Le jeton part dans le corps du POST, jamais dans l'adresse. Ne lève
-// jamais. Matomo signale une erreur en 200 : `{"result":"error",…}`.
-async function callMatomo(
-  { apiUrl, siteId, token }: AnalyticsConfig,
-  params: Record<string, string>,
-  fetch: Fetch,
-): Promise<{ status: "json"; json: unknown } | AnalyticsError> {
-  const body = new URLSearchParams({
-    module: "API",
-    format: "JSON",
-    idSite: siteId,
-    ...params,
-    token_auth: token,
-  });
-  try {
-    const response = await fetch(apiUrl, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      return { status: "error", error: `Matomo en ${response.status}` };
-    }
-    const json: unknown = await response.json();
-    if (isObject(json) && json.result === "error") {
-      return { status: "error", error: String(json.message) };
-    }
-    return { status: "json", json };
-  } catch (error) {
-    return { status: "error", error: errorMessage(error) };
-  }
 }
 
 function parseReport(entry: unknown): CatalogueReport | undefined {

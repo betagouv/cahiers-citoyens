@@ -1,7 +1,8 @@
 import type { HandledReportStatus } from "../lib/page-report/page-report";
 import type { BotDeps, ReportStatusResult } from "./bot-deps";
-import type { ActionResult, PageRequest } from "./page-action";
-import { reportEdit, statusLine } from "./report-edit";
+import type { ActionResult } from "../lib/page-report/action-reply";
+import { reportEdit, statusLine } from "../lib/page-report/report-edit";
+import type { PageRequest } from "./page-action";
 import { errorMessage } from "./respond";
 
 // La décision que vaut le résultat d'une action. Aucune quand la page n'a

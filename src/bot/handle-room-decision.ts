@@ -3,7 +3,7 @@ import type { MembershipResult } from "../lib/tchap-account";
 import type { BotDeps } from "./bot-deps";
 import type { BotAction } from "./decide";
 import type { RoomSession } from "./handle-invites";
-import { threadReply } from "./page-action";
+import { threadReply } from "../lib/page-report/action-reply";
 import { type RoomPrompt, parseRoomPrompt, roomLabel } from "./room-prompt";
 import { errorMessage, sendReply } from "./respond";
 

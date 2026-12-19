@@ -33,6 +33,7 @@
     "maplibre-gl": "6.17.0",
     "marked": "18.3.0",
     "next": "16.4.5",
+    "openid-client": "^6.9.1",
     "postgres": "4.0.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",

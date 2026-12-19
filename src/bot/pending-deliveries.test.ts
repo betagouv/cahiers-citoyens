@@ -3,7 +3,7 @@ import { noReportReply, reportReply } from "./delivery-messages";
 import type { DeliveryReport } from "./delivery-transfer";
 import type { PendingDelivery } from "./handle-delivery";
 import type { FormattedText } from "./markdown-message";
-import { threadReply } from "./page-action";
+import { threadReply } from "../lib/page-report/action-reply";
 import { checkPendingDeliveries } from "./pending-deliveries";
 import { NOW, ROOM, fakeDeps } from "./test-bot-deps";
 

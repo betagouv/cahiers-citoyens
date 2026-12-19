@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { FetchedEvent } from "../lib/tchap-account";
-import { reportEdit, statusLine } from "./report-edit";
-import type { ReportMessage } from "./report-root";
+import type { FetchedEvent } from "../tchap-account";
+import { type ReportMessage, reportEdit, statusLine } from "./report-edit";
 
 const ID = "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f";
 const KEY = { notebook_id: "CC_A", page: 3, report_id: ID };

@@ -8,7 +8,7 @@ import {
 } from "./handle-ask";
 import { handleMention } from "./handle-mention";
 import type { FormattedText } from "./markdown-message";
-import { threadReply } from "./page-action";
+import { threadReply } from "../lib/page-report/action-reply";
 import { BOT, ROOM, fakeDeps } from "./test-bot-deps";
 
 function fixedReply(message: FormattedText) {

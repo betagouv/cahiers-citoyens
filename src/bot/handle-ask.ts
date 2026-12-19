@@ -3,7 +3,7 @@ import type { ConversationTurn } from "./agent/ask-database";
 import type { BotAskOutcome, BotDeps } from "./bot-deps";
 import type { BotAction } from "./decide";
 import { type FormattedText, formatMarkdown } from "./markdown-message";
-import { conversationReply } from "./page-action";
+import { conversationReply } from "../lib/page-report/action-reply";
 import { acknowledged, errorMessage, sendReply } from "./respond";
 import { richMessage } from "./rich-message";
 import { senderFirstName } from "./sender-name";

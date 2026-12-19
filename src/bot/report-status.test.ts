@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FetchedEvent } from "../lib/tchap-account";
 import type { PageRequest } from "./page-action";
-import { reportEdit, statusLine } from "./report-edit";
+import { reportEdit, statusLine } from "../lib/page-report/report-edit";
 import { markReport } from "./report-status";
 import { BOT, HANDLED_AT, ROOM, fakeDeps } from "./test-bot-deps";
 

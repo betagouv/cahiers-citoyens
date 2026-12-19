@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { RoomRequestStatus } from "../lib/bot-api/room-request";
 import type { RoomEvent, RoomReaction } from "./matrix-sync";
 import { DECISION_FAILED_TEXT } from "./handle-room-decision";
-import { threadReply } from "./page-action";
+import { threadReply } from "../lib/page-report/action-reply";
 import { promptContent } from "./room-prompt";
 import { runBot } from "./run-bot";
 import { BOT, EPOCH, SETTINGS, batch, fakeDeps } from "./test-bot-deps";

@@ -1,21 +1,14 @@
-import type {
-  HidePageResult,
-  ShowPageResult,
-} from "../ingestion/page-visibility";
-import type { ReportTarget } from "../lib/page-report/page-report";
 import {
-  PAGE_BUTTONS,
-  type PageActionKind,
-  REPORT_KEY,
-  type TchapTextContent,
-} from "../lib/tchap";
+  type ActionResult,
+  resultText,
+  threadReply,
+  undoButton,
+} from "../lib/page-report/action-reply";
+import { PAGE_BUTTONS, type PageActionKind, REPORT_KEY } from "../lib/tchap";
 import type { BotDeps } from "./bot-deps";
-import type { ReportMessage } from "./report-root";
+import type { ReportMessage } from "../lib/page-report/report-edit";
 import { markReport } from "./report-status";
 import { bestEffort, errorMessage, sendReply } from "./respond";
-
-// `kept` : « Laisser en ligne », la page ne change pas.
-export type ActionResult = HidePageResult | ShowPageResult | "kept" | "failed";
 
 // Une action demandée par un modérateur, d'un clic ou d'une mention, sur la
 // page que porte un message de l'assistant.
@@ -31,81 +24,11 @@ export interface PageRequest {
   txnIds: { reply: string; button: string; edit: string };
 }
 
-export const ACTION_FAILED_REPLY =
-  "La page n’a pas pu être modifiée. Réessayez dans un moment.";
-
 const TOOLS: Record<PageActionKind, string> = {
   hide: "hide_page",
   show: "show_page",
   keep: "keep_page",
 };
-
-export function threadReply(
-  text: string,
-  threadRootId: string,
-  inReplyTo: string,
-): TchapTextContent {
-  return {
-    msgtype: "m.text",
-    body: text,
-    "m.relates_to": {
-      rel_type: "m.thread",
-      event_id: threadRootId,
-      is_falling_back: true,
-      "m.in_reply_to": { event_id: inReplyTo },
-    },
-  };
-}
-
-// Sans fil, une réponse simple dans la conversation, sans citation.
-export function conversationReply(
-  text: string,
-  threadRootId: string | undefined,
-  inReplyTo: string,
-): TchapTextContent {
-  return threadRootId === undefined
-    ? { msgtype: "m.text", body: text }
-    : threadReply(text, threadRootId, inReplyTo);
-}
-
-export function resultText(
-  { notebookId, page }: ReportTarget,
-  result: ActionResult,
-): string {
-  switch (result) {
-    case "hidden":
-      return `Page ${page} du cahier ${notebookId} masquée. Pour l’annuler, cliquez sur « ${PAGE_BUTTONS.show} » sous ce message.`;
-    case "already-hidden":
-      return `La page ${page} du cahier ${notebookId} était déjà masquée. Pour la remettre en ligne, cliquez sur « ${PAGE_BUTTONS.show} » sous ce message.`;
-    case "shown":
-      return `Page ${page} du cahier ${notebookId} remise en ligne. Pour la masquer de nouveau, cliquez sur « ${PAGE_BUTTONS.hide} » sous ce message.`;
-    case "already-visible":
-      return `La page ${page} du cahier ${notebookId} était déjà en ligne. Pour la masquer, cliquez sur « ${PAGE_BUTTONS.hide} » sous ce message.`;
-    case "kept":
-      return "Signalement traité : page laissée en ligne.";
-    case "not-found":
-      return "Cette page n’est plus en ligne.";
-    case "failed":
-      return ACTION_FAILED_REPLY;
-  }
-}
-
-// Le bouton qui défait le résultat, d'un clic. Aucun quand il n'y a rien à
-// défaire.
-export function undoButton(result: ActionResult): PageActionKind | undefined {
-  switch (result) {
-    case "hidden":
-    case "already-hidden":
-      return "show";
-    case "shown":
-    case "already-visible":
-    case "kept":
-      return "hide";
-    case "not-found":
-    case "failed":
-      return undefined;
-  }
-}
 
 async function run(
   { kind, report: { target } }: PageRequest,
