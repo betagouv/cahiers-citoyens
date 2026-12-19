@@ -90,7 +90,6 @@ function render(searchParams: Record<string, string> = {}) {
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-  vi.stubEnv("ADMIN_PAGE_ENABLED", "true");
   vi.mocked(readOverview).mockResolvedValue({
     publishedNotebooks: 1200,
     withdrawnNotebooks: 1,
@@ -110,7 +109,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllEnvs();
 });
 
 describe("AdminPage", () => {
@@ -178,14 +176,5 @@ describe("AdminPage", () => {
     );
     expect(html).toContain("Aucun dépôt reçu.");
     expect(html).toContain("Aucun signalement.");
-  });
-
-  it("reste fermée sans ADMIN_PAGE_ENABLED", async () => {
-    vi.stubEnv("ADMIN_PAGE_ENABLED", "");
-
-    const html = await render();
-
-    expect(readOverview).not.toHaveBeenCalled();
-    expect(html).not.toContain("Cahiers en ligne");
   });
 });

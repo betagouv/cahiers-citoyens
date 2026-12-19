@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Button } from "@codegouvfr/react-dsfr/Button";
 import { getDatabase } from "@/db/client";
-import { isAdminEnabled } from "@/lib/admin/admin-access";
 import {
   REPORT_VIEWS,
   type ReportView,
@@ -59,10 +57,8 @@ function ViewLinks({ view }: { view: ReportView }) {
 async function Dashboard({
   searchParams,
 }: Pick<PageProps<"/admin">, "searchParams">) {
-  // Lue à chaque requête, jamais au build : l'heure et la variable aussi.
+  // Lue à chaque requête, jamais au build : l'heure aussi.
   await connection();
-  // `proxy.ts` répond déjà 404 ; ceci garde la page fermée sans lui.
-  if (!isAdminEnabled(process.env)) notFound();
   const view = parseReportView((await searchParams).vue);
   const db = getDatabase();
   const now = new Date();

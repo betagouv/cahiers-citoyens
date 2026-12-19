@@ -44,33 +44,7 @@ describe("proxy", () => {
     expect(response.headers.get("x-middleware-next")).toBe("1");
   });
 
-  it.each(["/admin", "/admin/autre"])(
-    "réécrit %s vers la page 404 quand l'admin est fermé",
-    async (path) => {
-      vi.stubEnv("ADMIN_PAGE_ENABLED", "");
-
-      const response = await proxy(request(path));
-
-      expect(response.headers.get("x-middleware-rewrite")).toBe(
-        "http://localhost:3000/_not-found",
-      );
-      vi.unstubAllEnvs();
-    },
-  );
-
-  it("laisse passer /admin quand ADMIN_PAGE_ENABLED vaut true", async () => {
-    vi.stubEnv("ADMIN_PAGE_ENABLED", "true");
-
-    const response = await proxy(request("/admin"));
-
-    expect(response.headers.get("x-middleware-next")).toBe("1");
-    expect(notebookExists).not.toHaveBeenCalled();
-    vi.unstubAllEnvs();
-  });
-
-  it("ne s'applique qu'aux pages de cahier et à l'admin", () => {
-    expect(config).toEqual({
-      matcher: ["/notebooks/:id", "/admin", "/admin/:path*"],
-    });
+  it("ne s'applique qu'aux pages de cahier", () => {
+    expect(config).toEqual({ matcher: "/notebooks/:id" });
   });
 });

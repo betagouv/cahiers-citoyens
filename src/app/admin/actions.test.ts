@@ -22,12 +22,10 @@ function form(action: string): FormData {
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-  vi.stubEnv("ADMIN_PAGE_ENABLED", "true");
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllEnvs();
   vi.mocked(moderateReport).mockReset();
   vi.mocked(refresh).mockReset();
 });
@@ -58,15 +56,6 @@ describe("moderate", () => {
     await expect(moderate({ status: "idle" }, form("delete"))).resolves.toEqual(
       { status: "invalid" },
     );
-    expect(moderateReport).not.toHaveBeenCalled();
-  });
-
-  it("ne fait rien sur un serveur où l'admin est fermé", async () => {
-    vi.stubEnv("ADMIN_PAGE_ENABLED", "");
-
-    await expect(moderate({ status: "idle" }, form("hide"))).resolves.toEqual({
-      status: "invalid",
-    });
     expect(moderateReport).not.toHaveBeenCalled();
   });
 
