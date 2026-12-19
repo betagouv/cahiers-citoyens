@@ -29,10 +29,16 @@ export const ADMIN_HANDLER = "page-admin";
 
 export type PageResult = HidePageResult | ShowPageResult | "kept";
 
-// La page visée accompagne le résultat, pour l'annoncer.
+// La page visée accompagne le résultat, pour l'annoncer ; le message du
+// signalement dans le salon Tchap, pour y reporter la décision.
 export type ModerationOutcome =
   | { result: "report-not-found" }
-  | { result: PageResult; notebookId: string; page: number };
+  | {
+      result: PageResult;
+      notebookId: string;
+      page: number;
+      matrixEventId: string | null;
+    };
 
 function isModerationAction(value: unknown): value is ModerationAction {
   return MODERATION_ACTIONS.some((action) => action === value);
@@ -46,7 +52,7 @@ export function parseModeration(formData: FormData): Moderation | undefined {
 }
 
 // Aucune décision quand la page n'existe plus : le signalement reste ouvert.
-const DECISIONS: Record<PageResult, HandledReportStatus | undefined> = {
+export const DECISIONS: Record<PageResult, HandledReportStatus | undefined> = {
   hidden: "hidden",
   "already-hidden": "hidden",
   shown: "kept",
@@ -79,7 +85,11 @@ export async function moderateReport(
   now: Date,
 ): Promise<ModerationOutcome> {
   const [target] = await db
-    .select({ notebookId: reports.notebookId, page: reports.page })
+    .select({
+      notebookId: reports.notebookId,
+      page: reports.page,
+      matrixEventId: reports.matrixEventId,
+    })
     .from(reports)
     .where(eq(reports.id, reportId));
   if (target === undefined) return { result: "report-not-found" };

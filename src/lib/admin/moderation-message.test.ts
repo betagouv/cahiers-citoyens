@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { moderationMessage } from "./moderation-message";
 
-const target = { notebookId: "CC_A", page: 3 };
+const target = { notebookId: "CC_A", page: 3, matrixEventId: null };
 
 it.each([
   [{ status: "idle" } as const, undefined],
@@ -51,6 +51,13 @@ it.each([
     {
       severity: "error",
       text: "La page 3 du cahier CC_A n’est plus en ligne : le signalement reste à traiter.",
+    },
+  ],
+  [
+    { status: "done", result: "hidden", ...target, tchap: "failed" } as const,
+    {
+      severity: "success",
+      text: "La page 3 du cahier CC_A est masquée. Le salon Tchap n’a pas pu être prévenu.",
     },
   ],
 ])("annonce %j", (state, expected) => {

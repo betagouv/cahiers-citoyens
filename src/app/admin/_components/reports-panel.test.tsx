@@ -33,6 +33,7 @@ it("envoie l'action cliquée et annonce son résultat", async () => {
     result: "hidden",
     notebookId: "CC_A",
     page: 3,
+    matrixEventId: null,
   });
   mounted = await mount(<ReportsPanel caption="Signalements" items={[item]} />);
   const { container } = mounted;

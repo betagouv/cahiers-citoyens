@@ -1,6 +1,7 @@
 import { refresh } from "next/cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { moderateReport } from "@/lib/admin/moderate-report";
+import { announceDecision } from "@/lib/admin/tchap-sync";
 import { moderate } from "./actions";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
@@ -9,6 +10,8 @@ vi.mock("@/lib/admin/moderate-report", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/admin/moderate-report")>()),
   moderateReport: vi.fn(),
 }));
+
+vi.mock("@/lib/admin/tchap-sync", () => ({ announceDecision: vi.fn() }));
 
 const ID = "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f";
 const NOW = new Date("2026-12-10T10:00:00Z");
@@ -28,21 +31,31 @@ afterEach(() => {
   vi.useRealTimers();
   vi.mocked(moderateReport).mockReset();
   vi.mocked(refresh).mockReset();
+  vi.mocked(announceDecision).mockReset();
+  vi.unstubAllEnvs();
 });
+
+const HIDDEN = {
+  result: "hidden",
+  notebookId: "CC_A",
+  page: 3,
+  matrixEventId: "$evt",
+} as const;
+
+function stubTchap() {
+  vi.stubEnv("TCHAP_HOMESERVER_URL", "https://matrix.example");
+  vi.stubEnv("TCHAP_ACCESS_TOKEN", "jeton");
+  vi.stubEnv("TCHAP_ROOM_ID", "!salon:example");
+}
 
 describe("moderate", () => {
   it("tranche le signalement et rafraîchit la page", async () => {
-    vi.mocked(moderateReport).mockResolvedValue({
-      result: "hidden",
-      notebookId: "CC_A",
-      page: 3,
-    });
+    vi.stubEnv("TCHAP_ROOM_ID", "");
+    vi.mocked(moderateReport).mockResolvedValue(HIDDEN);
 
     await expect(moderate({ status: "idle" }, form("hide"))).resolves.toEqual({
       status: "done",
-      result: "hidden",
-      notebookId: "CC_A",
-      page: 3,
+      ...HIDDEN,
     });
     expect(moderateReport).toHaveBeenCalledWith(
       "db",
@@ -50,6 +63,63 @@ describe("moderate", () => {
       NOW,
     );
     expect(refresh).toHaveBeenCalled();
+    expect(announceDecision).not.toHaveBeenCalled();
+  });
+
+  it("prévient le salon Tchap de la décision", async () => {
+    stubTchap();
+    vi.mocked(moderateReport).mockResolvedValue(HIDDEN);
+
+    await expect(moderate({ status: "idle" }, form("hide"))).resolves.toEqual({
+      status: "done",
+      ...HIDDEN,
+    });
+    expect(announceDecision).toHaveBeenCalledWith(
+      {
+        homeserverUrl: "https://matrix.example",
+        accessToken: "jeton",
+        roomId: "!salon:example",
+      },
+      { reportId: ID, eventId: "$evt", ...HIDDEN },
+      NOW,
+      fetch,
+    );
+  });
+
+  it.each([
+    [{ ...HIDDEN, matrixEventId: null }],
+    [{ result: "report-not-found" } as const],
+  ])("ne prévient pas le salon pour %j", async (outcome) => {
+    stubTchap();
+    vi.mocked(moderateReport).mockResolvedValue(outcome);
+
+    await moderate({ status: "idle" }, form("hide"));
+
+    expect(announceDecision).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new Error("Tchap en 502"), "Tchap en 502"],
+    ["délai dépassé", "délai dépassé"],
+  ])("garde la décision si Tchap échoue (%j)", async (error, message) => {
+    stubTchap();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(moderateReport).mockResolvedValue(HIDDEN);
+    vi.mocked(announceDecision).mockRejectedValue(error);
+
+    await expect(moderate({ status: "idle" }, form("hide"))).resolves.toEqual({
+      status: "done",
+      ...HIDDEN,
+      tchap: "failed",
+    });
+    expect(log).toHaveBeenCalledWith(
+      JSON.stringify({
+        event: "admin.tchap-failed",
+        reportId: ID,
+        error: message,
+      }),
+    );
+    log.mockRestore();
   });
 
   it("refuse une action inconnue", async () => {

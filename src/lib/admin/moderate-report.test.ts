@@ -51,15 +51,20 @@ describe("parseModeration", () => {
 
 describe("moderateReport", () => {
   it("masque la page et règle le signalement", async () => {
-    fake.reply([["CC_A", 3]]);
+    fake.reply([["CC_A", 3, "$evt"]]);
     vi.mocked(hidePage).mockResolvedValue("hidden");
 
     await expect(
       moderateReport(db, { reportId: ID, action: "hide" }, NOW),
-    ).resolves.toEqual({ result: "hidden", notebookId: "CC_A", page: 3 });
+    ).resolves.toEqual({
+      result: "hidden",
+      notebookId: "CC_A",
+      page: 3,
+      matrixEventId: "$evt",
+    });
     expect(fake.queries).toEqual([
       {
-        sql: 'select "notebook_id", "page" from "reports" where "reports"."id" = $1',
+        sql: 'select "notebook_id", "page", "matrix_event_id" from "reports" where "reports"."id" = $1',
         params: [ID],
       },
     ]);
@@ -72,12 +77,17 @@ describe("moderateReport", () => {
   });
 
   it("remet la page en ligne : signalement laissé en ligne", async () => {
-    fake.reply([["CC_A", 3]]);
+    fake.reply([["CC_A", 3, "$evt"]]);
     vi.mocked(showPage).mockResolvedValue("shown");
 
     await expect(
       moderateReport(db, { reportId: ID, action: "show" }, NOW),
-    ).resolves.toEqual({ result: "shown", notebookId: "CC_A", page: 3 });
+    ).resolves.toEqual({
+      result: "shown",
+      notebookId: "CC_A",
+      page: 3,
+      matrixEventId: "$evt",
+    });
     expect(showPage).toHaveBeenCalledWith(db, "CC_A", 3);
     expect(setReportStatus).toHaveBeenCalledWith(
       db,
@@ -87,11 +97,16 @@ describe("moderateReport", () => {
   });
 
   it("laisse en ligne sans toucher la page", async () => {
-    fake.reply([["CC_A", 3]]);
+    fake.reply([["CC_A", 3, "$evt"]]);
 
     await expect(
       moderateReport(db, { reportId: ID, action: "keep" }, NOW),
-    ).resolves.toEqual({ result: "kept", notebookId: "CC_A", page: 3 });
+    ).resolves.toEqual({
+      result: "kept",
+      notebookId: "CC_A",
+      page: 3,
+      matrixEventId: "$evt",
+    });
     expect(hidePage).not.toHaveBeenCalled();
     expect(showPage).not.toHaveBeenCalled();
     expect(setReportStatus).toHaveBeenCalledWith(
@@ -102,12 +117,17 @@ describe("moderateReport", () => {
   });
 
   it("garde le signalement ouvert si la page n'existe plus", async () => {
-    fake.reply([["CC_A", 3]]);
+    fake.reply([["CC_A", 3, "$evt"]]);
     vi.mocked(hidePage).mockResolvedValue("not-found");
 
     await expect(
       moderateReport(db, { reportId: ID, action: "hide" }, NOW),
-    ).resolves.toEqual({ result: "not-found", notebookId: "CC_A", page: 3 });
+    ).resolves.toEqual({
+      result: "not-found",
+      notebookId: "CC_A",
+      page: 3,
+      matrixEventId: "$evt",
+    });
     expect(setReportStatus).not.toHaveBeenCalled();
   });
 

@@ -4,7 +4,8 @@ export type ModerationState =
   | { status: "idle" }
   | { status: "invalid" }
   | { status: "failed" }
-  | ({ status: "done" } & ModerationOutcome);
+  // `tchap` : le salon n'a pas pu être prévenu de la décision.
+  | ({ status: "done"; tchap?: "failed" } & ModerationOutcome);
 
 export interface ModerationMessage {
   severity: "success" | "info" | "error";
@@ -65,7 +66,14 @@ export function moderationMessage(
         severity: "error",
         text: "La page n’a pas pu être modifiée. Réessayez dans un moment.",
       };
-    case "done":
-      return outcomeMessage(state);
+    case "done": {
+      const message = outcomeMessage(state);
+      return state.tchap === "failed"
+        ? {
+            ...message,
+            text: `${message.text} Le salon Tchap n’a pas pu être prévenu.`,
+          }
+        : message;
+    }
   }
 }
