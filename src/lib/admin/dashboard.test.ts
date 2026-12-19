@@ -1,0 +1,157 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createDatabase } from "../../db/client";
+import {
+  parseReportView,
+  readDailyPublications,
+  readOverview,
+  readRecentDeliveries,
+  readReports,
+} from "./dashboard";
+
+const fake = await vi.hoisted(async () => {
+  const { createFakePostgres } = await import("../../test/fake-postgres");
+  return createFakePostgres();
+});
+vi.mock("postgres", () => ({ default: fake.connect }));
+
+const db = createDatabase("postgres://test/app");
+const ID = "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f";
+const CREATED = new Date("2026-12-08T09:00:00Z");
+const HANDLED = new Date("2026-12-09T10:00:00Z");
+
+const REPORTS_SQL = `select "reports"."id", "reports"."notebook_id", "reports"."page", "notebooks"."municipality_name", "notebooks"."department_code", "reports"."reason", "reports"."comment", "reports"."created_at", "reports"."status", "reports"."handled_by", "reports"."handled_at", case when "pages"."number" is null or "notebooks"."status" <> 'published' then 'gone' when "pages"."hidden_at" is null then 'visible' else 'hidden' end from "reports" inner join "notebooks" on "notebooks"."id" = "reports"."notebook_id" left join "pages" on ("pages"."notebook_id" = "reports"."notebook_id" and "pages"."number" = "reports"."page") where "reports"."status" = $1 order by "reports"."created_at" desc limit $2`;
+
+beforeEach(() => {
+  fake.reset();
+});
+
+describe("readOverview", () => {
+  it("compte les cahiers, les pages et les signalements", async () => {
+    fake.reply([["12", "1"]], [["340", "2"]], [["3", "7"]]);
+
+    await expect(readOverview(db)).resolves.toEqual({
+      publishedNotebooks: 12,
+      withdrawnNotebooks: 1,
+      visiblePages: 340,
+      hiddenPages: 2,
+      openReports: 3,
+      handledReports: 7,
+    });
+    expect(fake.queries).toEqual([
+      {
+        sql: `select count(*) filter (where "notebooks"."status" = $1), count(*) filter (where "notebooks"."status" = $2) from "notebooks"`,
+        params: ["published", "withdrawn"],
+      },
+      {
+        sql: `select count(*) filter (where "pages"."hidden_at" is null), count(*) filter (where "pages"."hidden_at" is not null) from "pages" inner join "notebooks" on "notebooks"."id" = "pages"."notebook_id" where "notebooks"."status" = $1`,
+        params: ["published"],
+      },
+      {
+        sql: `select count(*) filter (where "reports"."status" = $1), count(*) filter (where "reports"."status" <> $2) from "reports"`,
+        params: ["open", "open"],
+      },
+    ]);
+  });
+});
+
+describe("readDailyPublications", () => {
+  it("compte par jour les cahiers nouveaux et remplacés", async () => {
+    const since = new Date("2026-11-10T00:00:00Z");
+    fake.reply([["2026-12-01", "4", "1"]]);
+
+    await expect(readDailyPublications(db, since)).resolves.toEqual([
+      { day: "2026-12-01", created: 4, replaced: 1 },
+    ]);
+    expect(fake.queries[0]).toEqual({
+      sql: `select to_char("created_at" at time zone 'Europe/Paris', 'YYYY-MM-DD'), count(*) filter (where "notebook_versions"."version" = $1), count(*) filter (where "notebook_versions"."version" <> $2) from "notebook_versions" where "notebook_versions"."created_at" >= $3 group by to_char("notebook_versions"."created_at" at time zone 'Europe/Paris', 'YYYY-MM-DD') order by to_char("notebook_versions"."created_at" at time zone 'Europe/Paris', 'YYYY-MM-DD')`,
+      params: [1, 1, since.toISOString()],
+    });
+  });
+});
+
+describe("readRecentDeliveries", () => {
+  it("liste les derniers dépôts, le plus récent d'abord", async () => {
+    fake.reply([
+      [7, "lot-07.zip", "applied", CREATED.toISOString(), 4, 1, 0, 0],
+    ]);
+
+    await expect(readRecentDeliveries(db, 20)).resolves.toEqual([
+      {
+        id: 7,
+        name: "lot-07.zip",
+        status: "applied",
+        receivedAt: CREATED,
+        publishedCount: 4,
+        replacedCount: 1,
+        unchangedCount: 0,
+        errorCount: 0,
+      },
+    ]);
+    expect(fake.queries[0]).toEqual({
+      sql: `select "id", "name", "status", "received_at", "published_count", "replaced_count", "unchanged_count", jsonb_array_length("errors") from "deliveries" order by "deliveries"."received_at" desc limit $1`,
+      params: [20],
+    });
+  });
+});
+
+describe("readReports", () => {
+  const row = [
+    ID,
+    "CC_A",
+    3,
+    "Vervins",
+    "02",
+    "content",
+    "Nom complet visible.",
+    CREATED.toISOString(),
+    "hidden",
+    "page-admin",
+    HANDLED.toISOString(),
+    "hidden",
+  ];
+
+  it("liste les signalements à traiter, le plus récent d'abord", async () => {
+    fake.reply([row]);
+
+    await expect(readReports(db, "open", 100)).resolves.toEqual([
+      {
+        id: ID,
+        notebookId: "CC_A",
+        page: 3,
+        municipalityName: "Vervins",
+        departmentCode: "02",
+        reason: "content",
+        comment: "Nom complet visible.",
+        createdAt: CREATED,
+        status: "hidden",
+        handledBy: "page-admin",
+        handledAt: HANDLED,
+        pageState: "hidden",
+      },
+    ]);
+    expect(fake.queries[0]).toEqual({
+      sql: REPORTS_SQL,
+      params: ["open", 100],
+    });
+  });
+
+  it("liste l'historique, la dernière décision d'abord", async () => {
+    await readReports(db, "handled", 50);
+
+    expect(fake.queries[0]).toEqual({
+      sql: `select "reports"."id", "reports"."notebook_id", "reports"."page", "notebooks"."municipality_name", "notebooks"."department_code", "reports"."reason", "reports"."comment", "reports"."created_at", "reports"."status", "reports"."handled_by", "reports"."handled_at", case when "pages"."number" is null or "notebooks"."status" <> 'published' then 'gone' when "pages"."hidden_at" is null then 'visible' else 'hidden' end from "reports" inner join "notebooks" on "notebooks"."id" = "reports"."notebook_id" left join "pages" on ("pages"."notebook_id" = "reports"."notebook_id" and "pages"."number" = "reports"."page") where "reports"."status" <> $1 order by "reports"."handled_at" desc limit $2`,
+      params: ["open", 50],
+    });
+  });
+});
+
+describe("parseReportView", () => {
+  it.each([
+    ["handled", "handled"],
+    ["open", "open"],
+    [undefined, "open"],
+    [["handled"], "open"],
+  ])("lit %j comme %s", (value, expected) => {
+    expect(parseReportView(value)).toBe(expected);
+  });
+});
