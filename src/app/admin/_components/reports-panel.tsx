@@ -104,12 +104,12 @@ function PageThumbnail({ item }: { item: ReportItem }) {
       href={item.imageHref}
       target="_blank"
       rel="noopener"
-      title={`Image de la ${item.pageLabel} - nouvelle fenêtre`}
+      title={`Image : ${item.pageLabel} - nouvelle fenêtre`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- image privée, servie telle quelle par la route admin */}
       <img
         src={item.imageHref}
-        alt={`Image de la ${item.pageLabel}`}
+        alt={`Image : ${item.pageLabel}`}
         loading="lazy"
         width={96}
         className="fr-responsive-img"

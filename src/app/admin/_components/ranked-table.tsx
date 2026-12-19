@@ -21,6 +21,7 @@ export function RankedTable({
   return (
     <Table
       caption={caption}
+      noCaption
       headers={[labelHeader, countHeader]}
       data={rows.map(({ label, count }) => [
         label,
