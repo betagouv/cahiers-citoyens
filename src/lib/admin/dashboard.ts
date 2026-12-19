@@ -1,4 +1,14 @@
-import { and, desc, eq, gte, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+} from "drizzle-orm";
 import type { Database } from "../../db/client";
 import {
   deliveries,
@@ -8,6 +18,7 @@ import {
   reports,
 } from "../../db/schema";
 import type { DeliveryStatus } from "../../ingestion/delivery-status";
+import type { IngestError } from "../../ingestion/errors";
 import type { ReportReason, ReportStatus } from "../page-report/page-report";
 
 export interface Overview {
@@ -17,6 +28,9 @@ export interface Overview {
   hiddenPages: number;
   openReports: number;
   handledReports: number;
+  deliveries: number;
+  // Refusés ou en échec : le déposant a des erreurs à corriger, ou l'équipe.
+  troubledDeliveries: number;
 }
 
 function countWhere(condition: ReturnType<typeof eq>) {
@@ -24,28 +38,37 @@ function countWhere(condition: ReturnType<typeof eq>) {
 }
 
 export async function readOverview(db: Database): Promise<Overview> {
-  const [[notebookCounts], [pageCounts], [reportCounts]] = await Promise.all([
-    db
-      .select({
-        published: countWhere(eq(notebooks.status, "published")),
-        withdrawn: countWhere(eq(notebooks.status, "withdrawn")),
-      })
-      .from(notebooks),
-    db
-      .select({
-        visible: countWhere(isNull(pages.hiddenAt)),
-        hidden: countWhere(isNotNull(pages.hiddenAt)),
-      })
-      .from(pages)
-      .innerJoin(notebooks, eq(notebooks.id, pages.notebookId))
-      .where(eq(notebooks.status, "published")),
-    db
-      .select({
-        open: countWhere(eq(reports.status, "open")),
-        handled: countWhere(ne(reports.status, "open")),
-      })
-      .from(reports),
-  ]);
+  const [[notebookCounts], [pageCounts], [reportCounts], [deliveryCounts]] =
+    await Promise.all([
+      db
+        .select({
+          published: countWhere(eq(notebooks.status, "published")),
+          withdrawn: countWhere(eq(notebooks.status, "withdrawn")),
+        })
+        .from(notebooks),
+      db
+        .select({
+          visible: countWhere(isNull(pages.hiddenAt)),
+          hidden: countWhere(isNotNull(pages.hiddenAt)),
+        })
+        .from(pages)
+        .innerJoin(notebooks, eq(notebooks.id, pages.notebookId))
+        .where(eq(notebooks.status, "published")),
+      db
+        .select({
+          open: countWhere(eq(reports.status, "open")),
+          handled: countWhere(ne(reports.status, "open")),
+        })
+        .from(reports),
+      db
+        .select({
+          all: sql<number>`count(*)`.mapWith(Number),
+          troubled: countWhere(
+            inArray(deliveries.status, ["rejected", "failed"]),
+          ),
+        })
+        .from(deliveries),
+    ]);
   return {
     publishedNotebooks: notebookCounts.published,
     withdrawnNotebooks: notebookCounts.withdrawn,
@@ -53,6 +76,8 @@ export async function readOverview(db: Database): Promise<Overview> {
     hiddenPages: pageCounts.hidden,
     openReports: reportCounts.open,
     handledReports: reportCounts.handled,
+    deliveries: deliveryCounts.all,
+    troubledDeliveries: deliveryCounts.troubled,
   };
 }
 
@@ -90,12 +115,18 @@ export interface DeliveryRow {
   publishedCount: number;
   replacedCount: number;
   unchangedCount: number;
-  errorCount: number;
+  errors: IngestError[];
+}
+
+// Une page de résultats : `offset` lignes sautées, `limit` lues au plus.
+export interface Slice {
+  limit: number;
+  offset: number;
 }
 
 export async function readRecentDeliveries(
   db: Database,
-  limit: number,
+  { limit, offset }: Slice,
 ): Promise<DeliveryRow[]> {
   return db
     .select({
@@ -106,13 +137,12 @@ export async function readRecentDeliveries(
       publishedCount: deliveries.publishedCount,
       replacedCount: deliveries.replacedCount,
       unchangedCount: deliveries.unchangedCount,
-      errorCount: sql<number>`jsonb_array_length(${deliveries.errors})`.mapWith(
-        Number,
-      ),
+      errors: deliveries.errors,
     })
     .from(deliveries)
-    .orderBy(desc(deliveries.receivedAt))
-    .limit(limit);
+    .orderBy(desc(deliveries.receivedAt), desc(deliveries.id))
+    .limit(limit)
+    .offset(offset);
 }
 
 export const REPORT_VIEWS = ["open", "handled"] as const;
@@ -147,7 +177,7 @@ const PAGE_STATE = sql<PageState>`case when ${pages.number} is null or ${noteboo
 export async function readReports(
   db: Database,
   view: ReportView,
-  limit: number,
+  { limit, offset }: Slice,
 ): Promise<ReportRow[]> {
   return db
     .select({
@@ -178,6 +208,8 @@ export async function readReports(
     )
     .orderBy(
       view === "open" ? desc(reports.createdAt) : desc(reports.handledAt),
+      desc(reports.id),
     )
-    .limit(limit);
+    .limit(limit)
+    .offset(offset);
 }

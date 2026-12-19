@@ -19,7 +19,18 @@ const ID = "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f";
 const CREATED = new Date("2026-12-08T09:00:00Z");
 const HANDLED = new Date("2026-12-09T10:00:00Z");
 
-const REPORTS_SQL = `select "reports"."id", "reports"."notebook_id", "reports"."page", "notebooks"."municipality_name", "notebooks"."department_code", "reports"."reason", "reports"."comment", "reports"."created_at", "reports"."status", "reports"."handled_by", "reports"."handled_at", case when "pages"."number" is null or "notebooks"."status" <> 'published' then 'gone' when "pages"."hidden_at" is null then 'visible' else 'hidden' end from "reports" inner join "notebooks" on "notebooks"."id" = "reports"."notebook_id" left join "pages" on ("pages"."notebook_id" = "reports"."notebook_id" and "pages"."number" = "reports"."page") where "reports"."status" = $1 order by "reports"."created_at" desc limit $2`;
+const ERROR_LIST = [
+  {
+    notebook: "CC_A",
+    file: "CC_A.json",
+    page: 3,
+    code: "missing-field",
+    message: "Champ manquant : texte",
+  },
+];
+const ERRORS = JSON.stringify(ERROR_LIST);
+
+const REPORTS_SQL = `select "reports"."id", "reports"."notebook_id", "reports"."page", "notebooks"."municipality_name", "notebooks"."department_code", "reports"."reason", "reports"."comment", "reports"."created_at", "reports"."status", "reports"."handled_by", "reports"."handled_at", case when "pages"."number" is null or "notebooks"."status" <> 'published' then 'gone' when "pages"."hidden_at" is null then 'visible' else 'hidden' end from "reports" inner join "notebooks" on "notebooks"."id" = "reports"."notebook_id" left join "pages" on ("pages"."notebook_id" = "reports"."notebook_id" and "pages"."number" = "reports"."page") where "reports"."status" = $1 order by "reports"."created_at" desc, "reports"."id" desc limit $2 offset $3`;
 
 beforeEach(() => {
   fake.reset();
@@ -27,7 +38,7 @@ beforeEach(() => {
 
 describe("readOverview", () => {
   it("compte les cahiers, les pages et les signalements", async () => {
-    fake.reply([["12", "1"]], [["340", "2"]], [["3", "7"]]);
+    fake.reply([["12", "1"]], [["340", "2"]], [["3", "7"]], [["9", "2"]]);
 
     await expect(readOverview(db)).resolves.toEqual({
       publishedNotebooks: 12,
@@ -36,6 +47,8 @@ describe("readOverview", () => {
       hiddenPages: 2,
       openReports: 3,
       handledReports: 7,
+      deliveries: 9,
+      troubledDeliveries: 2,
     });
     expect(fake.queries).toEqual([
       {
@@ -49,6 +62,10 @@ describe("readOverview", () => {
       {
         sql: `select count(*) filter (where "reports"."status" = $1), count(*) filter (where "reports"."status" <> $2) from "reports"`,
         params: ["open", "open"],
+      },
+      {
+        sql: `select count(*), count(*) filter (where "deliveries"."status" in ($1, $2)) from "deliveries"`,
+        params: ["rejected", "failed"],
       },
     ]);
   });
@@ -72,24 +89,26 @@ describe("readDailyPublications", () => {
 describe("readRecentDeliveries", () => {
   it("liste les derniers dépôts, le plus récent d'abord", async () => {
     fake.reply([
-      [7, "lot-07.zip", "applied", CREATED.toISOString(), 4, 1, 0, 0],
+      [7, "lot-07.zip", "rejected", CREATED.toISOString(), 0, 0, 0, ERRORS],
     ]);
 
-    await expect(readRecentDeliveries(db, 20)).resolves.toEqual([
+    await expect(
+      readRecentDeliveries(db, { limit: 20, offset: 40 }),
+    ).resolves.toEqual([
       {
         id: 7,
         name: "lot-07.zip",
-        status: "applied",
+        status: "rejected",
         receivedAt: CREATED,
-        publishedCount: 4,
-        replacedCount: 1,
+        publishedCount: 0,
+        replacedCount: 0,
         unchangedCount: 0,
-        errorCount: 0,
+        errors: ERROR_LIST,
       },
     ]);
     expect(fake.queries[0]).toEqual({
-      sql: `select "id", "name", "status", "received_at", "published_count", "replaced_count", "unchanged_count", jsonb_array_length("errors") from "deliveries" order by "deliveries"."received_at" desc limit $1`,
-      params: [20],
+      sql: `select "id", "name", "status", "received_at", "published_count", "replaced_count", "unchanged_count", "errors" from "deliveries" order by "deliveries"."received_at" desc, "deliveries"."id" desc limit $1 offset $2`,
+      params: [20, 40],
     });
   });
 });
@@ -113,7 +132,9 @@ describe("readReports", () => {
   it("liste les signalements à traiter, le plus récent d'abord", async () => {
     fake.reply([row]);
 
-    await expect(readReports(db, "open", 100)).resolves.toEqual([
+    await expect(
+      readReports(db, "open", { limit: 50, offset: 50 }),
+    ).resolves.toEqual([
       {
         id: ID,
         notebookId: "CC_A",
@@ -131,16 +152,16 @@ describe("readReports", () => {
     ]);
     expect(fake.queries[0]).toEqual({
       sql: REPORTS_SQL,
-      params: ["open", 100],
+      params: ["open", 50, 50],
     });
   });
 
   it("liste l'historique, la dernière décision d'abord", async () => {
-    await readReports(db, "handled", 50);
+    await readReports(db, "handled", { limit: 50, offset: 100 });
 
     expect(fake.queries[0]).toEqual({
-      sql: `select "reports"."id", "reports"."notebook_id", "reports"."page", "notebooks"."municipality_name", "notebooks"."department_code", "reports"."reason", "reports"."comment", "reports"."created_at", "reports"."status", "reports"."handled_by", "reports"."handled_at", case when "pages"."number" is null or "notebooks"."status" <> 'published' then 'gone' when "pages"."hidden_at" is null then 'visible' else 'hidden' end from "reports" inner join "notebooks" on "notebooks"."id" = "reports"."notebook_id" left join "pages" on ("pages"."notebook_id" = "reports"."notebook_id" and "pages"."number" = "reports"."page") where "reports"."status" <> $1 order by "reports"."handled_at" desc limit $2`,
-      params: ["open", 50],
+      sql: `select "reports"."id", "reports"."notebook_id", "reports"."page", "notebooks"."municipality_name", "notebooks"."department_code", "reports"."reason", "reports"."comment", "reports"."created_at", "reports"."status", "reports"."handled_by", "reports"."handled_at", case when "pages"."number" is null or "notebooks"."status" <> 'published' then 'gone' when "pages"."hidden_at" is null then 'visible' else 'hidden' end from "reports" inner join "notebooks" on "notebooks"."id" = "reports"."notebook_id" left join "pages" on ("pages"."notebook_id" = "reports"."notebook_id" and "pages"."number" = "reports"."page") where "reports"."status" <> $1 order by "reports"."handled_at" desc, "reports"."id" desc limit $2 offset $3`,
+      params: ["open", 50, 100],
     });
   });
 });

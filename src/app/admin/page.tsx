@@ -4,15 +4,22 @@ import { Suspense } from "react";
 import { Button } from "@codegouvfr/react-dsfr/Button";
 import { getDatabase } from "@/db/client";
 import {
+  type AdminQuery,
+  adminHref,
+  pageCount,
+  parseAdminQuery,
+  sliceOf,
+} from "@/lib/admin/admin-query";
+import {
   REPORT_VIEWS,
   type ReportView,
-  parseReportView,
   readDailyPublications,
   readOverview,
   readRecentDeliveries,
   readReports,
 } from "@/lib/admin/dashboard";
 import { fillDays, sinceDays } from "@/lib/admin/publication-days";
+import { AdminPagination } from "./_components/admin-pagination";
 import { DeliveriesTable } from "./_components/deliveries-table";
 import { OverviewTiles } from "./_components/overview-tiles";
 import { PublicationsChart } from "./_components/publications-chart";
@@ -25,25 +32,28 @@ export const metadata: Metadata = {
 };
 
 const CHART_DAYS = 30;
-const DELIVERY_LIMIT = 20;
-const REPORT_LIMIT = 100;
+const DELIVERY_PAGE_SIZE = 20;
+const REPORT_PAGE_SIZE = 50;
 
 const VIEWS: Record<ReportView, string> = {
   open: "À traiter",
   handled: "Historique",
 };
 
-function ViewLinks({ view }: { view: ReportView }) {
+function ViewLinks({ query }: { query: AdminQuery }) {
   return (
     <ul className="fr-btns-group fr-btns-group--inline fr-btns-group--sm">
       {REPORT_VIEWS.map((key) => (
         <li key={key}>
           <Button
             size="small"
-            priority={key === view ? "primary" : "secondary"}
+            priority={key === query.vue ? "primary" : "secondary"}
             linkProps={{
-              href: `/admin?vue=${key}#signalements`,
-              "aria-current": key === view ? "page" : undefined,
+              href: adminHref(
+                { ...query, vue: key, signalements: 1 },
+                "signalements",
+              ),
+              "aria-current": key === query.vue ? "page" : undefined,
             }}
           >
             {VIEWS[key]}
@@ -59,29 +69,51 @@ async function Dashboard({
 }: Pick<PageProps<"/admin">, "searchParams">) {
   // Lue à chaque requête, jamais au build : l'heure aussi.
   await connection();
-  const view = parseReportView((await searchParams).vue);
+  const query = parseAdminQuery(await searchParams);
   const db = getDatabase();
   const now = new Date();
   const [overview, publications, deliveries, reports] = await Promise.all([
     readOverview(db),
     readDailyPublications(db, sinceDays(now, CHART_DAYS)),
-    readRecentDeliveries(db, DELIVERY_LIMIT),
-    readReports(db, view, REPORT_LIMIT),
+    readRecentDeliveries(db, sliceOf(query.depots, DELIVERY_PAGE_SIZE)),
+    readReports(db, query.vue, sliceOf(query.signalements, REPORT_PAGE_SIZE)),
   ]);
+  const deliveryPages = pageCount(overview.deliveries, DELIVERY_PAGE_SIZE);
+  const reportPages = pageCount(
+    query.vue === "open" ? overview.openReports : overview.handledReports,
+    REPORT_PAGE_SIZE,
+  );
   return (
     <>
       <OverviewTiles overview={overview} />
       <h2>Publications des {CHART_DAYS} derniers jours</h2>
       <PublicationsChart days={fillDays(publications, now, CHART_DAYS)} />
-      <h2 className="fr-mt-6w">Derniers dépôts</h2>
-      <DeliveriesTable rows={deliveries} />
+      <h2 id="depots" className="fr-mt-6w">
+        Derniers dépôts
+      </h2>
+      <DeliveriesTable
+        caption={`Dépôts reçus, page ${query.depots} sur ${deliveryPages}`}
+        rows={deliveries}
+      />
+      <AdminPagination
+        count={deliveryPages}
+        current={query.depots}
+        href={(depots) => adminHref({ ...query, depots }, "depots")}
+      />
       <h2 id="signalements" className="fr-mt-6w">
         Signalements
       </h2>
-      <ViewLinks view={view} />
+      <ViewLinks query={query} />
       <ReportsPanel
-        caption={`Signalements : ${VIEWS[view].toLowerCase()} (${REPORT_LIMIT} au plus)`}
+        caption={`Signalements : ${VIEWS[query.vue].toLowerCase()}, page ${query.signalements} sur ${reportPages}`}
         items={reports.map(toReportItem)}
+      />
+      <AdminPagination
+        count={reportPages}
+        current={query.signalements}
+        href={(signalements) =>
+          adminHref({ ...query, signalements }, "signalements")
+        }
       />
     </>
   );
