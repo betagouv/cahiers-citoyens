@@ -12,6 +12,7 @@ const item: ReportItem = {
   page: 3,
   pageLabel: "Vervins (02), page 3",
   pageHref: "/notebooks/CC_A#page-3",
+  imageHref: "/admin/pages/CC_A/3",
   reason: "L’image est illisible",
   comment: "",
   createdAt: "09/12/2026 09:00",

@@ -20,6 +20,8 @@ export interface ReportItem {
   page: number;
   pageLabel: string;
   pageHref: string;
+  // L'image de la page, même masquée ; aucune pour une page disparue.
+  imageHref: string | undefined;
   reason: string;
   comment: string;
   createdAt: string;
@@ -93,6 +95,29 @@ function ModerationButtons({
   );
 }
 
+// Ouvre l'image en grand dans un nouvel onglet : la page en ligne ne la
+// montre plus une fois masquée.
+function PageThumbnail({ item }: { item: ReportItem }) {
+  if (item.imageHref === undefined) return null;
+  return (
+    <a
+      href={item.imageHref}
+      target="_blank"
+      rel="noopener"
+      title={`Image de la ${item.pageLabel} - nouvelle fenêtre`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- image privée, servie telle quelle par la route admin */}
+      <img
+        src={item.imageHref}
+        alt={`Image de la ${item.pageLabel}`}
+        loading="lazy"
+        width={96}
+        className="fr-responsive-img"
+      />
+    </a>
+  );
+}
+
 export function ReportsPanel({
   items,
   caption,
@@ -109,8 +134,9 @@ export function ReportsPanel({
       ) : (
         <Table
           caption={caption}
-          headers={["Page", "Motif", "Reçu le", "Décision", "Action"]}
+          headers={["Image", "Page", "Motif", "Reçu le", "Décision", "Action"]}
           data={items.map((item) => [
+            <PageThumbnail key="image" item={item} />,
             <a key="page" href={item.pageHref}>
               {item.pageLabel}
             </a>,

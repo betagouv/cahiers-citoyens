@@ -24,6 +24,10 @@ export function toReportItem(row: ReportRow): ReportItem {
     page: row.page,
     pageLabel: `${place}, page ${row.page}`,
     pageHref: notebookHref(row.notebookId, row.page),
+    imageHref:
+      row.pageState === "gone"
+        ? undefined
+        : `/admin/pages/${encodeURIComponent(row.notebookId)}/${row.page}`,
     reason: REPORT_REASON_LABELS[row.reason],
     comment: row.comment,
     createdAt: formatDateTime(row.createdAt),
