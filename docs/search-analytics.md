@@ -2,6 +2,10 @@
 
 Le site suit dans Matomo ce que les visiteurs cherchent, ce qui ne donne rien et les filtres utilisés, sans cookie et sans transmettre de texte libre. Le code vit dans `src/lib/audience/` et `src/lib/matomo.ts`. Sans `NEXT_PUBLIC_MATOMO_URL` ni `NEXT_PUBLIC_MATOMO_SITE_ID` au build, rien n'est chargé, calculé ni ajouté aux pages.
 
+## Où lire les chiffres
+
+La page `/admin/recherches` du site lit ces rapports avec l'API Reporting de Matomo (`src/lib/admin/search-analytics.ts`) : visites et recherches par jour, mots-clés les plus cherchés, mots-clés sans résultat, sources, issues et filtres, sur 7, 30 ou 90 jours. Elle demande `MATOMO_TOKEN` sur l'app du site, en plus de `NEXT_PUBLIC_MATOMO_URL` et `NEXT_PUBLIC_MATOMO_SITE_ID`.
+
 ## Ce qui part, et quand
 
 | Quand                                                                    | Commande          | Valeurs                                                                                                     |

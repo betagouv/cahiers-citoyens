@@ -2,11 +2,8 @@ import type { Fetch } from "../../lib/tchap";
 import type { BotDeps, BotEvent } from "../bot-deps";
 import { askDatabase } from "./ask-database";
 import { type AskConfig, createAskModel } from "./ask-config";
-import {
-  type AnalyticsConfig,
-  type AnalyticsReader,
-  openAnalytics,
-} from "./query-analytics";
+import type { AnalyticsConfig } from "../../lib/matomo-api";
+import { type AnalyticsReader, openAnalytics } from "./query-analytics";
 import { type SqlPool, runReadOnlyQuery } from "./query-database";
 
 // Le catalogue de Matomo est lu à la première question puis gardé jusqu'au

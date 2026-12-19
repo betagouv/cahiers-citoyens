@@ -19,6 +19,7 @@ import {
   readReports,
 } from "@/lib/admin/dashboard";
 import { fillDays, sinceDays } from "@/lib/admin/publication-days";
+import { AdminNav } from "./_components/admin-nav";
 import { AdminPagination } from "./_components/admin-pagination";
 import { DeliveriesTable } from "./_components/deliveries-table";
 import { OverviewTiles } from "./_components/overview-tiles";
@@ -125,6 +126,7 @@ export default function Page({ searchParams }: PageProps<"/admin">) {
   return (
     <div className="fr-container fr-py-6w">
       <h1>Administration</h1>
+      <AdminNav current="/admin" />
       <Suspense fallback={<p>Chargement…</p>}>
         <Dashboard searchParams={searchParams} />
       </Suspense>

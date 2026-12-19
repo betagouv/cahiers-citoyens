@@ -2,7 +2,8 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
 import { ALBERT_BASE_URL } from "../../lib/albert";
 import type { Fetch } from "../../lib/tchap";
-import { type AnalyticsConfig, parseAnalyticsConfig } from "./query-analytics";
+import type { AnalyticsConfig } from "../../lib/matomo-api";
+import { parseAnalyticsConfig } from "./query-analytics";
 
 // Albert, l'API de modèles de l'État, compatible OpenAI.
 export interface AskConfig {

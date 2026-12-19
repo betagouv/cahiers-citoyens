@@ -1,4 +1,5 @@
 import type { DailyPublications } from "@/lib/admin/dashboard";
+import { plural, shortDay } from "@/lib/admin/labels";
 
 const WIDTH = 720;
 const HEIGHT = 220;
@@ -8,16 +9,6 @@ const PLOT_HEIGHT = HEIGHT - MARGIN.top - MARGIN.bottom;
 
 const CREATED_COLOR = "var(--background-action-high-blue-france)";
 const REPLACED_COLOR = "var(--background-action-low-blue-france-active)";
-
-// « 01/12 » pour « 2026-12-01 ».
-function shortDay(day: string): string {
-  return `${day.slice(8, 10)}/${day.slice(5, 7)}`;
-}
-
-// « 1 cahier », « 4 cahiers » : `one` et `many` sont les deux formes.
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count > 1 ? many : one}`;
-}
 
 function Bars({ days, max }: { days: DailyPublications[]; max: number }) {
   const step = PLOT_WIDTH / days.length;
