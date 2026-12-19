@@ -6,7 +6,7 @@ import {
 } from "./delivery-messages";
 import { type PendingDelivery, handleDelivery } from "./handle-delivery";
 import type { FormattedText } from "./markdown-message";
-import { threadReply } from "./page-action";
+import { threadReply } from "../lib/page-report/action-reply";
 import { BOT, NOW, ROOM, fakeDeps } from "./test-bot-deps";
 
 const MODERATOR = "@modo:matrix.test";

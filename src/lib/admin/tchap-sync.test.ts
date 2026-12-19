@@ -34,7 +34,8 @@ function fakeMatrix(original: unknown = ORIGINAL) {
   let sent = 0;
   const fetch = vi.fn<Fetch>((url, init) => {
     const path = new URL(url).pathname.replace(/\/[^/]+$/, "/<txn>");
-    const body = typeof init.body === "string" ? JSON.parse(init.body) : null;
+    const body: unknown =
+      typeof init.body === "string" ? JSON.parse(init.body) : null;
     calls.push({ method: String(init.method), path, body });
     if (init.method === "GET") return Promise.resolve(Response.json(original));
     sent += 1;
@@ -116,14 +117,9 @@ describe("announceDecision", () => {
 
     await announceDecision(CONFIG, decision("not-found"), NOW, fetch);
 
-    expect(calls).toEqual([
-      {
-        method: "PUT",
-        path: SEND,
-        body: expect.objectContaining({
-          body: "Depuis la page admin du site : Cette page n’est plus en ligne.",
-        }),
-      },
-    ]);
+    expect(calls.map(({ path }) => path)).toEqual([SEND]);
+    expect(calls[0]?.body).toMatchObject({
+      body: "Depuis la page admin du site : Cette page n’est plus en ligne.",
+    });
   });
 });

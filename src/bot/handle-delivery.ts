@@ -7,7 +7,7 @@ import {
   receivedReply,
 } from "./delivery-messages";
 import type { FormattedText } from "./markdown-message";
-import { threadReply } from "./page-action";
+import { threadReply } from "../lib/page-report/action-reply";
 import { acknowledged, errorMessage, sendReply } from "./respond";
 import { senderFirstName } from "./sender-name";
 import { truncate } from "./truncate";

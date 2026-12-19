@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   ACTION_FAILED_REPLY,
-  type PageRequest,
-  applyPageAction,
   conversationReply,
   resultText,
   threadReply,
   undoButton,
-} from "./page-action";
+} from "../lib/page-report/action-reply";
+import { type PageRequest, applyPageAction } from "./page-action";
 import { ROOM, fakeDeps } from "./test-bot-deps";
 
 const MODERATOR = "@modo:matrix.test";

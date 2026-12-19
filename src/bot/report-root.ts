@@ -1,18 +1,7 @@
 import { type ReportTarget, isReportId } from "../lib/page-report/page-report";
+import type { ReportMessage } from "../lib/page-report/report-edit";
 import { REPORT_KEY } from "../lib/tchap";
 import type { FetchedEvent } from "../lib/tchap-account";
-
-// Un message de l'assistant qui porte une page : un signalement, un avis
-// d'ingestion, ou une réponse de l'assistant dans le fil d'un signalement.
-export interface ReportMessage {
-  eventId: string;
-  // Le fil du signalement : le message lui-même s'il n'est dans aucun fil.
-  threadRootId: string;
-  target: ReportTarget;
-  // Le signalement en base, pour un signalement du formulaire et les
-  // réponses de l'assistant dans son fil.
-  reportId?: string;
-}
 
 // Signalements envoyés avant la clé structurée : la page se lit dans le texte.
 const LEGACY_PREFIX = "Signalement";

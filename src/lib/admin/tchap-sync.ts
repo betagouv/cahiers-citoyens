@@ -2,8 +2,8 @@ import {
   conversationReply,
   resultText,
   undoButton,
-} from "../../bot/page-action";
-import { reportEdit, statusLine } from "../../bot/report-edit";
+} from "../page-report/action-reply";
+import { reportEdit, statusLine } from "../page-report/report-edit";
 import {
   type Fetch,
   PAGE_BUTTONS,

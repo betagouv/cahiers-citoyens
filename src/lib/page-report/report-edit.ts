@@ -1,16 +1,27 @@
 import {
   type HandledReportStatus,
+  type ReportTarget,
   escapeHtml,
-} from "../lib/page-report/page-report";
+} from "./page-report";
 import {
   REPORT_KEY,
   type ReportKeyContent,
   type TchapEditContent,
   type TchapImageContent,
   type TchapMessageContent,
-} from "../lib/tchap";
-import type { FetchedEvent } from "../lib/tchap-account";
-import type { ReportMessage } from "./report-root";
+} from "../tchap";
+import type { FetchedEvent } from "../tchap-account";
+// Un message de l'assistant qui porte une page : un signalement, un avis
+// d'ingestion, ou une réponse de l'assistant dans le fil d'un signalement.
+export interface ReportMessage {
+  eventId: string;
+  // Le fil du signalement : le message lui-même s'il n'est dans aucun fil.
+  threadRootId: string;
+  target: ReportTarget;
+  // Le signalement en base, pour un signalement du formulaire et les
+  // réponses de l'assistant dans son fil.
+  reportId?: string;
+}
 
 const DECISIONS: Record<HandledReportStatus, string> = {
   hidden: "page masquée",
