@@ -34,7 +34,11 @@ beforeEach(() => {
 
 describe("parseModeration", () => {
   it("lit le signalement et l'action", () => {
-    expect(parseModeration(form({ reportId: ID, action: "hide" }))).toEqual({
+    expect(
+      parseModeration(
+        form({ reportId: ID, action: "hide", handledBy: "page-admin" }),
+      ),
+    ).toEqual({
       reportId: ID,
       action: "hide",
     });
@@ -55,7 +59,11 @@ describe("moderateReport", () => {
     vi.mocked(hidePage).mockResolvedValue("hidden");
 
     await expect(
-      moderateReport(db, { reportId: ID, action: "hide" }, NOW),
+      moderateReport(
+        db,
+        { reportId: ID, action: "hide", handledBy: "page-admin" },
+        NOW,
+      ),
     ).resolves.toEqual({
       result: "hidden",
       notebookId: "CC_A",
@@ -81,7 +89,11 @@ describe("moderateReport", () => {
     vi.mocked(showPage).mockResolvedValue("shown");
 
     await expect(
-      moderateReport(db, { reportId: ID, action: "show" }, NOW),
+      moderateReport(
+        db,
+        { reportId: ID, action: "show", handledBy: "page-admin" },
+        NOW,
+      ),
     ).resolves.toEqual({
       result: "shown",
       notebookId: "CC_A",
@@ -100,7 +112,11 @@ describe("moderateReport", () => {
     fake.reply([["CC_A", 3, "$evt"]]);
 
     await expect(
-      moderateReport(db, { reportId: ID, action: "keep" }, NOW),
+      moderateReport(
+        db,
+        { reportId: ID, action: "keep", handledBy: "page-admin" },
+        NOW,
+      ),
     ).resolves.toEqual({
       result: "kept",
       notebookId: "CC_A",
@@ -121,7 +137,11 @@ describe("moderateReport", () => {
     vi.mocked(hidePage).mockResolvedValue("not-found");
 
     await expect(
-      moderateReport(db, { reportId: ID, action: "hide" }, NOW),
+      moderateReport(
+        db,
+        { reportId: ID, action: "hide", handledBy: "page-admin" },
+        NOW,
+      ),
     ).resolves.toEqual({
       result: "not-found",
       notebookId: "CC_A",
@@ -133,7 +153,11 @@ describe("moderateReport", () => {
 
   it("ne fait rien pour un signalement inconnu", async () => {
     await expect(
-      moderateReport(db, { reportId: ID, action: "keep" }, NOW),
+      moderateReport(
+        db,
+        { reportId: ID, action: "keep", handledBy: "page-admin" },
+        NOW,
+      ),
     ).resolves.toEqual({ result: "report-not-found" });
     expect(setReportStatus).not.toHaveBeenCalled();
   });

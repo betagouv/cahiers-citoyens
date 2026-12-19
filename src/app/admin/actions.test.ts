@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { moderateReport } from "@/lib/admin/moderate-report";
 import { announceDecision } from "@/lib/admin/tchap-sync";
 import { moderate } from "./actions";
+import { currentAdmin } from "./current-admin";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDatabase: vi.fn(() => "db") }));
@@ -11,6 +12,7 @@ vi.mock("@/lib/admin/moderate-report", async (importOriginal) => ({
   moderateReport: vi.fn(),
 }));
 
+vi.mock("./current-admin", () => ({ currentAdmin: vi.fn() }));
 vi.mock("@/lib/admin/tchap-sync", () => ({ announceDecision: vi.fn() }));
 
 const ID = "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f";
@@ -25,6 +27,10 @@ function form(action: string): FormData {
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  vi.mocked(currentAdmin).mockResolvedValue({
+    mode: "open",
+    handler: "page-admin",
+  });
 });
 
 afterEach(() => {
@@ -59,7 +65,7 @@ describe("moderate", () => {
     });
     expect(moderateReport).toHaveBeenCalledWith(
       "db",
-      { reportId: ID, action: "hide" },
+      { reportId: ID, action: "hide", handledBy: "page-admin" },
       NOW,
     );
     expect(refresh).toHaveBeenCalled();
@@ -80,7 +86,7 @@ describe("moderate", () => {
         accessToken: "jeton",
         roomId: "!salon:example",
       },
-      { reportId: ID, eventId: "$evt", ...HIDDEN },
+      { reportId: ID, handledBy: "page-admin", eventId: "$evt", ...HIDDEN },
       NOW,
       fetch,
     );
@@ -120,6 +126,31 @@ describe("moderate", () => {
       }),
     );
     log.mockRestore();
+  });
+
+  it("refuse sans session, sans rien lire", async () => {
+    vi.mocked(currentAdmin).mockResolvedValue(undefined);
+
+    await expect(moderate({ status: "idle" }, form("hide"))).resolves.toEqual({
+      status: "signed-out",
+    });
+    expect(moderateReport).not.toHaveBeenCalled();
+  });
+
+  it("inscrit l'adresse de l'admin connecté", async () => {
+    vi.mocked(currentAdmin).mockResolvedValue({
+      mode: "proconnect",
+      handler: "camille@exemple.gouv.fr",
+    });
+    vi.mocked(moderateReport).mockResolvedValue(HIDDEN);
+
+    await moderate({ status: "idle" }, form("hide"));
+
+    expect(moderateReport).toHaveBeenCalledWith(
+      "db",
+      { reportId: ID, action: "hide", handledBy: "camille@exemple.gouv.fr" },
+      NOW,
+    );
   });
 
   it("refuse une action inconnue", async () => {

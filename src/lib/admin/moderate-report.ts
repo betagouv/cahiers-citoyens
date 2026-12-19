@@ -23,8 +23,13 @@ export interface Moderation {
   action: ModerationAction;
 }
 
-// Inscrit dans `reports.handled_by` à la place d'un identifiant Matrix : la
-// page n'a pas encore de connexion qui dirait qui a tranché.
+// Une décision, et qui la prend : l'adresse ProConnect, ou `page-admin`.
+export interface ModerationRequest extends Moderation {
+  handledBy: string;
+}
+
+// Inscrit dans `reports.handled_by` à la place d'un identifiant Matrix quand
+// la page est ouverte sans connexion.
 export const ADMIN_HANDLER = "page-admin";
 
 export type PageResult = HidePageResult | ShowPageResult | "kept";
@@ -81,7 +86,7 @@ async function applyAction(
 // signalement, comme un clic dans le salon Tchap.
 export async function moderateReport(
   db: Database,
-  { reportId, action }: Moderation,
+  { reportId, action, handledBy }: ModerationRequest,
   now: Date,
 ): Promise<ModerationOutcome> {
   const [target] = await db
@@ -96,11 +101,7 @@ export async function moderateReport(
   const result = await applyAction(db, target, action, now);
   const status = DECISIONS[result];
   if (status !== undefined) {
-    await setReportStatus(
-      db,
-      { reportId, status, handledBy: ADMIN_HANDLER },
-      now,
-    );
+    await setReportStatus(db, { reportId, status, handledBy }, now);
   }
   return { result, ...target };
 }

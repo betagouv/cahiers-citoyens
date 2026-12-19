@@ -3,6 +3,7 @@ import type { ModerationOutcome } from "./moderate-report";
 export type ModerationState =
   | { status: "idle" }
   | { status: "invalid" }
+  | { status: "signed-out" }
   | { status: "failed" }
   // `tchap` : le salon n'a pas pu être prévenu de la décision.
   | ({ status: "done"; tchap?: "failed" } & ModerationOutcome);
@@ -61,6 +62,11 @@ export function moderationMessage(
       return undefined;
     case "invalid":
       return { severity: "error", text: "Cette action est invalide." };
+    case "signed-out":
+      return {
+        severity: "error",
+        text: "Votre session a expiré : rechargez la page pour vous reconnecter.",
+      };
     case "failed":
       return {
         severity: "error",

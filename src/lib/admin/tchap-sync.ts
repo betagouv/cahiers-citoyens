@@ -12,7 +12,7 @@ import {
   sendTchapMessage,
 } from "../tchap";
 import { fetchEvent, reactTo } from "../tchap-account";
-import { DECISIONS, type PageResult } from "./moderate-report";
+import { ADMIN_HANDLER, DECISIONS, type PageResult } from "./moderate-report";
 
 // Nom affiché dans le salon à la place d'un modérateur.
 export const ADMIN_DISPLAY_NAME = "la page admin du site";
@@ -24,6 +24,14 @@ export interface TchapDecision {
   notebookId: string;
   page: number;
   result: PageResult;
+  // `page-admin`, ou l'adresse de qui a tranché.
+  handledBy: string;
+}
+
+function handlerName(handledBy: string): string {
+  return handledBy === ADMIN_HANDLER
+    ? ADMIN_DISPLAY_NAME
+    : `${handledBy} (${ADMIN_DISPLAY_NAME})`;
 }
 
 // Les messages du site sont en clair : rien à déchiffrer.
@@ -42,7 +50,7 @@ export async function announceDecision(
   now: Date,
   fetch: Fetch,
 ): Promise<void> {
-  const { reportId, eventId, notebookId, page, result } = decision;
+  const { reportId, eventId, notebookId, page, result, handledBy } = decision;
   const target = { notebookId, page };
   const txnId = crypto.randomUUID();
   const status = DECISIONS[result];
@@ -53,7 +61,7 @@ export async function announceDecision(
     const edit = reportEdit(
       original,
       { eventId, threadRootId: eventId, target, reportId },
-      statusLine(status, ADMIN_DISPLAY_NAME, now),
+      statusLine(status, handlerName(handledBy), now),
     );
     if (edit !== undefined) {
       await sendTchapMessage(config, edit, { fetch, txnId: `${txnId}-edit` });
@@ -63,7 +71,7 @@ export async function announceDecision(
     config,
     {
       ...conversationReply(
-        `Depuis la page admin du site : ${resultText(target, result)}`,
+        `Depuis la page admin du site${handledBy === ADMIN_HANDLER ? "" : `, par ${handledBy}`} : ${resultText(target, result)}`,
         eventId,
         eventId,
       ),

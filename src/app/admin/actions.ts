@@ -10,6 +10,7 @@ import {
 import type { ModerationState } from "@/lib/admin/moderation-message";
 import { announceDecision } from "@/lib/admin/tchap-sync";
 import { parseTchapConfig } from "@/lib/tchap";
+import { currentAdmin } from "./current-admin";
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -19,6 +20,7 @@ function errorText(error: unknown): string {
 // rien à prévenir. Un échec n'annule pas la décision, déjà en base.
 async function tellTchap(
   reportId: string,
+  handledBy: string,
   outcome: ModerationOutcome,
   now: Date,
 ): Promise<"failed" | undefined> {
@@ -33,7 +35,7 @@ async function tellTchap(
   try {
     await announceDecision(
       config,
-      { reportId, eventId: outcome.matrixEventId, ...outcome },
+      { reportId, handledBy, eventId: outcome.matrixEventId, ...outcome },
       now,
       fetch,
     );
@@ -54,8 +56,13 @@ export async function moderate(
   _previous: ModerationState,
   formData: FormData,
 ): Promise<ModerationState> {
-  const moderation = parseModeration(formData);
-  if (moderation === undefined) return { status: "invalid" };
+  // Une Server Action s'appelle sans passer par la page : elle vérifie
+  // elle aussi la session.
+  const admin = await currentAdmin();
+  if (admin === undefined) return { status: "signed-out" };
+  const parsed = parseModeration(formData);
+  if (parsed === undefined) return { status: "invalid" };
+  const moderation = { ...parsed, handledBy: admin.handler };
   const now = new Date();
   let outcome: ModerationOutcome;
   try {
@@ -72,6 +79,11 @@ export async function moderate(
     return { status: "failed" };
   }
   refresh();
-  const tchap = await tellTchap(moderation.reportId, outcome, now);
+  const tchap = await tellTchap(
+    moderation.reportId,
+    admin.handler,
+    outcome,
+    now,
+  );
   return { status: "done", ...outcome, ...(tchap && { tchap }) };
 }

@@ -10,6 +10,13 @@ it.each([
     { severity: "error", text: "Cette action est invalide." },
   ],
   [
+    { status: "signed-out" } as const,
+    {
+      severity: "error",
+      text: "Votre session a expiré : rechargez la page pour vous reconnecter.",
+    },
+  ],
+  [
     { status: "failed" } as const,
     {
       severity: "error",

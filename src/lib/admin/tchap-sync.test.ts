@@ -49,13 +49,17 @@ const SEND =
 const REACT =
   "/_matrix/client/v3/rooms/!salon%3Amatrix.test/send/m.reaction/<txn>";
 
-function decision(result: "hidden" | "kept" | "not-found") {
+function decision(
+  result: "hidden" | "kept" | "not-found",
+  handledBy = "page-admin",
+) {
   return {
     reportId: ID,
     eventId: "$signalement",
     notebookId: "CC_A",
     page: 3,
     result,
+    handledBy,
   } as const;
 }
 
@@ -94,6 +98,26 @@ describe("announceDecision", () => {
         event_id: "$envoi2",
         key: "Remettre en ligne",
       },
+    });
+  });
+
+  it("nomme l'adresse de qui a tranché", async () => {
+    const { fetch, calls } = fakeMatrix();
+
+    await announceDecision(
+      CONFIG,
+      decision("kept", "camille@exemple.gouv.fr"),
+      NOW,
+      fetch,
+    );
+
+    expect(calls[1]?.body).toMatchObject({
+      "m.new_content": {
+        body: "✅ Traité par camille@exemple.gouv.fr (la page admin du site) le 9 décembre 2026 à 11:00 : laissée en ligne\n\nSignalement : x",
+      },
+    });
+    expect(calls[2]?.body).toMatchObject({
+      body: "Depuis la page admin du site, par camille@exemple.gouv.fr : Signalement traité : page laissée en ligne.",
     });
   });
 
