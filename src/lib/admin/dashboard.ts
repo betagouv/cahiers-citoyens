@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   desc,
   eq,
   gte,
@@ -37,8 +38,23 @@ function countWhere(condition: ReturnType<typeof eq>) {
   return sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
 }
 
+export interface ReportCounts {
+  open: number;
+  handled: number;
+}
+
+export async function readReportCounts(db: Database): Promise<ReportCounts> {
+  const [counts] = await db
+    .select({
+      open: countWhere(eq(reports.status, "open")),
+      handled: countWhere(ne(reports.status, "open")),
+    })
+    .from(reports);
+  return counts;
+}
+
 export async function readOverview(db: Database): Promise<Overview> {
-  const [[notebookCounts], [pageCounts], [reportCounts], [deliveryCounts]] =
+  const [[notebookCounts], [pageCounts], reportCounts, [deliveryCounts]] =
     await Promise.all([
       db
         .select({
@@ -54,12 +70,7 @@ export async function readOverview(db: Database): Promise<Overview> {
         .from(pages)
         .innerJoin(notebooks, eq(notebooks.id, pages.notebookId))
         .where(eq(notebooks.status, "published")),
-      db
-        .select({
-          open: countWhere(eq(reports.status, "open")),
-          handled: countWhere(ne(reports.status, "open")),
-        })
-        .from(reports),
+      readReportCounts(db),
       db
         .select({
           all: sql<number>`count(*)`.mapWith(Number),
@@ -78,6 +89,67 @@ export async function readOverview(db: Database): Promise<Overview> {
     handledReports: reportCounts.handled,
     deliveries: deliveryCounts.all,
     troubledDeliveries: deliveryCounts.troubled,
+  };
+}
+
+// Ce qui attend l'équipe, pour les cartes en tête du tableau de bord.
+export interface Pending {
+  // Date du signalement ouvert le plus ancien ; `null` s'il n'y en a aucun.
+  oldestOpenReport: Date | null;
+  // Dépôts refusés ou en échec reçus depuis la date demandée.
+  recentTroubled: number;
+  lastApplied: AppliedDelivery | null;
+}
+
+export interface AppliedDelivery {
+  name: string;
+  appliedAt: Date;
+  publishedCount: number;
+  replacedCount: number;
+  unchangedCount: number;
+}
+
+export async function readPending(db: Database, since: Date): Promise<Pending> {
+  const [oldest, [recent], [lastApplied]] = await Promise.all([
+    db
+      .select({ createdAt: reports.createdAt })
+      .from(reports)
+      .where(eq(reports.status, "open"))
+      .orderBy(asc(reports.createdAt))
+      .limit(1),
+    db
+      .select({ troubled: sql<number>`count(*)`.mapWith(Number) })
+      .from(deliveries)
+      .where(
+        and(
+          inArray(deliveries.status, ["rejected", "failed"]),
+          gte(deliveries.receivedAt, since),
+        ),
+      ),
+    db
+      .select({
+        name: deliveries.name,
+        appliedAt: deliveries.appliedAt,
+        publishedCount: deliveries.publishedCount,
+        replacedCount: deliveries.replacedCount,
+        unchangedCount: deliveries.unchangedCount,
+      })
+      .from(deliveries)
+      .where(
+        and(eq(deliveries.status, "applied"), isNotNull(deliveries.appliedAt)),
+      )
+      .orderBy(desc(deliveries.appliedAt))
+      .limit(1),
+  ]);
+  return {
+    oldestOpenReport: oldest.at(0)?.createdAt ?? null,
+    recentTroubled: recent.troubled,
+    // `applied_at` est toujours posé sur un dépôt publié ; le filtre le
+    // garantit au typage.
+    lastApplied:
+      lastApplied === undefined || lastApplied.appliedAt === null
+        ? null
+        : { ...lastApplied, appliedAt: lastApplied.appliedAt },
   };
 }
 

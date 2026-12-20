@@ -5,7 +5,7 @@ import { DELIVERY_STATUS_LABELS, formatDateTime } from "@/lib/admin/labels";
 import type { DeliveryStatus } from "@/ingestion/delivery-status";
 import type { IngestError } from "@/ingestion/errors";
 
-const SEVERITIES: Record<
+export const DELIVERY_SEVERITIES: Record<
   DeliveryStatus,
   "success" | "error" | "info" | "warning"
 > = {
@@ -21,7 +21,12 @@ const SEVERITIES: Record<
 const SHOWN_ERRORS = 50;
 
 // « CC_A · CC_A.json · page 3 », ce qui situe l'erreur.
-function errorPlace({ notebook, file, page, position }: IngestError): string {
+export function errorPlace({
+  notebook,
+  file,
+  page,
+  position,
+}: IngestError): string {
   return [
     notebook,
     file,
@@ -80,7 +85,12 @@ export function DeliveriesTable({
       data={rows.map((row) => [
         <code key="name">{row.name}</code>,
         formatDateTime(row.receivedAt),
-        <Badge key="status" severity={SEVERITIES[row.status]} small noIcon>
+        <Badge
+          key="status"
+          severity={DELIVERY_SEVERITIES[row.status]}
+          small
+          noIcon
+        >
           {DELIVERY_STATUS_LABELS[row.status]}
         </Badge>,
         row.publishedCount,

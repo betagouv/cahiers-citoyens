@@ -21,6 +21,8 @@ export function toReportItem(row: ReportRow): ReportItem {
   const place = notebookPlaceLabel(row) ?? `Cahier ${row.notebookId}`;
   return {
     id: row.id,
+    notebookId: row.notebookId,
+    place,
     page: row.page,
     pageLabel: `${place}, page ${row.page}`,
     pageHref: notebookHref(row.notebookId, row.page),

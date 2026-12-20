@@ -9,6 +9,8 @@ vi.mock("@/app/admin/actions", () => ({ moderate: vi.fn() }));
 
 const item: ReportItem = {
   id: "0b6c1f0e-3c1a-4d2b-9e8f-1a2b3c4d5e6f",
+  notebookId: "CC_A",
+  place: "Vervins (02)",
   page: 3,
   pageLabel: "Vervins (02), page 3",
   pageHref: "/notebooks/CC_A#page-3",
@@ -36,11 +38,11 @@ it("envoie l'action cliquée et annonce son résultat", async () => {
     page: 3,
     matrixEventId: null,
   });
-  mounted = await mount(<ReportsPanel caption="Signalements" items={[item]} />);
+  mounted = await mount(<ReportsPanel items={[item]} />);
   const { container } = mounted;
   const status = container.querySelector<HTMLElement>('[role="status"]');
   expect(status?.textContent).toBe("");
-  expect(container.querySelector("blockquote")).toBeNull();
+  expect(container.querySelector(".fr-highlight")).toBeNull();
 
   await act(async () => {
     container.querySelector<HTMLButtonElement>('button[value="hide"]')?.click();

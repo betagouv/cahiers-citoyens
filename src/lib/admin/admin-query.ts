@@ -1,36 +1,22 @@
 import { parsePageNumber } from "../page-number";
-import { type ReportView, parseReportView } from "./dashboard";
-
-// L'état de la page admin dans son adresse : la vue des signalements et la
-// page de chaque tableau.
-export interface AdminQuery {
-  vue: ReportView;
-  signalements: number;
-  depots: number;
-}
 
 export type AdminSearchParams = Record<string, string | string[] | undefined>;
 
-export function parseAdminQuery(params: AdminSearchParams): AdminQuery {
-  return {
-    vue: parseReportView(params.vue),
-    signalements: parsePageNumber(params.signalements),
-    depots: parsePageNumber(params.depots),
-  };
+// La page demandée d'une liste paginée : `?page=2`.
+export function parseListPage(params: AdminSearchParams): number {
+  return parsePageNumber(params.page);
 }
 
-// L'adresse d'un autre état, ancrée sur le tableau qui change. Les valeurs
-// par défaut n'y figurent pas.
-export function adminHref(
-  { vue, signalements, depots }: AdminQuery,
-  anchor: "signalements" | "depots",
+// L'adresse d'une page de liste. La première page n'a pas de paramètre.
+export function listHref(
+  path: string,
+  page: number,
+  extra: Record<string, string> = {},
 ): string {
-  const params = new URLSearchParams();
-  if (vue !== "open") params.set("vue", vue);
-  if (signalements > 1) params.set("signalements", String(signalements));
-  if (depots > 1) params.set("depots", String(depots));
+  const params = new URLSearchParams(extra);
+  if (page > 1) params.set("page", String(page));
   const query = params.toString();
-  return `/admin${query === "" ? "" : `?${query}`}#${anchor}`;
+  return query === "" ? path : `${path}?${query}`;
 }
 
 // Nombre de pages d'un tableau, une au moins.

@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { headerFooterDisplayItem } from "@codegouvfr/react-dsfr/Display";
 import { Footer } from "@codegouvfr/react-dsfr/Footer";
-import { Header } from "@codegouvfr/react-dsfr/Header";
 import { SkipLinks } from "@codegouvfr/react-dsfr/SkipLinks";
 import { DsfrProvider, StartDsfrOnHydration } from "@/dsfr-bootstrap";
 import {
   DsfrHead,
   getHtmlAttributes,
 } from "@/dsfr-bootstrap/server-only-index";
-import { HeaderNavigation } from "./_components/header-navigation";
+import { SiteHeader } from "./_components/site-header";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -53,14 +52,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               { label: "Accéder au pied de page", anchor: "#footer" },
             ]}
           />
-          <Header
-            brandTop={brandTop}
-            serviceTitle="Cahiers citoyens"
-            serviceTagline="Consulter les cahiers du Grand Débat national"
-            quickAccessItems={[headerFooterDisplayItem]}
-            homeLinkProps={homeLinkProps}
-            navigation={<HeaderNavigation />}
-          />
+          <SiteHeader brandTop={brandTop} homeLinkProps={homeLinkProps} />
           <main id="content" className="flex-1">
             {children}
           </main>

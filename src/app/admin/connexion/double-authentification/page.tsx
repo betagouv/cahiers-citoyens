@@ -9,6 +9,7 @@ import {
 } from "@/lib/admin/admin-auth";
 import { readAdminSession } from "@/lib/admin/admin-session";
 import { getAdminAuth } from "@/lib/admin/auth";
+import { AdminAuthFrame } from "../../_components/admin-auth-frame";
 import { TwoFactorSetup } from "./two-factor-setup";
 
 export const metadata: Metadata = {
@@ -45,15 +46,10 @@ async function Setup({ searchParams }: Pick<Props, "searchParams">) {
 
 export default function Page({ searchParams }: Props) {
   return (
-    <div className="fr-container fr-py-6w">
-      <div className="fr-grid-row fr-grid-row--center">
-        <div className="fr-col-12 fr-col-md-8">
-          <h1>Activer la double authentification</h1>
-          <Suspense fallback={null}>
-            <Setup searchParams={searchParams} />
-          </Suspense>
-        </div>
-      </div>
-    </div>
+    <AdminAuthFrame title="Activer la double authentification" wide>
+      <Suspense fallback={null}>
+        <Setup searchParams={searchParams} />
+      </Suspense>
+    </AdminAuthFrame>
   );
 }

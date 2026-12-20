@@ -4,6 +4,7 @@ import {
   parseReportView,
   readDailyPublications,
   readOverview,
+  readPending,
   readRecentDeliveries,
   readReports,
 } from "./dashboard";
@@ -38,7 +39,9 @@ beforeEach(() => {
 
 describe("readOverview", () => {
   it("compte les cahiers, les pages et les signalements", async () => {
-    fake.reply([["12", "1"]], [["340", "2"]], [["3", "7"]], [["9", "2"]]);
+    // La requête des signalements part la première : `readReportCounts`
+    // l'envoie dès son appel.
+    fake.reply([["3", "7"]], [["12", "1"]], [["340", "2"]], [["9", "2"]]);
 
     await expect(readOverview(db)).resolves.toEqual({
       publishedNotebooks: 12,
@@ -52,6 +55,10 @@ describe("readOverview", () => {
     });
     expect(fake.queries).toEqual([
       {
+        sql: `select count(*) filter (where "reports"."status" = $1), count(*) filter (where "reports"."status" <> $2) from "reports"`,
+        params: ["open", "open"],
+      },
+      {
         sql: `select count(*) filter (where "notebooks"."status" = $1), count(*) filter (where "notebooks"."status" = $2) from "notebooks"`,
         params: ["published", "withdrawn"],
       },
@@ -60,14 +67,58 @@ describe("readOverview", () => {
         params: ["published"],
       },
       {
-        sql: `select count(*) filter (where "reports"."status" = $1), count(*) filter (where "reports"."status" <> $2) from "reports"`,
-        params: ["open", "open"],
-      },
-      {
         sql: `select count(*), count(*) filter (where "deliveries"."status" in ($1, $2)) from "deliveries"`,
         params: ["rejected", "failed"],
       },
     ]);
+  });
+});
+
+describe("readPending", () => {
+  const since = new Date("2026-12-03T10:00:00Z");
+
+  it("lit le plus ancien signalement ouvert, les dépôts refusés récents et la dernière publication", async () => {
+    fake.reply(
+      [[CREATED.toISOString()]],
+      [["2"]],
+      [["lot-07.zip", HANDLED.toISOString(), 4, 1, 2]],
+    );
+
+    await expect(readPending(db, since)).resolves.toEqual({
+      oldestOpenReport: CREATED,
+      recentTroubled: 2,
+      lastApplied: {
+        name: "lot-07.zip",
+        appliedAt: HANDLED,
+        publishedCount: 4,
+        replacedCount: 1,
+        unchangedCount: 2,
+      },
+    });
+    expect(fake.queries).toEqual([
+      {
+        sql: `select "created_at" from "reports" where "reports"."status" = $1 order by "reports"."created_at" asc limit $2`,
+        params: ["open", 1],
+      },
+      {
+        sql: `select count(*) from "deliveries" where ("deliveries"."status" in ($1, $2) and "deliveries"."received_at" >= $3)`,
+        params: ["rejected", "failed", since.toISOString()],
+      },
+      {
+        sql: `select "name", "applied_at", "published_count", "replaced_count", "unchanged_count" from "deliveries" where ("deliveries"."status" = $1 and "deliveries"."applied_at" is not null) order by "deliveries"."applied_at" desc limit $2`,
+        params: ["applied", 1],
+      },
+    ]);
+  });
+
+  it("rend des vides quand rien n'attend", async () => {
+    fake.reply([], [["0"]], []);
+
+    await expect(readPending(db, since)).resolves.toEqual({
+      oldestOpenReport: null,
+      recentTroubled: 0,
+      lastApplied: null,
+    });
   });
 });
 
