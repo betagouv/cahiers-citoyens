@@ -12,7 +12,10 @@ import { DELIVERY_SEVERITIES, errorPlace } from "./deliveries-table";
 function Outcome({ row }: { row: DeliveryRow }) {
   const [first] = row.errors;
   if (first !== undefined) {
-    const place = errorPlace(first);
+    // Le dépôt est déjà nommé sur la ligne : son nom ne situe rien.
+    const place = errorPlace(
+      first.file === row.name ? { ...first, file: undefined } : first,
+    );
     const others = row.errors.length - 1;
     return (
       <p className="fr-message fr-message--error fr-mb-0 col-span-2 col-start-2">

@@ -84,7 +84,7 @@ async function Dashboard() {
           </section>
         </div>
       </div>
-      <section className="fr-background-alt--grey fr-py-6w">
+      <section className="fr-py-6w bg-[var(--background-alt-grey)]">
         <div className="fr-container">
           <div className="fr-mb-3w flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="fr-mb-0">Signalements à traiter</h2>

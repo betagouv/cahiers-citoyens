@@ -130,7 +130,9 @@ describe("AdminPage", () => {
     vi.mocked(readRecentDeliveries).mockResolvedValue([
       {
         ...REJECTED,
-        errors: [{ code: "empty-delivery", message: "Dépôt vide" }],
+        errors: [
+          { file: "lot-08.zip", code: "empty-delivery", message: "Dépôt vide" },
+        ],
       },
     ]);
 
