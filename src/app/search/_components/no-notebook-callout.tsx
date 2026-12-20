@@ -12,7 +12,7 @@ export function NoNotebookCallout({ municipality }: { municipality: string }) {
         linkProps: { href: "/publication" },
         children: "Rejoindre un collectif",
       }}
-      className="fr-mb-0 shadow-[var(--overlap-shadow)]"
+      className="fr-mb-0 shadow-[0_2px_6px_rgba(0,0,18,0.32)]"
     >
       Des collectifs citoyens aident à mettre les cahiers en ligne.
       Rejoignez-les.

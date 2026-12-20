@@ -38,6 +38,7 @@ export default function SearchError({
             initialKeyword={search.keyword}
             initialSource={search.source}
             initialExact={search.exact}
+            size="medium"
           />
         </SearchBanner>
       )}

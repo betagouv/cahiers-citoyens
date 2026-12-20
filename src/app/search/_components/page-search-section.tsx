@@ -91,6 +91,7 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
           initialKeyword={search.keyword}
           initialSource={search.source}
           initialExact={search.exact}
+          size="medium"
         />
       </SearchBanner>
       <div className="fr-container fr-pt-4w fr-pb-7w">

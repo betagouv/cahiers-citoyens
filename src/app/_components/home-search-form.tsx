@@ -2,6 +2,7 @@ import Form from "next/form";
 import type { SelectedPlace } from "@/lib/page-search/place-label";
 import type { SearchSource } from "@/lib/page-search/search-source";
 import { PlaceKeywordFields } from "./place-keyword/place-keyword-fields";
+import type { FieldsSize } from "./place-keyword/submit-button";
 
 interface HomeSearchFormProps {
   id?: string;
@@ -10,6 +11,9 @@ interface HomeSearchFormProps {
   initialKeyword?: string;
   initialSource?: SearchSource;
   initialExact?: boolean;
+  // `large` sur l'accueil (champs de 48 px, bouton LG), `medium` dans le
+  // bandeau des résultats (taille DSFR).
+  size?: FieldsSize;
 }
 
 // Un vrai formulaire GET vers `/search` : sans JavaScript, il envoie le lieu
@@ -23,12 +27,14 @@ export function HomeSearchForm({
   initialKeyword = "",
   initialSource = "all",
   initialExact = false,
+  size = "large",
 }: HomeSearchFormProps) {
   return (
     <Form
       action="/search"
       role="search"
       aria-label="Rechercher par lieu et mot-clé"
+      data-size={size}
       className="grid grid-cols-1 items-end gap-4 md:grid-cols-2 xl:flex xl:flex-row xl:flex-wrap"
     >
       <PlaceKeywordFields
@@ -38,6 +44,7 @@ export function HomeSearchForm({
         initialKeyword={initialKeyword}
         initialSource={initialSource}
         initialExact={initialExact}
+        size={size}
       />
     </Form>
   );

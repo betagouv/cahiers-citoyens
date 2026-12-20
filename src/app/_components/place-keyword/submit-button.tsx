@@ -28,18 +28,26 @@ function Spinner() {
   );
 }
 
+export type FieldsSize = "medium" | "large";
+
+// Le bouton du formulaire, LG de 312 px sur l'accueil, MD de 232 px dans le
+// bandeau des résultats, comme sur les maquettes. Le libellé tient sur une
+// ligne : « Voir les 1 512 comptes rendus » élargit le bouton MD, le champ
+// « Lieu » cède la place.
 export function SubmitButton({
   count,
   source,
+  size = "large",
 }: {
   count: PageCountState;
   source?: SearchSource;
+  size?: FieldsSize;
 }) {
   return (
     <Button
       type="submit"
-      size="large"
-      className="w-full justify-center xl:w-[19.5rem]"
+      size={size}
+      className={`w-full justify-center xl:whitespace-nowrap ${size === "large" ? "xl:w-[19.5rem]" : "xl:w-auto xl:min-w-[14.5rem]"}`}
     >
       {count.status === "loading" && <Spinner />}
       {submitLabel(count, source)}

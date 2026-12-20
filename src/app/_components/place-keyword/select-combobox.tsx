@@ -84,7 +84,7 @@ export function SelectCombobox({
           aria-expanded={open}
           aria-controls={`${id}-listbox`}
           aria-activedescendant={open ? optionId(id, activeIndex) : undefined}
-          className={`${fr.cx("fr-select")} cursor-pointer py-3 select-none`}
+          className={`${fr.cx("fr-select")} cursor-pointer select-none in-data-[size=large]:py-3`}
           onClick={box.toggle}
           onKeyDown={box.onKeyDown}
         >

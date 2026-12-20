@@ -7,7 +7,7 @@ import type { SearchSource } from "@/lib/page-search/search-source";
 import { KeywordField } from "./keyword-field";
 import { PlaceField } from "./place-field";
 import { SourceField } from "./source-field";
-import { SubmitButton } from "./submit-button";
+import { type FieldsSize, SubmitButton } from "./submit-button";
 import { useFormActions } from "./use-form-actions";
 import { useHydrated } from "./use-hydrated";
 import { usePageCount } from "./use-page-count";
@@ -22,6 +22,7 @@ interface PlaceKeywordFieldsProps {
   initialSource: SearchSource;
   // `?exact=1` : le mot-clé affiché est cherché tel quel, sans correction.
   initialExact?: boolean;
+  size?: FieldsSize;
 }
 
 interface FieldValues {
@@ -127,7 +128,7 @@ function useSearchFields({
 // Les champs lieu, mot-clé et source, et le bouton, qui annonce le nombre de
 // résultats à voir.
 export function PlaceKeywordFields(props: PlaceKeywordFieldsProps) {
-  const { id, initialSource } = props;
+  const { id, initialSource, size } = props;
   const { box, source, ...fields } = useSearchFields(props);
   return (
     <>
@@ -163,7 +164,7 @@ export function PlaceKeywordFields(props: PlaceKeywordFieldsProps) {
         />
       </div>
       {fields.exact && <input type="hidden" name="exact" value="1" />}
-      <SubmitButton count={fields.count} source={source} />
+      <SubmitButton count={fields.count} source={source} size={size} />
     </>
   );
 }

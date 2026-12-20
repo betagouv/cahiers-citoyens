@@ -58,7 +58,7 @@ export function SelectField({
         id,
         name,
         defaultValue: initialValue,
-        className: "py-3",
+        className: "in-data-[size=large]:py-3",
       }}
     >
       {options.map((option) => (
