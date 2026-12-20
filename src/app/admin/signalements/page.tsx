@@ -89,7 +89,7 @@ export default function Page({
         lead="Masquer une page signalée ou la laisser en ligne, et revenir sur une décision."
         current={PATH}
       />
-      <section className="fr-background-alt--grey fr-py-6w">
+      <section className="fr-py-6w bg-[var(--background-alt-grey)]">
         <div className="fr-container">
           <Suspense fallback={<p>Chargement…</p>}>
             <Reports searchParams={searchParams} />
