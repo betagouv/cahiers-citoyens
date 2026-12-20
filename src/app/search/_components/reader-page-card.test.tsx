@@ -41,12 +41,16 @@ describe("ReaderPageCard", () => {
     expect(html).toContain('alt="Image numérisée de la page 3"');
     expect(html).toContain('src="/notebooks/CC_A/pages/3?v=2"');
     expect(html).toMatch(
-      /href="\/notebooks\/CC_A\/pages\/3\?v=2"[^>]*>Voir l’original<\/a>/,
+      /<a href="\/notebooks\/CC_A\/pages\/3\?v=2" class="[^"]* without-js">Voir l’original<\/a>/,
+    );
+    expect(html).toMatch(
+      /<button type="button" aria-controls="original-CC_A-3" data-fr-opened="false" class="[^"]* with-js">Voir l’original<\/button>/,
     );
     expect(html).toMatch(
       /href="\/notebooks\/CC_A\?q=retraite#page-3"[^>]*>Cahier citoyen \(1\)<\/a>/,
     );
     expect(html).toMatch(/<strong[^>]*>Page 3<\/strong>/);
+    expect(html).toMatch(/<dialog[^>]*id="original-CC_A-3"/);
     expect(html).toMatch(
       /aria-controls="report-CC_A-3"[^>]*>Signaler<span class="fr-sr-only"> la page 3 du Cahier 1<\/span><\/button>/,
     );
@@ -85,6 +89,8 @@ describe("ReaderPageCard", () => {
     expect(html).toContain("Aucun texte transcrit sur cette page.");
     expect(html).not.toContain("Pourquoi ?");
     expect(html).not.toContain("<img");
+    expect(html).not.toContain("Voir l’original");
+    expect(html).not.toContain("Originale et transcription");
   });
 
   it("sépare les paragraphes et liste les mots d'une question", async () => {
@@ -98,8 +104,9 @@ describe("ReaderPageCard", () => {
       />,
     );
 
+    // Deux paragraphes dans la carte, les mêmes dans sa modale de lecture.
     expect(html.match(/<p class="fr-mb-0 whitespace-pre-line">/g)).toHaveLength(
-      2,
+      4,
     );
     expect(html).toContain("Mots de votre question sur cette page : retraite");
   });

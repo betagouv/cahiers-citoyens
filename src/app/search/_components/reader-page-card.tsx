@@ -1,14 +1,15 @@
 import { fr } from "@codegouvfr/react-dsfr";
 import { pageImageSrc } from "@/lib/notebook-links";
-import { splitMasked } from "@/lib/page-search/masked-text";
+import { hasMasked } from "@/lib/page-search/masked-text";
 import type { ReaderPage } from "@/lib/page-search/reader-pages";
 import type { ReportTarget } from "@/lib/page-report/page-report";
 import { MaskedPassagesDialog } from "./masked-passages-dialog";
+import { OriginalPageDialog } from "./original-page-dialog";
 import { PageThumbnail } from "./page-thumbnail";
 import { ReportDialog } from "./report-dialog";
 import type { Crumb } from "@/lib/page-search/result-crumbs";
 import { ResultFooter } from "./result-footer";
-import { TranscriptionText } from "./transcription-text";
+import { TranscriptionParagraphs } from "./transcription-paragraphs";
 
 function reportTarget(page: ReaderPage): ReportTarget {
   return { notebookId: page.notebookId, page: page.number };
@@ -19,8 +20,7 @@ function titleId(page: ReaderPage): string {
   return `reader-page-${page.notebookId}-${page.number}`;
 }
 
-// La transcription, un paragraphe par bloc de lignes, puis l'avis sur la
-// transcription et ses passages masqués.
+// La transcription, puis l'avis sur la transcription et ses passages masqués.
 function ReaderPageText({
   text,
   words,
@@ -30,26 +30,16 @@ function ReaderPageText({
   words: ReadonlySet<string>;
   target: ReportTarget;
 }) {
-  if (text === "") {
-    return (
-      <p className="fr-mb-0 text-[var(--text-mention-grey)]">
-        Aucun texte transcrit sur cette page.
-      </p>
-    );
-  }
   return (
     <>
-      <div className="flex flex-col gap-4">
-        {text.split(/\n\s*\n/).map((paragraph, index) => (
-          <p key={index} className="fr-mb-0 whitespace-pre-line">
-            <TranscriptionText text={paragraph.trim()} words={words} />
-          </p>
-        ))}
-      </div>
-      <MaskedPassagesDialog
-        target={target}
-        masked={splitMasked(text).some(({ masked }) => masked)}
+      <TranscriptionParagraphs
+        text={text}
+        words={words}
+        className="flex flex-col gap-4"
       />
+      {text !== "" && (
+        <MaskedPassagesDialog target={target} masked={hasMasked(text)} />
+      )}
     </>
   );
 }
@@ -103,6 +93,10 @@ export function ReaderPageCard({
   words: ReadonlySet<string>;
   matchedWords?: readonly string[];
 }) {
+  const src =
+    page.onlineVersion === null
+      ? undefined
+      : pageImageSrc(page.notebookId, page.number, page.onlineVersion);
   return (
     <article
       aria-labelledby={titleId(page)}
@@ -121,14 +115,7 @@ export function ReaderPageCard({
             target={reportTarget(page)}
           />
         </div>
-        {page.onlineVersion !== null && (
-          <PageThumbnail
-            src={pageImageSrc(page.notebookId, page.number, page.onlineVersion)}
-            number={page.number}
-            width={page.width}
-            height={page.height}
-          />
-        )}
+        {src !== undefined && <PageThumbnail page={page} src={src} />}
       </div>
       <ResultFooter crumbs={crumbs} current={`Page ${page.number}`}>
         <ReportDialog
@@ -136,6 +123,15 @@ export function ReaderPageCard({
           notebookLabel={notebookLabel}
         />
       </ResultFooter>
+      {src !== undefined && (
+        <OriginalPageDialog
+          page={page}
+          src={src}
+          notebookLabel={notebookLabel}
+          crumbs={crumbs}
+          words={words}
+        />
+      )}
     </article>
   );
 }
