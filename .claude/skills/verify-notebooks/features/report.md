@@ -18,7 +18,7 @@ Le bouton `Signaler` d'une page lue dans la recherche par commune ouvre une moda
 
 ## How to get to it (user POV)
 
-- Recherche par commune (`/search?place=<code INSEE>`), bouton `Signaler` au pied d'une page : modale.
+- Recherche par commune (`/search?place=<code INSEE>`), bouton `Signaler` au pied d'une page : modale. Même bouton sur la page d'un résultat (`result=<rang>`), sur une page trouvée par une question, et dans la barre `Transcription` de la modale `Originale et transcription`, qui laisse place à la modale de signalement. La liste compacte (recherche avec un mot-clé) n'a pas de `Signaler` : ouvrir le résultat.
 - Adresse directe `/report?notebook=<id>&page=<n>`.
 
 ## Driving it with agent-browser

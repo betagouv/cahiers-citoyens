@@ -38,6 +38,7 @@ Pas de page : agent-browser ne sert pas ici.
 ## Gotchas
 
 - Pendant un redéploiement, l'ancien et le nouveau worker tournent ensemble environ deux minutes et partagent le jeton de `/sync` : un ZIP posté à ce moment peut être lu par l'ancienne version et ignoré. Attendre la fin du déploiement avant de tester.
+- Avec `TCHAP_DELIVERY_ROOM_ID` égal au salon du dépôt, le modérateur voit deux suites de messages : les étapes du job (`ingest-steps` dans `ingestion.md`) et les réponses de l'assistant dans le fil du fichier.
 - La liste des rapports attendus vit en mémoire : après un redémarrage de l'assistant, le rapport d'un dépôt déjà reçu n'est pas posté. Le lire alors dans `reports/` ou par `bot_audit`.
 - L'assistant relit les rapports après chaque lot de `/sync`, soit toutes les 30 s environ quand le salon est calme.
 - Les deux routes de notification (Condorcet et l'assistant) partagent une limite de 30 s par conteneur : un dépôt arrivé juste après un autre attend le passage en cours ou le cron horaire, d'où le délai de 75 min.
