@@ -5,7 +5,7 @@ description: Piloter l'application web Cahiers citoyens (Next.js 16 standalone, 
 
 # Vérifier Cahiers citoyens
 
-Cahiers citoyens rend consultables les cahiers de doléances ouverts dans les mairies pendant l'hiver 2018-2019 : un accueil avec une recherche par lieu et mot-clé, la liste des cahiers, la page d'un cahier (chaque page en image à côté de sa transcription) et une recherche en langage courant qui montre les pages proches du sens de la question, sans rien rédiger. Pas d'authentification. Les pages lisent une base Postgres (`DATABASE_URL`), les images un bucket S3 privé (ou `LOCAL_BUCKET_DIR` en local), la recherche l'API Albert. Les cahiers chargés aujourd'hui sont fictifs : des faux dépôts (`scripts/fake-data/deliver.ts`) publiés par `scripts/ingest-local.ts`.
+Cahiers citoyens rend consultables les cahiers de doléances ouverts dans les mairies pendant l'hiver 2018-2019 : un accueil avec une recherche par lieu et mot-clé, la liste des cahiers, la page d'un cahier (chaque page en image à côté de sa transcription) et une recherche en langage courant qui montre les pages proches du sens de la question, sans rien rédiger. Pas d'authentification sur les pages publiques ; `/admin` est ouverte en local, ou réservée à des comptes avec double authentification quand `BETTER_AUTH_*` est posé (fiche `admin.md`). Les pages lisent une base Postgres (`DATABASE_URL`), les images un bucket S3 privé (ou `LOCAL_BUCKET_DIR` en local), la recherche l'API Albert. Les cahiers chargés aujourd'hui sont fictifs : des faux dépôts (`scripts/fake-data/deliver.ts`) publiés par `scripts/ingest-local.ts`.
 
 La surface est une **application web** servie par Next.js sur `http://localhost:<port>`. **Lis d'abord [`features/README.md`](./features/README.md)**, puis la fiche de la feature concernée.
 
@@ -84,6 +84,7 @@ Arrête **uniquement** le serveur dont ce run a écrit le PID, et ses processus 
 - **Le pastille « N » en bas de page** est l'indicateur de `next dev` : elle n'apparaît pas en `--prod` ni en production.
 - **Un 404 en dev ne prouve rien pour la production.** Avec Cache Components, le standalone envoie l'enveloppe statique précalculée avant le rendu de la page : un `notFound()` dans la page y répondait 200. Contrôler les statuts en `--prod`. Constaté le 2026-11-11.
 - **Le standalone ne lit pas `.env.local`.** `launch --prod` hérite de l'environnement du shell : exporter les variables avant (`set -a; . ./.env.local; set +a`).
+- **Un `node_modules` en retard sur `bun.lock` casse une page en dev.** Après une fusion qui ajoute une dépendance, la page qui l'importe affiche l'écran `Build Error` de Next (`Module not found: Can't resolve '@gouvfr/dsfr-chart/BarChart'` sur `/admin`) et le `snapshot` ne montre que cet écran. Lancer `bun install` après chaque mise à jour de `main` qui touche `bun.lock`. Constaté le 2026-12-20.
 - **npm installe sur Scalingo, pas Bun.** Un conflit de peer dependencies toléré par Bun fait échouer le déploiement (`ERESOLVE`). Après un ajout de dépendance, simuler `npm install --dry-run --ignore-scripts` dans un dossier temporaire qui ne contient que `package.json`.
 
 ## Maintenir

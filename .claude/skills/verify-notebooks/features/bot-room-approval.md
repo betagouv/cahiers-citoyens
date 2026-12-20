@@ -23,6 +23,8 @@ Invité dans un salon qui n'est pas dans `bot_rooms`, l'assistant écrit en priv
 
 Pas de page : agent-browser ne sert pas ici.
 
+- **Routes du site.** Les écritures du worker passent par `PUT` et `DELETE /api/bot/rooms/allowed` et `PUT /api/bot/rooms/requests` (`src/lib/bot-api/contract.ts`, `room-store.ts`) : `503` sans `BOT_API_TOKEN` sur le site, `401` pour un autre jeton, `400` pour un corps invalide, `409` pour une époque dépassée, `204` sinon, y compris pour retirer un salon déjà absent. En local : `curl -s -o /dev/null -w '%{http_code}' -X PUT -H "Authorization: Bearer $BOT_API_TOKEN" -H content-type:application/json -d '{}' "$NOTEBOOKS_BASE_URL/api/bot/rooms/requests"` donne `400`. Ne pas appeler `POST /api/bot/epoch` sur une base qu'un worker utilise : il le remplace.
+
 - **Demande.** Inviter l'assistant dans un salon de recette. Dans Tchap, côté admin, la conversation privée avec l'assistant affiche la demande, lisible, sans avertissement « impossible de déchiffrer », avec ✅ et ❌ dessous. `select room_id, inviter, status from bot_room_requests;` donne `pending`.
 - **Accord.** Cliquer ✅. L'assistant apparaît membre du salon, la confirmation arrive dans le fil de la demande. `select room_id, approved_by, length(mac) from bot_rooms;` donne l'admin et `44`. Mentionner l'assistant dans le salon : il répond.
 - **Refus.** Nouveau salon, nouvelle invitation, ❌ : l'invitation disparaît de la liste de l'assistant, la confirmation arrive, `status` vaut `refused`.
