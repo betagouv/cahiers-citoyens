@@ -65,3 +65,70 @@
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
 }
+
+/* Sans JavaScript, le lien ; une fois le DSFR lancé (`data-fr-js`), le
+   bouton qui ouvre une modale (`PageThumbnail`). */
+:root:not([data-fr-js="true"]) .with-js,
+:root[data-fr-js="true"] .without-js {
+  display: none;
+}
+
+/* Modale « Originale et transcription » (`OriginalPageDialog`) : 1 140 ×
+   864 px sur ordinateur, plus large que la plus grande modale du DSFR. Le
+   « Fermer » du DSFR rejoint le titre et la source sur la ligne d'en-tête,
+   en bouton tertiaire bordé ; la transcription et la page originale
+   défilent chacune de leur côté. Sur mobile, la modale défile d'un bloc, la
+   transcription au-dessus de la page. */
+.original-modal .fr-modal__body {
+  position: relative;
+  background-color: var(--background-default-grey);
+}
+
+.original-modal .fr-modal__header {
+  position: absolute;
+  top: 1.375rem;
+  right: 1rem;
+  padding: 0;
+}
+
+.original-modal .fr-btn--close {
+  padding-right: 0.625rem;
+  box-shadow: inset 0 0 0 1px var(--border-default-grey);
+}
+
+.original-modal .fr-modal__content {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0;
+}
+
+@media (min-width: 48em) {
+  .original-modal::before,
+  .original-modal::after {
+    flex: 1 0 1rem;
+  }
+
+  .original-modal .fr-grid-row > [class*="fr-col"] {
+    flex: 0 0 min(71.25rem, 100%);
+    max-width: min(71.25rem, 100%);
+  }
+
+  .original-modal .fr-modal__body {
+    display: flex;
+    flex-direction: column;
+    height: min(54rem, 100vh - 2rem);
+    max-height: none;
+    overflow: hidden;
+  }
+
+  .original-modal .fr-modal__header {
+    top: 2.25rem;
+    right: 2rem;
+  }
+
+  .original-modal .fr-modal__content {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+}

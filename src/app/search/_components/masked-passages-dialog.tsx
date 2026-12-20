@@ -6,6 +6,12 @@ import type { ReportTarget } from "@/lib/page-report/page-report";
 import { InfoLine, WhyButton } from "./info-line";
 import { reportModalId } from "./report-dialog";
 
+// L'identifiant de la modale « Pourquoi certains passages sont masqués ? »
+// d'une page, pour l'ouvrir aussi depuis la modale de lecture.
+export function maskedModalId(target: ReportTarget): string {
+  return `masked-${target.notebookId}-${target.page}`;
+}
+
 // L'avis sous la transcription. Une page qui a des passages masqués le dit, et
 // son « Pourquoi ? » ouvre une modale. La modale est hors de l'avis pour ne pas
 // en hériter la couleur. « Signalez-la » passe à la modale de signalement de
@@ -19,7 +25,7 @@ export function MaskedPassagesDialog({
 }) {
   const [modal] = useState(() =>
     createModal({
-      id: `masked-${target.notebookId}-${target.page}`,
+      id: maskedModalId(target),
       isOpenedByDefault: false,
     }),
   );

@@ -23,3 +23,8 @@ export function splitMasked(text: string): MaskedSegment[] {
   }
   return segments;
 }
+
+// Vrai quand la transcription a au moins un passage masqué.
+export function hasMasked(text: string): boolean {
+  return splitMasked(text).some(({ masked }) => masked);
+}

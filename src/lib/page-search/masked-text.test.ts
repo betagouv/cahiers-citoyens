@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitMasked } from "./masked-text";
+import { hasMasked, splitMasked } from "./masked-text";
 
 describe("splitMasked", () => {
   it("isole les passages masqués entre crochets", () => {
@@ -25,5 +25,13 @@ describe("splitMasked", () => {
       { text: "Voir [illisible] et [ ].", masked: false },
     ]);
     expect(splitMasked("")).toEqual([]);
+  });
+});
+
+describe("hasMasked", () => {
+  it("dit si une transcription a un passage masqué", () => {
+    expect(hasMasked("Je suis [Nom 1].")).toBe(true);
+    expect(hasMasked("Voir [illisible].")).toBe(false);
+    expect(hasMasked("")).toBe(false);
   });
 });
