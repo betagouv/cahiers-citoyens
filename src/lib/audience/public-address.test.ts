@@ -10,11 +10,12 @@ function onSite(path: string): string {
 describe("publicAddress", () => {
   it("garde les codes et les choix fermés d'une recherche", () => {
     expect(
-      onSite(
-        "/search?place=71106&source=debate&theme=transition-ecologique&format=contribution-libre&exact=1&display=continuous&page=3",
-      ),
+      onSite("/search?place=71106&source=reports&exact=1&per_page=50&page=3"),
     ).toBe(
-      "https://site.example/search?place=71106&source=debate&theme=transition-ecologique&format=contribution-libre&exact=1&display=continuous&page=3",
+      "https://site.example/search?place=71106&source=reports&exact=1&per_page=50&page=3",
+    );
+    expect(onSite("/search?place=42&source=debate&per_page=all")).toBe(
+      "https://site.example/search?place=42",
     );
     expect(onSite("/search?place=971,972")).toBe(
       "https://site.example/search?place=971%2C972",

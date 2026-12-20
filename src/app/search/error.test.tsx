@@ -44,14 +44,9 @@ function values() {
 }
 
 it("garde tous les critères de l'URL dans le formulaire et relance", async () => {
-  await open("place=42&q=eau&source=debate&theme=transition-ecologique");
+  await open("place=42&q=eau&source=reports");
 
-  expect(values()).toEqual([
-    "place=42",
-    "q=eau",
-    "source=debate",
-    "theme=transition-ecologique",
-  ]);
+  expect(values()).toEqual(["place=42", "q=eau", "source=reports"]);
   const button = mounted.container.querySelector("[role=alert] button");
   if (button === null) throw new Error("bouton absent");
   await click(button);

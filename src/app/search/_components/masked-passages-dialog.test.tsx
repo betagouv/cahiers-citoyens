@@ -2,11 +2,14 @@ import { expect, it } from "vitest";
 import { renderToHtml } from "@/test/render";
 import { MaskedPassagesDialog } from "./masked-passages-dialog";
 
+const target = { notebookId: "CC_A", page: 3 };
+
 it("explique les passages masqués et renvoie au signalement de la page", async () => {
   const html = await renderToHtml(
-    <MaskedPassagesDialog target={{ notebookId: "CC_A", page: 3 }} />,
+    <MaskedPassagesDialog target={target} masked />,
   );
 
+  expect(html).toContain("Certains passages sont masqués.");
   expect(html).toMatch(
     /<button type="button"[^>]*aria-controls="masked-CC_A-3"[^>]*>Pourquoi \?<\/button>/,
   );
@@ -16,4 +19,14 @@ it("explique les passages masqués et renvoie au signalement de la page", async 
   expect(html).toMatch(
     /<button type="button" aria-controls="report-CC_A-3" data-fr-opened="false"[^>]*>Signalez-la<\/button>/,
   );
+});
+
+it("ne dit que la transcription d'une page sans passage masqué", async () => {
+  const html = await renderToHtml(
+    <MaskedPassagesDialog target={target} masked={false} />,
+  );
+
+  expect(html).toContain("Transcription de la page manuscrite.");
+  expect(html).not.toContain("masqués");
+  expect(html).not.toContain("<dialog");
 });

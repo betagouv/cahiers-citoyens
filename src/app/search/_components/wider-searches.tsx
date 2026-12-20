@@ -9,6 +9,7 @@ import {
   pageSearchHref,
 } from "@/lib/page-search/search-params";
 import { searchedKeyword } from "@/lib/page-search/searched-keyword";
+import { includesNotebooks } from "@/lib/page-search/search-source";
 import {
   type WiderSearch,
   widerSearches,
@@ -44,14 +45,16 @@ async function countWiderSearch(wider: WiderSearch): Promise<CountedSearch> {
 // Le lieu n'a aucun cahier en ligne et l'avis au-dessus le dit : ce n'est pas
 // la recherche qui ne trouve rien.
 function isNotOnline({ search, place }: WiderSearchesProps): boolean {
-  return search.source !== "debate" && place?.pageCount === 0;
+  return includesNotebooks(search.source) && place?.pageCount === 0;
 }
 
 async function Suggestions(props: WiderSearchesProps) {
   const { search, place } = props;
   // Quand le mot n'est pas dans les pages du lieu, elles sont déjà dessous.
   const placePagesShown =
-    search.source !== "debate" && place !== undefined && place.pageCount > 0;
+    includesNotebooks(search.source) &&
+    place !== undefined &&
+    place.pageCount > 0;
   const counted = await Promise.all(
     widerSearches(search, place?.label ?? "", placePagesShown).map(
       countWiderSearch,

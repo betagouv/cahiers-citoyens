@@ -1,22 +1,14 @@
-import {
-  type DebateFilters,
-  debateFilterParams,
-  hasDebateFilters,
-  parseDebateFilters,
-} from "@/lib/debate-search/debate-filters";
 import { parsePageNumber } from "@/lib/page-number";
 import { parseKeyword } from "./keyword";
 import { type SearchSource, parseSearchSource } from "./search-source";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-// Lecture d'une commune : une page par écran, ou plusieurs pages à la suite.
-export const READER_DISPLAYS = ["single", "continuous"] as const;
-export type ReaderDisplay = (typeof READER_DISPLAYS)[number];
+// Résultats par page de la liste (`?per_page=`) ; le premier par défaut.
+export const RESULTS_PER_PAGE = [10, 20, 50] as const;
+export type ResultsPerPage = (typeof RESULTS_PER_PAGE)[number];
 
-// Thème et format (`?theme=`, `?format=`) n'existent qu'avec la source Grand
-// Débat.
-export interface PageSearch extends DebateFilters {
+export interface PageSearch {
   // Texte ou codes du lieu, tels que reçus ; vide : toute la France.
   place: string;
   // Le mot-clé tel que saisi, même quand la recherche le corrige.
@@ -25,70 +17,47 @@ export interface PageSearch extends DebateFilters {
   exact: boolean;
   source: SearchSource;
   pageIndex: number;
-  // Cahier choisi parmi ceux d'une commune (`?notebook=`) ; vide : tous.
-  notebookId: string;
-  // `?display=continuous` : pages à la suite ; sinon une page par écran.
-  display: ReaderDisplay;
-  // L'URL portait un thème ou un format sans le Grand Débat : ils ne filtrent
-  // pas, et la page le dit.
-  filtersRemoved?: boolean;
+  perPage: ResultsPerPage;
 }
 
 // Ce qu'un lien garde du mot-clé : la saisie, jamais sa correction.
 export type TypedKeyword = Pick<PageSearch, "keyword" | "exact">;
-
-// Au-delà, ce n'est pas un identifiant de cahier : le filtre est ignoré.
-const MAX_NOTEBOOK_ID_LENGTH = 200;
 
 function firstValue(raw: string | string[] | undefined): string {
   const value = Array.isArray(raw) ? raw[0] : raw;
   return (value ?? "").trim();
 }
 
-function parseSourceAndFilters({ source, theme, format }: SearchParams) {
-  const parsedSource = parseSearchSource(firstValue(source));
-  const filters = parseDebateFilters({
-    theme: firstValue(theme),
-    format: firstValue(format),
-  });
-  return parsedSource === "debate"
-    ? { source: parsedSource, ...filters }
-    : {
-        source: parsedSource,
-        filtersRemoved: hasDebateFilters(filters),
-      };
+// Une valeur absente ou inconnue vaut la première.
+function parsePerPage(raw: string): ResultsPerPage {
+  return (
+    RESULTS_PER_PAGE.find((count) => String(count) === raw) ??
+    RESULTS_PER_PAGE[0]
+  );
 }
 
 // Le formulaire lieu et mot-clé envoie toujours `place`, même vide ; la barre
 // de recherche, `q` seul, pour une question en langage courant.
 export function parsePageSearch(params: SearchParams): PageSearch | undefined {
-  const { place, q, exact, page, notebook, display } = params;
+  const { place, q, exact, source, page } = params;
   if (place === undefined) return undefined;
-  const notebookId = firstValue(notebook);
   return {
     place: firstValue(place),
     keyword: parseKeyword(q),
     exact: firstValue(exact) === "1",
-    ...parseSourceAndFilters(params),
+    source: parseSearchSource(firstValue(source)),
     pageIndex: parsePageNumber(page),
-    notebookId: notebookId.length > MAX_NOTEBOOK_ID_LENGTH ? "" : notebookId,
-    display: firstValue(display) === "continuous" ? "continuous" : "single",
+    perPage: parsePerPage(firstValue(params.per_page)),
   };
 }
 
-// Y a-t-il quelque chose à chercher ? Un lieu, un mot-clé, ou un thème ou un
-// format du Grand Débat. La source seule ne suffit pas.
+// Y a-t-il quelque chose à chercher ? Un lieu ou un mot-clé ; la source seule
+// ne suffit pas.
 export function hasCriteria({
   place,
   keyword,
-  source,
-  ...filters
-}: Pick<PageSearch, "place" | "keyword" | "source"> & DebateFilters): boolean {
-  return (
-    place !== "" ||
-    keyword !== "" ||
-    (source === "debate" && hasDebateFilters(filters))
-  );
+}: Pick<PageSearch, "place" | "keyword">): boolean {
+  return place !== "" || keyword !== "";
 }
 
 // Lien vers une page de résultats, l'inverse de `parsePageSearch` ; `place`
@@ -98,21 +67,14 @@ export function pageSearchHref({
   keyword = "",
   exact = false,
   source = "all",
-  theme,
-  format,
-  notebookId = "",
-  display = "single",
+  perPage = RESULTS_PER_PAGE[0],
   pageIndex = 1,
 }: Pick<PageSearch, "place"> & Partial<PageSearch>): string {
   const params = new URLSearchParams({ place });
   if (keyword !== "") params.set("q", keyword);
   if (keyword !== "" && exact) params.set("exact", "1");
   if (source !== "all") params.set("source", source);
-  for (const [name, value] of debateFilterParams({ theme, format })) {
-    params.set(name, value);
-  }
-  if (notebookId !== "") params.set("notebook", notebookId);
-  if (display === "continuous") params.set("display", display);
+  if (perPage !== RESULTS_PER_PAGE[0]) params.set("per_page", String(perPage));
   if (pageIndex > 1) params.set("page", String(pageIndex));
   return `/search?${params}`;
 }

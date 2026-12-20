@@ -36,7 +36,8 @@ it.each([
 it.each([
   ["all", "Voir les résultats"],
   ["notebooks", "Voir les pages"],
-  ["debate", "Voir les contributions"],
+  ["contributions", "Voir les contributions"],
+  ["reports", "Voir les comptes rendus"],
 ] as const)(
   "annonce pendant le calcul, source %s : « %s »",
   (source, label) => {

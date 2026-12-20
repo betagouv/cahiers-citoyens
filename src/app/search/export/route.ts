@@ -2,10 +2,7 @@ import { badRequest, queryParam } from "@/lib/page-search/cached-json";
 import { exportFileName, exportText } from "@/lib/page-search/export-text";
 import { findPlace } from "@/lib/page-search/find-place";
 import { parseKeyword } from "@/lib/page-search/keyword";
-import {
-  listPlaceNotebooks,
-  selectedNotebookId,
-} from "@/lib/page-search/place-notebooks";
+import { listPlaceNotebooks } from "@/lib/page-search/place-notebooks";
 import { searchedKeyword } from "@/lib/page-search/searched-keyword";
 import {
   formatPlaceCodes,
@@ -27,12 +24,10 @@ export async function GET(request: Request) {
     parseKeyword(queryParam(request, "q")),
     queryParam(request, "exact") === "1",
   );
-  const notebooks = await listPlaceNotebooks(codes, keyword);
-  const pages = await listReaderPages({
-    place: codes,
-    keyword,
-    notebookId: selectedNotebookId(notebooks, queryParam(request, "notebook")),
-  });
+  const [notebooks, pages] = await Promise.all([
+    listPlaceNotebooks(codes, keyword),
+    listReaderPages({ place: codes, keyword }),
+  ]);
   const text = exportText({
     placeLabel: place.displayName,
     keyword,

@@ -75,12 +75,3 @@ async function listNotebooks(
 // Mis en cache le temps d'une requête : le fil d'Ariane et les résultats le
 // lisent tous deux.
 export const listPlaceNotebooks = cache(listNotebooks);
-
-// Le cahier demandé par `?notebook=`, s'il est bien du lieu ; vide sinon : un
-// identifiant inconnu ramène à tous les cahiers.
-export function selectedNotebookId(
-  list: readonly PlaceNotebook[],
-  requested: string,
-): string {
-  return list.some((notebook) => notebook.id === requested) ? requested : "";
-}

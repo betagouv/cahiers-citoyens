@@ -15,10 +15,9 @@ const SEARCH: PageSearch = {
   place: "42",
   keyword: "eau",
   exact: false,
-  source: "debate",
+  source: "contributions",
   pageIndex: 1,
-  notebookId: "",
-  display: "single",
+  perPage: 10,
 };
 
 const loire: ResolvedPlace = {
@@ -53,7 +52,7 @@ describe("WiderSearches", () => {
 
     expect(html).toContain("Aucun résultat pour cette recherche. Essayez :");
     expect(html.match(/<li>.*?<\/li>/g)).toEqual([
-      '<li><a href="/search?place=&amp;q=eau&amp;source=debate">Chercher dans toute la France</a> (1 contribution)</li>',
+      '<li><a href="/search?place=&amp;q=eau&amp;source=contributions">Chercher dans toute la France</a> (1 contribution)</li>',
       '<li><a href="/search?place=42&amp;q=eau">Chercher dans toutes les sources</a> (2 pages)</li>',
     ]);
   });
@@ -67,7 +66,7 @@ describe("WiderSearches", () => {
     const html = await render({ place: "", keyword: '"educaton"' });
 
     expect(html).toContain(
-      '<a href="/search?place=&amp;q=educaton&amp;source=debate">Chercher sans les guillemets</a> (3 pages et 5 contributions)',
+      '<a href="/search?place=&amp;q=educaton&amp;source=contributions">Chercher sans les guillemets</a> (3 pages et 5 contributions)',
     );
   });
 

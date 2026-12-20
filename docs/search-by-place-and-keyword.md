@@ -61,20 +61,15 @@ Chercher « éducation » ne trouve pas les textes qui écrivent seulement « ed
 
 ### Où la correction s'applique
 
-`searchedKeyword` (`searched-keyword.ts`) donne le mot réellement cherché à la page de résultats, au titre de l'onglet, à `/api/pages/count` et à `/search/export`. Pages, contributions, comptes, surlignage et lien vers le cahier partent de lui. `q` garde toujours la saisie dans l'URL, dans le champ et dans les liens. `exact=1` suit la pagination, les étiquettes de cahiers, l'affichage, l'export et le formulaire, jusqu'à ce qu'un autre mot-clé soit saisi.
+`searchedKeyword` (`searched-keyword.ts`) donne le mot réellement cherché à la page de résultats, au titre de l'onglet, à `/api/pages/count` et à `/search/export`. Pages, contributions, comptes, surlignage et lien vers le cahier partent de lui. `q` garde toujours la saisie dans l'URL, dans le champ et dans les liens. `exact=1` suit la pagination, les tags de source, le nombre par page, l'export et le formulaire, jusqu'à ce qu'un autre mot-clé soit saisi.
 
 La recherche des mots proches (`similar-words.ts`) passe par l'opérateur `%` de `pg_trgm`, seul à utiliser les index. Son seuil est un réglage de connexion : `set local`, dans une transaction, évite de le laisser à la requête suivante du pool. Temps médian mesuré en local : 5 ms par mot, 12 ms au 95e centile.
 
-## Filtres du Grand Débat
+## Sources
 
-Quand la source est « Grand Débat », la recherche se restreint par thème (`?theme=`) et par format (`?format=`), une valeur chacun. `src/lib/debate-search/debate-filters.ts` associe les valeurs de l'URL à celles de la base ; des liens partagés les portent, elles ne se renomment pas. Une valeur inconnue est ignorée. Un thème ou un format suffit à lancer une recherche, sans lieu ni mot-clé.
+`?source=` restreint la recherche à une source : `notebooks` (cahiers citoyens), `contributions` (contributions en ligne du Grand Débat) ou `reports` (comptes rendus de réunions locales). Sans valeur, ou avec une valeur inconnue (dont l'ancienne `debate`), toutes les sources. Un compte rendu est une contribution dont le formulaire est de type `local_meeting_report` ; toutes les autres sont des contributions en ligne. `debateFrom` (`debate-in.ts`) est la seule condition SQL ; la liste et le compte la partagent. Les suggestions de mots des deux sources du Grand Débat comptent toutes ses contributions.
 
-- **Thème** : celui du formulaire, ou un de ceux que liste le compte rendu (`debate_meeting_reports.themes`). Un compte rendu sans thème ne sort d'aucun filtre par thème.
-- **Format** : contribution libre (`online_contribution`) ou compte rendu de réunion locale (`local_meeting_report`). Le questionnaire rapide n'est pas proposé : aucun n'est importé.
-
-`matchesDebateFilters` (`debate-in.ts`) est la seule condition SQL ; la liste et le compte la partagent. Les suggestions de mots gardent le nombre de toutes les contributions du lieu ; le bouton, lui, compte avec les filtres.
-
-Thème et format n'ont pas de sens hors du Grand Débat. `parsePageSearch` les écarte d'une autre source et lève `filtersRemoved`, d'où l'avis de la page. Le formulaire et le tag de la source les laissent donc exprès dans l'URL quand on quitte le Grand Débat ; les liens de la page suivante ne les portent plus.
+La source seule ne lance pas de recherche : il faut un lieu ou un mot-clé.
 
 ### Temps
 
@@ -143,15 +138,17 @@ Toutes en `GET`, cacheables (`Cache-Control: public, max-age=60, s-maxage=300, s
 
 - `/api/suggestions/places?q=Char` : 8 lieux au plus ;
 - `/api/suggestions/words?q=retr&place=71106` : 8 mots au plus, `place` facultatif ;
-- `/api/pages/count?place=71106&q=retraite` : `{ "pageCount": 7, "contributionCount": 40 }`, mot-clé corrigé sauf avec `exact=1` ; `source=debate` accepte `theme` et `format`.
+- `/api/pages/count?place=71106&q=retraite` : `{ "pageCount": 7, "contributionCount": 40 }`, mot-clé corrigé sauf avec `exact=1`, `source` facultatif.
 
 Le navigateur attend 150 ms après la dernière frappe et abandonne la requête précédente (`AbortController`).
 
 ## Page de résultats
 
-`/search` distingue deux recherches par la présence de `place` dans l'URL, même vide : le formulaire lieu et mot-clé l'envoie toujours, la barre de recherche de l'en-tête (question en langage courant, réponse rédigée par Albert) n'envoie que `q`. `place` accepte un code INSEE, un ou plusieurs codes de département séparés par des virgules (`areaHref`), ou le texte saisi sans JavaScript, interprété par la première suggestion. 20 pages par page de résultats, dans l'ordre des cahiers ; extrait surligné par `ts_headline('french_folded', …)`, qui marque toutes les formes du mot-clé.
+`/search` distingue deux recherches par la présence de `place` dans l'URL, même vide : le formulaire lieu et mot-clé l'envoie toujours, la barre de recherche de l'en-tête (question en langage courant, réponse rédigée par Albert) n'envoie que `q`. `place` accepte un code INSEE, un ou plusieurs codes de département séparés par des virgules (`areaHref`), ou le texte saisi sans JavaScript, interprété par la première suggestion.
 
-Une page de lieu (`/search?place=25`) est indexable ; une recherche par mot-clé, par thème ou par format est en `noindex, follow`.
+Les résultats forment une seule liste : les pages des cahiers, commune par commune dans l'ordre alphabétique puis page par page, puis les contributions en ligne, puis les comptes rendus, chacune de la plus ancienne à la plus récente. `?per_page=` en montre 10 (défaut), 20 ou 50 par écran. `resultWindow` (`result-window.ts`) découpe un écran en tranches de chaque source, sans lire la base.
+
+Une page de lieu (`/search?place=25`) est indexable ; une recherche par mot-clé, par source ou à plus de 10 résultats par écran est en `noindex, follow`.
 
 ### Aucun résultat
 

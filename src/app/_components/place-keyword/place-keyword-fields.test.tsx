@@ -117,12 +117,12 @@ describe("PlaceKeywordFields", () => {
         initialPlace={null}
         initialPlaceText=""
         initialKeyword=""
-        initialSource="debate"
+        initialSource="reports"
       />,
     );
 
     expect(mounted.container.querySelector("#t-source")?.textContent).toBe(
-      "Grand Débat",
+      "Comptes rendus de réunions locales",
     );
   });
 

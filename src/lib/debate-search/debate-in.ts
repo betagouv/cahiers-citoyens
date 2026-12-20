@@ -1,13 +1,9 @@
 import { type SQL, and, inArray, isNull, sql } from "drizzle-orm";
-import {
-  debateContributions,
-  debateForms,
-  debateMeetingReports,
-} from "@/db/schema";
+import { debateContributions, debateForms } from "@/db/schema";
 import { parseKeywordQuery } from "@/lib/page-search/keyword-query";
 import { keywordTsQuery } from "@/lib/page-search/keyword-ts-query";
 import type { PlaceCodes } from "@/lib/page-search/place-codes";
-import type { DebateFilters } from "./debate-filters";
+import type { DebateSource } from "@/lib/page-search/search-source";
 
 // Condition sur `debate_contributions` : contribution non masquée et, si un
 // lieu est donné, dans ce lieu. Une contribution ne porte qu'un code postal :
@@ -30,18 +26,12 @@ export function debateIn(place: PlaceCodes | undefined): SQL | undefined {
   }
 }
 
-// Les sous-filtres. Un compte rendu n'a pas de thème de formulaire : il répond
-// à chacun des thèmes qu'il liste, et à aucun s'il n'en liste pas.
-export function matchesDebateFilters({
-  theme,
-  format,
-}: DebateFilters): SQL | undefined {
-  return and(
-    theme &&
-      sql`(${debateContributions.formId} in (select id from ${debateForms} where theme = ${theme}) or exists (select 1 from ${debateMeetingReports} where contribution_id = ${debateContributions.id} and ${theme} = any(themes)))`,
-    format &&
-      sql`${debateContributions.formId} in (select id from ${debateForms} where kind = ${format})`,
-  );
+// Les comptes rendus de réunions locales, ou les contributions en ligne :
+// toutes les autres. Sans source, les deux.
+export function debateFrom(source: DebateSource | undefined): SQL | undefined {
+  if (source === undefined) return undefined;
+  const reports = sql`${debateContributions.formId} in (select id from ${debateForms} where kind = 'local_meeting_report')`;
+  return source === "reports" ? reports : sql`not ${reports}`;
 }
 
 // Comme `containsKeyword` des pages : tous les termes du mot-clé, accents,

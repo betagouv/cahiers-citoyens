@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  labelNotebooks,
-  listPlaceNotebooks,
-  selectedNotebookId,
-} from "./place-notebooks";
+import { labelNotebooks, listPlaceNotebooks } from "./place-notebooks";
 
 const fake = await vi.hoisted(async () => {
   const { createFakePostgres } = await import("../../test/fake-postgres");
@@ -102,23 +98,5 @@ describe("labelNotebooks", () => {
     ]).map((notebook) => notebook.label);
 
     expect(labels).toEqual(["Cahier 1", "Cahier 2"]);
-  });
-});
-
-describe("selectedNotebookId", () => {
-  const list = [
-    {
-      id: "CC_A",
-      label: "Cahier 1",
-      pageCount: 3,
-      departmentName: null,
-      departmentCode: null,
-    },
-  ];
-
-  it("garde un cahier de la commune, oublie les autres", () => {
-    expect(selectedNotebookId(list, "CC_A")).toBe("CC_A");
-    expect(selectedNotebookId(list, "CC_Z")).toBe("");
-    expect(selectedNotebookId(list, "")).toBe("");
   });
 });

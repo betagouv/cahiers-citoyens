@@ -25,14 +25,12 @@ async function describeSearch({
   keyword,
 }: SearchTrackingProps): Promise<SearchReport> {
   const place = resolution.status === "found" ? resolution.place : undefined;
-  const { exact, source, theme, format } = search;
+  const { exact, source } = search;
   const key = pageSearchHref({
     place: search.place,
     keyword: search.keyword,
     exact,
     source,
-    theme,
-    format,
   });
   const filters = usedFilters(search, place?.codes);
   if (resolution.status === "unknown") {

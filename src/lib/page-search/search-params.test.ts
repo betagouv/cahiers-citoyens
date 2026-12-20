@@ -9,9 +9,7 @@ describe("parsePageSearch", () => {
       exact: false,
       source: "all",
       pageIndex: 1,
-      notebookId: "",
-      display: "single",
-      filtersRemoved: false,
+      perPage: 10,
     });
     expect(parsePageSearch({ place: [" 71106 ", "25"], page: "3" })).toEqual({
       place: "71106",
@@ -19,60 +17,26 @@ describe("parsePageSearch", () => {
       exact: false,
       source: "all",
       pageIndex: 3,
-      notebookId: "",
-      display: "single",
-      filtersRemoved: false,
+      perPage: 10,
     });
-  });
-
-  it("garde le cahier choisi, et ignore une valeur trop longue", () => {
-    expect(
-      parsePageSearch({ place: "25462", notebook: [" CC_25462_1 ", "x"] }),
-    ).toMatchObject({ notebookId: "CC_25462_1" });
-    expect(
-      parsePageSearch({ place: "25462", notebook: "x".repeat(201) }),
-    ).toMatchObject({ notebookId: "" });
   });
 
   it("lit la source choisie, toutes les sources sinon", () => {
     expect(
-      parsePageSearch({ place: "25462", source: [" debate ", "notebooks"] }),
-    ).toMatchObject({ source: "debate" });
-    expect(parsePageSearch({ place: "25462", source: "x" })).toMatchObject({
-      source: "all",
-    });
+      parsePageSearch({ place: "25462", source: [" reports ", "notebooks"] }),
+    ).toMatchObject({ source: "reports" });
+    expect(parsePageSearch({ place: "25462", source: "debate" })).toMatchObject(
+      { source: "all" },
+    );
   });
 
-  it("lit thème et format du Grand Débat, et ignore une valeur inconnue", () => {
+  it("lit le nombre de résultats par page, dix sinon", () => {
     expect(
-      parsePageSearch({
-        place: "42",
-        source: "debate",
-        theme: "etat-et-services-publics",
-        format: "contribution-libre",
-      }),
-    ).toMatchObject({
-      theme: "state_and_public_services",
-      format: "online_contribution",
-    });
-    expect(
-      parsePageSearch({ place: "42", source: "debate", theme: "x" }),
-    ).toMatchObject({ source: "debate", theme: undefined });
-  });
-
-  it("écarte thème et format d'une autre source, et le signale", () => {
-    for (const source of ["all", "notebooks"]) {
-      const search = parsePageSearch({
-        place: "42",
-        source,
-        theme: "transition-ecologique",
-      });
-      expect(search).toMatchObject({ source, filtersRemoved: true });
-      expect(search?.theme).toBeUndefined();
-    }
-    expect(
-      parsePageSearch({ place: "42", theme: "x", format: "" }),
-    ).toMatchObject({ filtersRemoved: false });
+      parsePageSearch({ place: "25462", per_page: [" 50 ", "20"] }),
+    ).toMatchObject({ perPage: 50 });
+    expect(parsePageSearch({ place: "25462", per_page: "1000" })).toMatchObject(
+      { perPage: 10 },
+    );
   });
 
   it("ne désactive la correction qu'avec `exact=1`", () => {
@@ -84,35 +48,12 @@ describe("parsePageSearch", () => {
     ).toMatchObject({ exact: false });
   });
 
-  it("lit l'affichage des pages à la suite, une page par écran sinon", () => {
-    expect(
-      parsePageSearch({ place: "25462", display: ["continuous", "single"] }),
-    ).toMatchObject({ display: "continuous" });
-    expect(
-      parsePageSearch({ place: "25462", display: "grille" }),
-    ).toMatchObject({ display: "single" });
-  });
-
   it("laisse une question seule à la recherche en langage courant", () => {
     expect(parsePageSearch({ q: "médecin" })).toBeUndefined();
   });
 });
 
 describe("pageSearchHref", () => {
-  it("garde l'affichage des pages à la suite", () => {
-    expect(
-      pageSearchHref({
-        place: "25462",
-        pageIndex: 2,
-        notebookId: "CC_A",
-        display: "continuous",
-      }),
-    ).toBe("/search?place=25462&notebook=CC_A&display=continuous&page=2");
-    expect(pageSearchHref({ place: "25462", display: "single" })).toBe(
-      "/search?place=25462",
-    );
-  });
-
   it("construit le lien d'une page de résultats", () => {
     expect(pageSearchHref({ place: "71106", keyword: "retraite" })).toBe(
       "/search?place=71106&q=retraite",
@@ -123,9 +64,6 @@ describe("pageSearchHref", () => {
     expect(pageSearchHref({ place: "", keyword: "impôts" })).toBe(
       "/search?place=&q=imp%C3%B4ts",
     );
-    expect(
-      pageSearchHref({ place: "25462", pageIndex: 3, notebookId: "CC_1" }),
-    ).toBe("/search?place=25462&notebook=CC_1&page=3");
   });
 
   it("garde la source, sauf « Toutes les sources »", () => {
@@ -134,25 +72,20 @@ describe("pageSearchHref", () => {
         place: "25",
         keyword: "médecin",
         pageIndex: 2,
-        source: "debate",
+        source: "contributions",
       }),
-    ).toBe("/search?place=25&q=m%C3%A9decin&source=debate&page=2");
+    ).toBe("/search?place=25&q=m%C3%A9decin&source=contributions&page=2");
     expect(pageSearchHref({ place: "25", source: "all" })).toBe(
       "/search?place=25",
     );
   });
 
-  it("garde le thème et le format", () => {
-    expect(
-      pageSearchHref({
-        place: "42",
-        source: "debate",
-        theme: "ecological_transition",
-        format: "local_meeting_report",
-        pageIndex: 2,
-      }),
-    ).toBe(
-      "/search?place=42&source=debate&theme=transition-ecologique&format=compte-rendu-de-reunion&page=2",
+  it("garde le nombre de résultats par page, sauf dix", () => {
+    expect(pageSearchHref({ place: "25", perPage: 20, pageIndex: 2 })).toBe(
+      "/search?place=25&per_page=20&page=2",
+    );
+    expect(pageSearchHref({ place: "25", perPage: 10 })).toBe(
+      "/search?place=25",
     );
   });
 
@@ -172,14 +105,9 @@ describe("pageSearchHref", () => {
 });
 
 describe("hasCriteria", () => {
-  const EMPTY = { place: "", keyword: "", source: "debate" } as const;
-  const theme = "ecological_transition";
-
-  it("veut un lieu, un mot-clé, ou un filtre du Grand Débat", () => {
-    expect(hasCriteria(EMPTY)).toBe(false);
-    expect(hasCriteria({ ...EMPTY, place: "42" })).toBe(true);
-    expect(hasCriteria({ ...EMPTY, keyword: "eau" })).toBe(true);
-    expect(hasCriteria({ ...EMPTY, theme })).toBe(true);
-    expect(hasCriteria({ ...EMPTY, source: "all", theme })).toBe(false);
+  it("veut un lieu ou un mot-clé", () => {
+    expect(hasCriteria({ place: "", keyword: "" })).toBe(false);
+    expect(hasCriteria({ place: "42", keyword: "" })).toBe(true);
+    expect(hasCriteria({ place: "", keyword: "eau" })).toBe(true);
   });
 });

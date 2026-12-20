@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  DEBATE_PAGE_SIZE,
-  countContributions,
-  listContributions,
-} from "./list-contributions";
+import { countContributions, listContributions } from "./list-contributions";
 
 const fake = await vi.hoisted(async () => {
   const { createFakePostgres } = await import("../../test/fake-postgres");
@@ -32,11 +28,12 @@ const contribution = [
   "25",
   "Doubs",
   "2019-02-14 10:00:00",
+  null,
 ];
 
 // La condition que le compte et la liste partagent.
-const FILTERED =
-  '("debate_contributions"."form_id" in (select id from "debate_forms" where theme = $1) or exists (select 1 from "debate_meeting_reports" where contribution_id = "debate_contributions"."id" and $2 = any(themes))) and "debate_contributions"."form_id" in (select id from "debate_forms" where kind = $3)';
+const REPORTS =
+  '"debate_contributions"."form_id" in (select id from "debate_forms" where kind = \'local_meeting_report\')';
 
 describe("countContributions", () => {
   it("compte les contributions visibles d'un département qui contiennent le mot", async () => {
@@ -75,21 +72,15 @@ describe("countContributions", () => {
     expect(query(0).params).toEqual(["médecin"]);
   });
 
-  it("filtre par thème du formulaire ou du compte rendu, et par format", async () => {
-    fake.reply([[1]]);
+  it("garde les comptes rendus, ou toutes les autres contributions", async () => {
+    fake.reply([[1]], [[2]]);
 
-    await countContributions(undefined, "", {
-      theme: "ecological_transition",
-      format: "local_meeting_report",
-    });
+    await countContributions(undefined, "", "reports");
+    await countContributions(undefined, "", "contributions");
 
-    const { sql, params } = query(0);
-    expect(sql).toContain(FILTERED);
-    expect(params).toEqual([
-      "ecological_transition",
-      "ecological_transition",
-      "local_meeting_report",
-    ]);
+    expect(query(0).sql).toContain(REPORTS);
+    expect(query(0).sql).not.toContain(`not ${REPORTS}`);
+    expect(query(1).sql).toContain(`not ${REPORTS}`);
   });
 });
 
@@ -106,7 +97,7 @@ describe("listContributions", () => {
     const hits = await listContributions(
       { kind: "departments", codes: ["25"] },
       "médecin",
-      3,
+      { offset: 20, limit: 10 },
     );
 
     const [{ createdAt, ...hit }] = hits;
@@ -121,6 +112,7 @@ describe("listContributions", () => {
       postalCode: "25300",
       departmentCode: "25",
       departmentName: "Doubs",
+      meetingDate: null,
       answers: [
         {
           question: "Que pensez-vous ?",
@@ -134,7 +126,7 @@ describe("listContributions", () => {
     expect(list.sql).toContain(
       'order by "debate_contributions"."created_at" asc, "debate_contributions"."id" asc',
     );
-    expect(list.params.slice(-2)).toEqual([DEBATE_PAGE_SIZE, 20]);
+    expect(list.params.slice(-2)).toEqual([10, 20]);
     const answers = query(1);
     expect(answers.sql).toContain('order by "debate_questions"."position" asc');
     expect(answers.params).toEqual(["c1"]);
@@ -153,6 +145,7 @@ describe("listContributions", () => {
         null,
         null,
         "2019-03-01 18:00:00",
+        "2019-02-25",
       ],
       [
         "c3",
@@ -165,11 +158,19 @@ describe("listContributions", () => {
         null,
         null,
         "2019-03-02 18:00:00",
+        null,
       ],
     ]);
 
-    const hits = await listContributions(undefined, "", 1, { pageSize: 3 });
+    const hits = await listContributions(undefined, "", {
+      offset: 0,
+      limit: 3,
+    });
 
+    expect(hits.map(({ meetingDate }) => meetingDate)).toEqual([
+      "2019-02-25",
+      null,
+    ]);
     expect(hits.map(({ themes }) => themes)).toEqual([
       ["ecological_transition", "taxes_and_public_spending"],
       [],
@@ -178,22 +179,25 @@ describe("listContributions", () => {
     expect(query(0).params.at(-1)).toBe(3);
   });
 
-  it("filtre comme le compte, dix par page", async () => {
+  it("filtre par source comme le compte", async () => {
     fake.reply([]);
 
-    await listContributions(undefined, "", 2, {
-      theme: "ecological_transition",
-      format: "local_meeting_report",
+    await listContributions(undefined, "", {
+      source: "reports",
+      offset: 50,
+      limit: 50,
     });
 
-    expect(query(0).sql).toContain(FILTERED);
-    expect(query(0).params.slice(-2)).toEqual([10, 10]);
+    expect(query(0).sql).toContain(REPORTS);
+    expect(query(0).params.slice(-2)).toEqual([50, 50]);
   });
 
   it("ne lit pas les réponses d'une page vide", async () => {
     fake.reply([]);
 
-    await expect(listContributions(undefined, "x", 99)).resolves.toEqual([]);
+    await expect(
+      listContributions(undefined, "x", { offset: 990, limit: 10 }),
+    ).resolves.toEqual([]);
     expect(fake.queries).toHaveLength(1);
   });
 });

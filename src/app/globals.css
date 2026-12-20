@@ -13,15 +13,12 @@
   opacity: 0.08;
 }
 
-/* Filtre par cahier (`NotebookFilter`) : des liens, pour filtrer sans
+/* Filtre par source (`SourceTags`) : des liens, pour filtrer sans
    JavaScript, dessinés comme les tags sélectionnables du DSFR, que celui-ci
-   ne prévoit que sur des boutons (`aria-pressed`). */
-/* Rattrape la marge basse des tags : le groupe s'aligne sur les boutons. */
-.notebook-filter {
-  margin-bottom: -0.5rem;
-}
+   ne prévoit que sur des boutons (`aria-pressed`). Une source sans résultat
+   est un lien sans `href`, que le DSFR grise. */
 
-.notebook-filter .fr-tag {
+.source-filter .fr-tag[href] {
   color: var(--text-action-high-blue-france);
   background-color: var(--background-action-low-blue-france);
   --idle: transparent;
@@ -29,7 +26,7 @@
   --active: var(--background-action-low-blue-france-active);
 }
 
-.notebook-filter .fr-tag[aria-current="true"] {
+.source-filter .fr-tag[aria-current="true"] {
   position: relative;
   overflow: visible;
   color: var(--text-inverted-blue-france);
@@ -45,7 +42,7 @@
   );
 }
 
-.notebook-filter .fr-tag[aria-current="true"]:hover {
+.source-filter .fr-tag[aria-current="true"]:hover {
   background-image: radial-gradient(
     circle at 100% 0.25rem,
     transparent 0.578125rem,
@@ -53,7 +50,7 @@
   );
 }
 
-.notebook-filter .fr-tag[aria-current="true"]::after {
+.source-filter .fr-tag[aria-current="true"]::after {
   content: "";
   position: absolute;
   top: 3px;

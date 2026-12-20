@@ -1,4 +1,4 @@
-import Link from "next/link";
+import type { ReactNode } from "react";
 import { fr } from "@codegouvfr/react-dsfr";
 import { HighlightedText } from "@/app/_components/highlighted-text";
 import {
@@ -12,10 +12,11 @@ import type {
   DebateHit,
 } from "@/lib/debate-search/list-contributions";
 import { splitKeyword } from "@/lib/page-search/keyword-match";
-import { pageSearchHref } from "@/lib/page-search/search-params";
+import type { Crumb } from "@/lib/page-search/result-crumbs";
+import { ResultFooter } from "./result-footer";
 
 // Une réponse ouverte : la question en gras, puis le texte, mot-clé surligné.
-// Une réponse à choix tient sur une ligne, en petit gris.
+// Une réponse à choix tient sur une ligne, en petit gris, cochée.
 function Answer({
   answer,
   words,
@@ -25,8 +26,17 @@ function Answer({
 }) {
   if (answer.text === null) {
     return (
-      <p className="fr-text--sm fr-mb-0 text-[var(--text-mention-grey)]">
-        {answer.question} <strong>{answer.choices.join(", ")}</strong>
+      <p className="fr-text--sm fr-mb-0 flex items-start gap-1.5 text-[var(--text-mention-grey)]">
+        <span
+          aria-hidden="true"
+          className={`${fr.cx("fr-icon-list-check", "fr-icon--sm")} flex h-6 shrink-0 items-center`}
+        />
+        <span>
+          {answer.question}{" "}
+          <span className="font-medium text-[var(--text-title-grey)]">
+            {answer.choices.join(", ")}
+          </span>
+        </span>
       </p>
     );
   }
@@ -76,28 +86,40 @@ function Answers({
   );
 }
 
+function isReport(hit: DebateHit): boolean {
+  return hit.formKind === "local_meeting_report";
+}
+
+// L'encadré de droite. Un compte rendu n'a ni auteur ni référence à montrer.
 function Details({ hit }: { hit: DebateHit }) {
+  const report = isReport(hit);
   const items = [
-    { term: "Déposée le", value: formatDebateDate(hit.createdAt) },
+    {
+      term: report ? "Déposé le" : "Déposée le",
+      value: formatDebateDate(hit.createdAt),
+    },
     {
       term: hit.themes.length > 1 ? "Thèmes" : "Thème",
       value: hit.themes.map((theme) => THEME_LABELS[theme]).join(", "),
     },
     {
       term: "Auteur",
-      value: hit.authorType === null ? "" : AUTHOR_TYPE_LABELS[hit.authorType],
+      value:
+        report || hit.authorType === null
+          ? ""
+          : AUTHOR_TYPE_LABELS[hit.authorType],
     },
     { term: "Code postal", value: hit.postalCode ?? "" },
-    { term: "Référence", value: hit.reference ?? "" },
+    { term: "Référence", value: report ? "" : (hit.reference ?? "") },
   ].filter(({ value }) => value !== "");
   return (
-    <dl className="fr-mb-0 flex shrink-0 flex-col gap-3 self-start border border-[var(--border-default-grey)] p-6 md:sticky md:top-6 md:w-64">
+    <dl className="fr-mb-0 flex shrink-0 flex-col gap-3 self-start border border-[var(--border-default-grey)] p-6 md:w-64">
       {items.map(({ term, value }) => (
         <div key={term}>
           <dt className="fr-text--xs fr-mb-0 text-[var(--text-mention-grey)]">
             {term}
           </dt>
-          <dd className="fr-text--sm fr-mb-0 ms-0 text-[var(--text-title-grey)]">
+          <dd className="fr-text--sm fr-mb-0 ml-0 text-[var(--text-title-grey)]">
             {value}
           </dd>
         </div>
@@ -106,85 +128,53 @@ function Details({ hit }: { hit: DebateHit }) {
   );
 }
 
-function Separator() {
-  return (
-    <span
-      aria-hidden="true"
-      className={fr.cx("fr-icon-arrow-right-s-line", "fr-icon--sm")}
-    />
-  );
-}
-
-// D'où vient la contribution : département, code postal, Grand Débat.
-function Origin({ hit }: { hit: DebateHit }) {
-  const grey = "text-[var(--text-mention-grey)]";
-  return (
-    <footer className="border-t border-[var(--border-default-grey)] px-4 py-4 md:px-6">
-      <p className="fr-text--xs fr-mb-0 flex flex-wrap items-center gap-1">
-        {hit.departmentCode !== null && (
-          <>
-            <Link
-              href={pageSearchHref({
-                place: hit.departmentCode,
-                source: "debate",
-              })}
-              className={grey}
-            >
-              {hit.departmentName ?? "Département"} ({hit.departmentCode})
-            </Link>
-            <Separator />
-          </>
-        )}
-        {hit.postalCode !== null && (
-          <>
-            <span className={grey}>Code postal {hit.postalCode}</span>
-            <Separator />
-          </>
-        )}
-        <span className={grey}>Grand Débat</span>
-        <Separator />
-        <strong>{contributionLabel(hit)}</strong>
-      </p>
-    </footer>
-  );
-}
-
-// Une contribution du Grand Débat trouvée : ses réponses dans l'ordre du
-// formulaire, les mots `words` surlignés, ses informations à droite, son
-// origine en pied.
+// Une contribution en ligne ou un compte rendu de réunion locale du Grand
+// Débat : ses réponses dans l'ordre du formulaire, les mots `words` surlignés,
+// ses informations à droite, son origine en pied. `notice` s'ajoute sous les
+// réponses (« Commune non précisée. Pourquoi ? »).
 export function DebateContributionCard({
   hit,
   words,
+  crumbs,
+  notice,
 }: {
   hit: DebateHit;
   words: ReadonlySet<string>;
+  crumbs: readonly Crumb[];
+  notice?: ReactNode;
 }) {
   const titleId = `debate-${hit.id}`;
+  const report = isReport(hit);
   return (
     <article
       aria-labelledby={titleId}
       className="w-full bg-[var(--background-default-grey)] shadow-[var(--overlap-shadow)]"
     >
-      <div className="flex flex-col gap-6 px-4 pt-6 pb-8 md:flex-row md:pt-10 md:pr-10 md:pl-14">
-        <div className="flex min-w-0 flex-1 flex-col gap-6">
-          <p
-            className={fr.cx(
-              "fr-badge",
-              "fr-badge--sm",
-              "fr-badge--blue-ecume",
-              "fr-mb-0",
-            )}
-          >
-            Grand Débat
+      <div className="flex flex-col gap-6 px-4 pt-6 pb-8 md:flex-row md:justify-between md:pt-10 md:pr-10 md:pl-14">
+        <div className="flex max-w-[680px] min-w-0 flex-1 flex-col gap-6">
+          <p className="fr-mb-0 flex items-center gap-3">
+            <span
+              className={fr.cx(
+                "fr-badge",
+                "fr-badge--sm",
+                "fr-badge--brown-opera",
+              )}
+            >
+              {report ? "Compte rendu" : "Contribution en ligne"}
+            </span>
+            <span className="fr-text--xs fr-mb-0 text-[var(--text-mention-grey)]">
+              {report ? "Réunion locale" : "Déposée en ligne"}
+            </span>
           </p>
           <h2 id={titleId} className={fr.cx("fr-sr-only")}>
-            {contributionLabel(hit)}
+            {report ? "Compte rendu" : "Contribution"} {contributionLabel(hit)}
           </h2>
           <Answers hit={hit} words={words} />
+          {notice}
         </div>
         <Details hit={hit} />
       </div>
-      <Origin hit={hit} />
+      <ResultFooter crumbs={crumbs} current={contributionLabel(hit)} />
     </article>
   );
 }

@@ -70,7 +70,7 @@ function onSubmit(event: React.FormEvent<HTMLFormElement>) {
   );
 }
 
-function render(initialSource: "all" | "debate", withPlace = true) {
+function render(initialSource: "all" | "contributions", withPlace = true) {
   return mount(
     <form onSubmit={onSubmit}>
       <PlaceKeywordFields
@@ -127,19 +127,19 @@ describe("PlaceKeywordFields, selon la source", () => {
   });
 
   it("propose les mots des contributions et les compte", async () => {
-    mounted = await render("debate");
+    mounted = await render("contributions");
     await typeInto(keyword(), "déba");
     await settle();
 
     expect(requested).toContain(
-      "/api/suggestions/words?q=d%C3%A9ba&place=38544&source=debate",
+      "/api/suggestions/words?q=d%C3%A9ba&place=38544&source=contributions",
     );
     expect(text("#t-keyword-listbox")).toContain("débat, 41 contributions");
   });
 
   it("dit qu'aucun mot des contributions ne commence ainsi", async () => {
     routes.set("/api/suggestions/words", { suggestions: [] });
-    mounted = await render("debate");
+    mounted = await render("contributions");
     await typeInto(keyword(), "zzz");
     await settle();
 
@@ -157,14 +157,16 @@ describe("PlaceKeywordFields, selon la source", () => {
 
     await chooseSource("Toutes les sources");
     expect(submitted).toEqual([]);
-    await chooseSource("Grand Débat");
+    await chooseSource("Contributions en ligne");
 
-    expect(submitted).toEqual([{ place: "38544", q: "", source: "debate" }]);
+    expect(submitted).toEqual([
+      { place: "38544", q: "", source: "contributions" },
+    ]);
   });
 
   it("garde le choix de source sans rien envoyer d'un formulaire vide", async () => {
     mounted = await render("all", false);
-    await chooseSource("Grand Débat");
+    await chooseSource("Contributions en ligne");
     await settle();
 
     expect(submitted).toEqual([]);
@@ -172,11 +174,11 @@ describe("PlaceKeywordFields, selon la source", () => {
       mounted.container
         .querySelector('input[type="hidden"][name="source"]')
         ?.getAttribute("value"),
-    ).toBe("debate");
+    ).toBe("contributions");
   });
 
   it("lance la recherche au choix d'un mot proposé", async () => {
-    mounted = await render("debate");
+    mounted = await render("contributions");
     await typeInto(keyword(), "déba");
     await settle();
 
@@ -187,7 +189,7 @@ describe("PlaceKeywordFields, selon la source", () => {
     await click(option);
 
     expect(submitted).toEqual([
-      { place: "38544", q: "débat", source: "debate" },
+      { place: "38544", q: "débat", source: "contributions" },
     ]);
   });
 

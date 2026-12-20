@@ -1,5 +1,4 @@
 import Form from "next/form";
-import type { DebateFilters } from "@/lib/debate-search/debate-filters";
 import type { SelectedPlace } from "@/lib/page-search/place-label";
 import type { SearchSource } from "@/lib/page-search/search-source";
 import { PlaceKeywordFields } from "./place-keyword/place-keyword-fields";
@@ -10,8 +9,6 @@ interface HomeSearchFormProps {
   initialPlaceText?: string;
   initialKeyword?: string;
   initialSource?: SearchSource;
-  // Sous-filtres du Grand Débat, montrés quand il est la source.
-  initialFilters?: DebateFilters;
   initialExact?: boolean;
 }
 
@@ -25,7 +22,6 @@ export function HomeSearchForm({
   initialPlaceText = "",
   initialKeyword = "",
   initialSource = "all",
-  initialFilters = {},
   initialExact = false,
 }: HomeSearchFormProps) {
   return (
@@ -41,7 +37,6 @@ export function HomeSearchForm({
         initialPlaceText={initialPlaceText}
         initialKeyword={initialKeyword}
         initialSource={initialSource}
-        initialFilters={initialFilters}
         initialExact={initialExact}
       />
     </Form>

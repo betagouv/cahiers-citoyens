@@ -1,38 +1,33 @@
-import {
-  type DebateFilters,
-  hasDebateFilters,
-} from "@/lib/debate-search/debate-filters";
 import { countContributions } from "@/lib/debate-search/list-contributions";
 import { countPages } from "./count-pages";
 import type { PlaceCodes } from "./place-codes";
 import type { ResultCounts } from "./responses";
 import type { SearchSource } from "./search-source";
 
-interface CountedSearch extends DebateFilters {
+interface CountedSearch {
   source: SearchSource;
   place: PlaceCodes | undefined;
   // Le mot cherché, déjà corrigé (`searchedKeyword`) ; vide : aucun.
   keyword: string;
 }
 
-// Les pages et les contributions que listera une recherche. La source non
-// cherchée compte 0 ; thème et format ne filtrent que le Grand Débat. Sans
-// aucun critère, 0 : rien n'est cherché.
+// Les pages et les contributions que listera une recherche. Une source non
+// cherchée compte 0. Sans lieu ni mot-clé, 0 : rien n'est cherché.
 export async function countResults({
   source,
   place,
   keyword,
-  theme,
-  format,
 }: CountedSearch): Promise<ResultCounts> {
-  const filters = source === "debate" ? { theme, format } : {};
-  const nothingSearched =
-    place === undefined && keyword === "" && !hasDebateFilters(filters);
+  if (place === undefined && keyword === "") {
+    return { pageCount: 0, contributionCount: 0 };
+  }
+  const debateSource =
+    source === "contributions" || source === "reports" ? source : undefined;
   const [pageCount, contributionCount] = await Promise.all([
-    source === "debate" ? 0 : countPages(place, keyword),
-    source === "notebooks" || nothingSearched
+    source === "all" || source === "notebooks" ? countPages(place, keyword) : 0,
+    source === "notebooks"
       ? 0
-      : countContributions(place, keyword, filters),
+      : countContributions(place, keyword, debateSource),
   ]);
   return { pageCount, contributionCount };
 }

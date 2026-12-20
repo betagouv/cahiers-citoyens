@@ -1,0 +1,86 @@
+import type { DebateHit } from "@/lib/debate-search/list-contributions";
+import { notebookHref } from "@/lib/notebook-links";
+import type { ListedPage } from "./reader-pages";
+import { pageSearchHref } from "./search-params";
+import {
+  type DebateSource,
+  SEARCH_SOURCE_LABELS,
+  type SearchSource,
+} from "./search-source";
+
+export interface Crumb {
+  label: string;
+  // Absent : un maillon qui ne mène nulle part.
+  href?: string;
+}
+
+function departmentCrumb(
+  name: string | null,
+  code: string | null,
+  source: SearchSource,
+): Crumb[] {
+  if (code === null) return [];
+  return [
+    {
+      label: `${name ?? "Département"} (${code})`,
+      href: pageSearchHref({ place: code, source }),
+    },
+  ];
+}
+
+// « Cahier 1 de Palise » : le cahier d'une page, pour son titre et son
+// signalement.
+export function pageNotebookLabel(page: ListedPage): string {
+  return page.municipalityName === null
+    ? `Cahier ${page.notebookRank}`
+    : `Cahier ${page.notebookRank} de ${page.municipalityName}`;
+}
+
+// D'où vient une page : « Doubs (25) › Palise (25870) › Cahier citoyen (1) »,
+// la page suivant en dernier maillon. Le cahier mène à la page dans le cahier,
+// mot-clé surligné.
+export function pageCrumbs(page: ListedPage, keyword: string): Crumb[] {
+  const { municipalityName, inseeCode } = page;
+  const code = page.postalCode ?? page.departmentCode;
+  const municipality: Crumb[] =
+    municipalityName === null || inseeCode === null
+      ? []
+      : [
+          {
+            label:
+              code === null
+                ? municipalityName
+                : `${municipalityName} (${code})`,
+            href: pageSearchHref({ place: inseeCode }),
+          },
+        ];
+  return [
+    ...departmentCrumb(page.departmentName, page.departmentCode, "notebooks"),
+    ...municipality,
+    {
+      label: `Cahier citoyen (${page.notebookRank})`,
+      href: notebookHref(page.notebookId, page.number, keyword),
+    },
+  ];
+}
+
+export function debateSourceOf(hit: DebateHit): DebateSource {
+  return hit.formKind === "local_meeting_report" ? "reports" : "contributions";
+}
+
+// D'où vient une contribution : « Doubs (25) › Code postal 25870 ›
+// Contributions en ligne », la contribution suivant en dernier maillon. La
+// source mène aux contributions de même source du lieu cherché (`placeCode`).
+export function contributionCrumbs(hit: DebateHit, placeCode: string): Crumb[] {
+  const source = debateSourceOf(hit);
+  return [
+    ...departmentCrumb(hit.departmentName, hit.departmentCode, source),
+    ...(hit.postalCode === null
+      ? []
+      : [{ label: `Code postal ${hit.postalCode}` }]),
+    {
+      label: SEARCH_SOURCE_LABELS[source],
+      href: pageSearchHref({ place: placeCode, source }),
+    },
+  ];
+}

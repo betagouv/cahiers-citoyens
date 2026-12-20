@@ -46,7 +46,7 @@ it("ne cherche que dans la source choisie", async () => {
   await suggestKeywords("deba", undefined, "notebooks");
   expect(suggestDebateWords).not.toHaveBeenCalled();
 
-  await expect(suggestKeywords("deba", undefined, "debate")).resolves.toEqual([
+  await expect(suggestKeywords("deba", undefined, "reports")).resolves.toEqual([
     { word: "débats", pageCount: 0, contributionCount: 41 },
     { word: "débarquer", pageCount: 0, contributionCount: 5 },
     { word: "débattre", pageCount: 0, contributionCount: 5 },

@@ -12,7 +12,7 @@ La page `/admin/recherches` du site lit ces rapports avec l'API Reporting de Mat
 | ------------------------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------- |
 | Une page s'ouvre (arrivée, navigation, retour arrière)                   | `trackPageView`   | adresse, titre et provenance nettoyés                                                                       |
 | Une recherche par mot-clé affiche ses résultats                          | `trackSiteSearch` | mot-clé sûr ou `(mot rare ou inconnu)` ; catégorie : la source ; pages et contributions trouvées, 0 compris |
-| Une recherche sans mot-clé (lieu, thème, format) affiche ses résultats   | `trackEvent`      | `Recherche` / `Sans mot-clé` / `Avec résultat` ou `Sans résultat`                                           |
+| Une recherche sans mot-clé (lieu seul) affiche ses résultats             | `trackEvent`      | `Recherche` / `Sans mot-clé` / `Avec résultat` ou `Sans résultat`                                           |
 | Une question en langage courant a sa réponse, passages ou liste de thème | `trackEvent`      | `Recherche` / `Question` / `Avec résultat` ou `Sans résultat`                                               |
 | Le lieu saisi n'est pas reconnu                                          | `trackEvent`      | `Recherche` / `Lieu inconnu` / `Sans résultat`                                                              |
 | Une recherche par lieu et mot-clé a des filtres actifs                   | `trackEvent`      | `Filtre de recherche` / le filtre / sa valeur, un événement par filtre                                      |
@@ -21,14 +21,13 @@ La page `/admin/recherches` du site lit ces rapports avec l'API Reporting de Mat
 Les filtres, action puis nom :
 
 - `Lieu` : `Commune` ou `Département`. Le code du lieu est dans l'adresse de la page ;
-- `Source` : `Cahiers citoyens` ou `Grand Débat` (rien pour `Toutes les sources`) ;
-- `Thème` et `Format` : les valeurs de l'URL, par exemple `transition-ecologique`, `contribution-libre` ;
+- `Source` : `Cahiers citoyens`, `Contributions en ligne` ou `Comptes rendus de réunions locales` (rien pour `Toutes les sources`). Jusqu'en décembre 2026, `Grand Débat` réunissait les deux dernières, et `Thème` et `Format` filtraient ses contributions ;
 - `Expression exacte` : `Oui` quand le mot-clé a un passage entre guillemets ;
 - `Correction refusée` : `Oui` avec `exact=1`.
 
 Ces noms sont ceux des rapports : en changer un coupe ses statistiques en deux (`search-report.ts`).
 
-`trackSiteSearch` remplace la page vue, comme le demande la [documentation de Matomo](https://developer.matomo.org/guides/tracking-javascript-guide). Une recherche compte une fois par chargement du site : la pagination, l'affichage, le filtre par cahier et le retour arrière donnent des pages vues ordinaires, sans événement. Changer de mot-clé, de lieu, de source, de thème ou de format fait une nouvelle recherche. Si les résultats n'arrivent pas (erreur, page quittée avant), la page compte comme une page vue au départ du visiteur.
+`trackSiteSearch` remplace la page vue, comme le demande la [documentation de Matomo](https://developer.matomo.org/guides/tracking-javascript-guide). Une recherche compte une fois par chargement du site : la pagination, le nombre de résultats par page et le retour arrière donnent des pages vues ordinaires, sans événement. Changer de mot-clé, de lieu ou de source fait une nouvelle recherche. Si les résultats n'arrivent pas (erreur, page quittée avant), la page compte comme une page vue au départ du visiteur.
 
 ## Ce qui ne part jamais
 

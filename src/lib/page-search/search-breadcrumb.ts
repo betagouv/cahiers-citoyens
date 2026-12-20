@@ -24,12 +24,12 @@ const DEPARTMENT_SUFFIX = / \((\d{2}|2[AB]|9\d{2})\)$/;
 // d'une commune, puis le lieu. Sans lieu : « Rechercher ».
 export function searchBreadcrumb(
   place: ResolvedPlace | undefined,
-  department: DepartmentCrumb | undefined,
 ): SearchBreadcrumb {
   if (place === undefined) return { segments: [], current: "Rechercher" };
   if (place.codes.kind === "departments") {
     return { segments: [], current: place.displayName };
   }
+  const { department } = place;
   return {
     segments:
       department === undefined

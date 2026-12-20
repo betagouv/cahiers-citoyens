@@ -35,7 +35,7 @@ Un titre H1, un paragraphe de comportement visible, puis exactement quatre H2 : 
 
 - [Gabarit DSFR](./dsfr-layout.md) — en-tête, navigation, paramètres d'affichage, pied de page, liens d'évitement, titre de page, communs à toutes les pages.
 - [Cahiers : liste et page d'un cahier](./notebooks.md) — tableau paginé, pages en image à côté de leur transcription, route des images, retrait, 404.
-- [Recherche](./search.md) — pages d'un lieu et d'un mot-clé (liste paginée, extraits surlignés) ; question en langage courant, réponse sourcée, replis quand Albert est indisponible.
+- [Recherche](./search.md) — résultats d'un lieu et d'un mot-clé (cahiers, contributions en ligne et comptes rendus dans une liste paginée, tags de source) ; question en langage courant, réponse sourcée, replis quand Albert est indisponible.
 - [Ingestion des dépôts](./ingestion.md) — URL signée de dépôt, signal de dépôt, santé du job, ingestion et retrait en local.
 - [Signalement d'une page](./report.md) — formulaire `/report?notebook=<id>&page=<n>`, envoi dans un salon Tchap, limite de fréquence.
 - [Assistant Tchap : questions sur la base](./bot-questions.md) — question d'un modérateur à l'assistant, réponse dans le fil, base en lecture seule, commande `ask-cli.ts`.

@@ -33,7 +33,8 @@ export function countsInSource(
   source: SearchSource,
 ): Pick<KeywordSuggestion, "pageCount" | "contributionCount"> {
   return {
-    pageCount: source === "debate" ? 0 : counts.pageCount,
+    pageCount:
+      source === "all" || source === "notebooks" ? counts.pageCount : 0,
     contributionCount: source === "notebooks" ? 0 : counts.contributionCount,
   };
 }
@@ -42,11 +43,14 @@ export function countsInSource(
 export const SOURCE_CORPUS: Record<SearchSource, string> = {
   all: "les cahiers publiés et les contributions du Grand Débat",
   notebooks: "les cahiers publiés",
-  debate: "les contributions du Grand Débat",
+  contributions: "les contributions du Grand Débat",
+  reports: "les contributions du Grand Débat",
 };
 
 export const NO_WORD_TEXT: Record<SearchSource, string> = {
   all: "Aucun mot des cahiers publiés ni des contributions du Grand Débat ne commence ainsi.",
   notebooks: "Aucun mot des cahiers publiés ne commence ainsi.",
-  debate: "Aucun mot des contributions du Grand Débat ne commence ainsi.",
+  contributions:
+    "Aucun mot des contributions du Grand Débat ne commence ainsi.",
+  reports: "Aucun mot des contributions du Grand Débat ne commence ainsi.",
 };

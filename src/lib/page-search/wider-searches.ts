@@ -12,8 +12,6 @@ const LABELS: Record<FilterName, (value: string) => string> = {
   lieu: () => "Chercher dans toute la France",
   "mot-clé": (value) => `Retirer le mot-clé ${value}`,
   source: () => "Chercher dans toutes les sources",
-  thème: () => "Chercher dans tous les thèmes",
-  format: () => "Chercher dans tous les formats",
 };
 
 // Les pistes pour élargir une recherche : sans guillemets, puis sans chacun de

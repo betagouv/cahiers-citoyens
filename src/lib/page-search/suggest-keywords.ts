@@ -52,7 +52,9 @@ export async function suggestKeywords(
   const prefix = foldAccents(value.trim());
   if (prefix.length < MIN_WORD_PREFIX_LENGTH) return [];
   const [pages, contributions] = await Promise.all([
-    source === "debate" ? [] : suggestWords(value, place),
+    source === "all" || source === "notebooks"
+      ? suggestWords(value, place)
+      : [],
     source === "notebooks" ? [] : suggestDebateWords(likePrefix(prefix), place),
   ]);
   return mergeKeywordSuggestions(pages, contributions);

@@ -1,4 +1,4 @@
-import { type SQL, and, asc, eq } from "drizzle-orm";
+import { type SQL, and, asc, eq, sql } from "drizzle-orm";
 import { getSearchDatabase } from "@/db/client";
 import { notebooks, pages } from "@/db/schema";
 import { containsKeyword } from "./count-pages";
@@ -15,32 +15,46 @@ export interface ReaderPage {
   onlineVersion: number | null;
 }
 
-export interface ReaderFilter {
-  place: PlaceCodes;
-  keyword: string;
-  // Vide : tous les cahiers du lieu.
-  notebookId: string;
+// Une page de la liste de résultats, avec de quoi dire d'où elle vient.
+export interface ListedPage extends ReaderPage {
+  departmentName: string | null;
+  departmentCode: string | null;
+  municipalityName: string | null;
+  inseeCode: string | null;
+  // Le plus petit code postal de la commune ; vide pour une ancienne commune.
+  postalCode: string | null;
+  // Rang du cahier parmi les cahiers publiés de sa commune, par identifiant.
+  notebookRank: number;
 }
 
-function readerCondition({
-  place,
-  keyword,
-  notebookId,
-}: ReaderFilter): SQL | undefined {
+export interface ReaderFilter {
+  // Vide : toute la France.
+  place: PlaceCodes | undefined;
+  keyword: string;
+}
+
+function readerCondition({ place, keyword }: ReaderFilter): SQL | undefined {
   return and(
     publishedIn(place),
     keyword === "" ? undefined : containsKeyword(keyword),
-    notebookId === "" ? undefined : eq(pages.notebookId, notebookId),
   );
 }
 
-// Les pages à partir du rang `offset` (à partir de 0), cahier par cahier puis
-// dans l'ordre des pages : `limit` pages par écran de résultats.
+// Commune par commune dans l'ordre alphabétique, puis cahier par cahier et
+// page par page.
+const READING_ORDER = [
+  sql`${notebooks.municipalityName} asc nulls last`,
+  asc(pages.notebookId),
+  asc(pages.number),
+];
+
+// Les pages à partir du rang `offset` (à partir de 0), dans l'ordre de
+// lecture : `limit` pages pour un écran de résultats.
 export function findReaderPages(
   filter: ReaderFilter,
   offset: number,
   limit: number,
-): Promise<ReaderPage[]> {
+): Promise<ListedPage[]> {
   return getSearchDatabase()
     .select({
       notebookId: pages.notebookId,
@@ -49,11 +63,19 @@ export function findReaderPages(
       height: pages.height,
       text: pages.text,
       onlineVersion: notebooks.onlineVersion,
+      departmentName: notebooks.departmentName,
+      departmentCode: notebooks.departmentCode,
+      municipalityName: notebooks.municipalityName,
+      inseeCode: notebooks.inseeCode,
+      postalCode: sql<
+        string | null
+      >`(select min(code) from municipalities, unnest(postal_codes) as code where insee_code = ${notebooks.inseeCode})`,
+      notebookRank: sql<number>`(select count(*)::int from notebooks as other where other.insee_code = ${notebooks.inseeCode} and other.status = 'published' and other.id <= ${notebooks.id})`,
     })
     .from(pages)
     .innerJoin(notebooks, eq(notebooks.id, pages.notebookId))
     .where(readerCondition(filter))
-    .orderBy(asc(pages.notebookId), asc(pages.number))
+    .orderBy(...READING_ORDER)
     .limit(limit)
     .offset(offset);
 }
@@ -75,5 +97,5 @@ export function listReaderPages(filter: ReaderFilter): Promise<ExportedPage[]> {
     .from(pages)
     .innerJoin(notebooks, eq(notebooks.id, pages.notebookId))
     .where(readerCondition(filter))
-    .orderBy(asc(pages.notebookId), asc(pages.number));
+    .orderBy(...READING_ORDER);
 }

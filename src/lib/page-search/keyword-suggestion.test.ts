@@ -16,7 +16,8 @@ it.each([
 it.each([
   ["all", { pageCount: 3, contributionCount: 9 }],
   ["notebooks", { pageCount: 3, contributionCount: 0 }],
-  ["debate", { pageCount: 0, contributionCount: 9 }],
+  ["contributions", { pageCount: 0, contributionCount: 9 }],
+  ["reports", { pageCount: 0, contributionCount: 9 }],
 ] as const)("en source %s, un lieu compte %j", (source, expected) => {
   expect(
     countsInSource({ pageCount: 3, contributionCount: 9 }, source),

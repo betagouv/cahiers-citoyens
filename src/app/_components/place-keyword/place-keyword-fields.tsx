@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { DebateFilters } from "@/lib/debate-search/debate-filters";
 import { isKnownWord } from "@/lib/page-search/known-word";
 import type { SelectedPlace } from "@/lib/page-search/place-label";
 import type { SearchSource } from "@/lib/page-search/search-source";
-import { DebateFilterFields } from "./debate-filter-fields";
 import { KeywordField } from "./keyword-field";
 import { PlaceField } from "./place-field";
 import { SourceField } from "./source-field";
@@ -22,7 +20,6 @@ interface PlaceKeywordFieldsProps {
   initialPlaceText: string;
   initialKeyword: string;
   initialSource: SearchSource;
-  initialFilters?: DebateFilters;
   // `?exact=1` : le mot-clé affiché est cherché tel quel, sans correction.
   initialExact?: boolean;
 }
@@ -34,7 +31,6 @@ interface FieldValues {
   chosenWord: string | null;
   exact: boolean;
   source: SearchSource;
-  filters: DebateFilters;
 }
 
 // Les mots proposés pour la saisie, et le nombre de résultats annoncé par le
@@ -46,7 +42,6 @@ function useSuggestionsAndCount({
   chosenWord,
   exact,
   source,
-  filters,
 }: FieldValues) {
   const words = useWordSuggestions(keyword, place?.code, source);
   const knownWord = isKnownWord(
@@ -60,7 +55,6 @@ function useSuggestionsAndCount({
     knownWord ? keyword : "",
     source,
     exact,
-    filters,
   );
   return { words, count };
 }
@@ -101,7 +95,6 @@ function useSearchFields({
   initialPlaceText,
   initialKeyword,
   initialSource,
-  initialFilters = {},
   initialExact = false,
 }: PlaceKeywordFieldsProps) {
   const placeField = usePlace(initialPlace, initialPlaceText);
@@ -114,27 +107,25 @@ function useSearchFields({
     onTextChange,
     setKeyword,
     initialSource,
-    initialFilters,
   });
   // Changer de lieu ou de source garde la recherche exacte ; saisir un autre
   // mot-clé l'abandonne. Sans JavaScript, rien ne suit la saisie : le champ
   // caché n'existe pas, et la recherche repart avec la correction.
   const exact = useHydrated() && initialExact && keyword === initialKeyword;
-  const { chosenWord, source, filters } = actions;
+  const { chosenWord, source } = actions;
   const values = { place, placeText, keyword, chosenWord, exact };
   return {
     ...placeField,
     ...actions,
-    ...useSuggestionsAndCount({ ...values, source, filters }),
+    ...useSuggestionsAndCount({ ...values, source }),
     keyword,
     setKeyword,
     exact,
   };
 }
 
-// Les champs lieu, mot-clé et source, ceux du Grand Débat quand il est la
-// source, et le bouton, qui annonce le nombre de résultats à voir. Sur grand
-// écran, les champs du Grand Débat et le bouton prennent une seconde ligne.
+// Les champs lieu, mot-clé et source, et le bouton, qui annonce le nombre de
+// résultats à voir.
 export function PlaceKeywordFields(props: PlaceKeywordFieldsProps) {
   const { id, initialSource } = props;
   const { box, source, ...fields } = useSearchFields(props);
@@ -172,21 +163,7 @@ export function PlaceKeywordFields(props: PlaceKeywordFieldsProps) {
         />
       </div>
       {fields.exact && <input type="hidden" name="exact" value="1" />}
-      <div
-        className={
-          source === "debate"
-            ? "contents xl:flex xl:w-full xl:items-end xl:gap-4"
-            : "contents"
-        }
-      >
-        <DebateFilterFields
-          id={id}
-          source={source}
-          filters={fields.filters}
-          onChange={fields.changeFilters}
-        />
-        <SubmitButton count={fields.count} source={source} />
-      </div>
+      <SubmitButton count={fields.count} source={source} />
     </>
   );
 }

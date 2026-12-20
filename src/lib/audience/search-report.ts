@@ -1,5 +1,4 @@
 import type { MatomoCommand } from "@/lib/matomo";
-import { THEME_SLUGS, FORMAT_SLUGS } from "@/lib/debate-search/debate-filters";
 import { parseKeywordQuery } from "@/lib/page-search/keyword-query";
 import type { PlaceCodes } from "@/lib/page-search/place-codes";
 import type { PageSearch } from "@/lib/page-search/search-params";
@@ -10,7 +9,8 @@ import type { SearchSource } from "@/lib/page-search/search-source";
 const SOURCE_NAMES: Record<SearchSource, string> = {
   all: "Toutes les sources",
   notebooks: "Cahiers citoyens",
-  debate: "Grand Débat",
+  contributions: "Contributions en ligne",
+  reports: "Comptes rendus de réunions locales",
 };
 
 const OUTCOME_ACTIONS = {
@@ -50,7 +50,7 @@ export function usedFilters(
   search: PageSearch,
   place: PlaceCodes | undefined,
 ): UsedFilter[] {
-  const { keyword, exact, source, theme, format } = search;
+  const { keyword, exact, source } = search;
   const filters: UsedFilter[] = [];
   if (place !== undefined) {
     const name = place.kind === "municipality" ? "Commune" : "Département";
@@ -58,12 +58,6 @@ export function usedFilters(
   }
   if (source !== "all") {
     filters.push({ action: "Source", name: SOURCE_NAMES[source] });
-  }
-  if (theme !== undefined) {
-    filters.push({ action: "Thème", name: THEME_SLUGS[theme] });
-  }
-  if (format !== undefined) {
-    filters.push({ action: "Format", name: FORMAT_SLUGS[format] });
   }
   if (parseKeywordQuery(keyword).terms.some(({ kind }) => kind === "phrase")) {
     filters.push({ action: "Expression exacte", name: "Oui" });

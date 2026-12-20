@@ -10,7 +10,8 @@ export type PageCountState =
 const LOADING_LABELS: Record<SearchSource, string> = {
   all: "Voir les résultats",
   notebooks: "Voir les pages",
-  debate: "Voir les contributions",
+  contributions: "Voir les contributions",
+  reports: "Voir les comptes rendus",
 };
 
 function countLabel(count: number, one: string, many: string): string {

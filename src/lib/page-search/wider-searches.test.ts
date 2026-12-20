@@ -6,12 +6,9 @@ const SEARCH: PageSearch = {
   place: "42",
   keyword: '"impôts locaux"',
   exact: false,
-  source: "debate",
-  theme: "ecological_transition",
-  format: "local_meeting_report",
+  source: "reports",
   pageIndex: 4,
-  notebookId: "",
-  display: "single",
+  perPage: 20,
 };
 
 function links(search: PageSearch, label: string, placePagesShown = false) {
@@ -22,31 +19,22 @@ function links(search: PageSearch, label: string, placePagesShown = false) {
 }
 
 it("retire les guillemets, puis chaque critère, depuis la première page", () => {
-  const filters = "theme=transition-ecologique&format=compte-rendu-de-reunion";
   expect(links(SEARCH, "Loire (42)")).toEqual([
     [
       "Chercher sans les guillemets",
-      `/search?place=42&q=impôts+locaux&source=debate&${filters}`,
+      "/search?place=42&q=impôts+locaux&source=reports&per_page=20",
     ],
     [
       "Chercher dans toute la France",
-      `/search?place=&q="impôts+locaux"&source=debate&${filters}`,
+      '/search?place=&q="impôts+locaux"&source=reports&per_page=20',
     ],
     [
       'Retirer le mot-clé « "impôts locaux" »',
-      `/search?place=42&source=debate&${filters}`,
+      "/search?place=42&source=reports&per_page=20",
     ],
     [
       "Chercher dans toutes les sources",
-      `/search?place=42&q="impôts+locaux"&${filters}`,
-    ],
-    [
-      "Chercher dans tous les thèmes",
-      '/search?place=42&q="impôts+locaux"&source=debate&format=compte-rendu-de-reunion',
-    ],
-    [
-      "Chercher dans tous les formats",
-      '/search?place=42&q="impôts+locaux"&source=debate&theme=transition-ecologique',
+      '/search?place=42&q="impôts+locaux"&per_page=20',
     ],
   ]);
 });
@@ -56,8 +44,7 @@ it("ne propose rien qui vide la recherche, ni le mot-clé sous les pages du lieu
     ...SEARCH,
     keyword: "eau",
     source: "all",
-    theme: undefined,
-    format: undefined,
+    perPage: 10,
   } as const;
 
   expect(links({ ...word, place: "" }, "")).toEqual([]);
