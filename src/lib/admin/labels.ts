@@ -37,3 +37,41 @@ export function shortDay(day: string): string {
 export function plural(count: number, one: string, many: string): string {
   return `${formatNumber(count)} ${count > 1 ? many : one}`;
 }
+
+const PARIS_DAY_MONTH = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Europe/Paris",
+  day: "2-digit",
+  month: "2-digit",
+});
+
+const PARIS_TIME = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Europe/Paris",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+// « 17/12 », à l'heure de Paris.
+export function formatDayMonth(date: Date): string {
+  return PARIS_DAY_MONTH.format(date);
+}
+
+// « 15 h 17 », à l'heure de Paris.
+export function formatTime(date: Date): string {
+  return PARIS_TIME.format(date).replace(":", " h ");
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// « moins d’un jour », « 2 jours » : le temps écoulé depuis `since`.
+export function elapsedDays(since: Date, now: Date): string {
+  const days = Math.floor((now.getTime() - since.getTime()) / DAY_MS);
+  return days < 1 ? "moins d’un jour" : plural(days, "jour", "jours");
+}
+
+// « Camille » pour camille.dupont@exemple.gouv.fr ; rien quand l'adresse ne
+// commence pas par un prénom en lettres.
+export function firstNameOf(email: string): string | undefined {
+  const [first] = email.split(/[.@_+-]/);
+  if (!/^\p{L}{2,}$/u.test(first)) return undefined;
+  return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+}

@@ -4,6 +4,12 @@ import { renderToHtml } from "@/test/render";
 import SearchesPage, { metadata } from "./page";
 
 vi.mock("next/server", () => ({ connection: vi.fn(() => Promise.resolve()) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/db/client", () => ({ getDatabase: vi.fn(() => "db") }));
+vi.mock("@/lib/admin/dashboard", () => ({
+  readReportCounts: vi.fn(() => Promise.resolve({ open: 0, handled: 0 })),
+}));
+vi.mock("../current-admin", () => ({ currentAdmin: vi.fn() }));
 vi.mock("@/lib/admin/search-analytics", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/admin/search-analytics")>()),
   readSearchAnalytics: vi.fn(),
@@ -88,13 +94,15 @@ describe("/admin/recherches", () => {
     expect(html).toMatch(/Recherches par mot-clé<\/dt><dd[^>]*>20<\/dd>/);
     expect(html).toMatch(/Recherches sans résultat<\/dt><dd[^>]*>25 %<\/dd>/);
     expect(html).toContain(
-      'aria-label="100 visites sur 2 jours, au plus 60 visites par jour."',
+      "100 visites sur 2 jours, au plus 60 visites par jour.",
     );
-    expect(html).toContain("<title>02/12 : 19 recherches</title>");
-    expect(html).toContain("<title>01/12 : 1 recherche</title>");
+    expect(html).toContain('y="[[1,19]]" name="[&quot;recherches&quot;]"');
+    expect(html).toContain(
+      "20 recherches sur 2 jours, au plus 19 recherches par jour.",
+    );
     expect(html).toContain("(mot rare ou inconnu)");
     expect(html).toContain("Aucune source.");
-    expect(html).toMatch(/aria-current="page"[^>]*>7 jours<\/a>/);
+    expect(html).toMatch(/checked=""[^>]*\/><label[^>]*>7 jours</);
     expect(html).toMatch(/aria-current="page"[^>]*>Recherches<\/a>/);
   });
 
@@ -134,8 +142,6 @@ describe("/admin/recherches", () => {
 
     expect(html).toMatch(/Recherches sans résultat<\/dt><dd[^>]*>0<\/dd>/);
     expect(html).toContain("Aucune recherche par mot-clé.");
-    expect(html).toContain(
-      'aria-label="0 visite sur 0 jours, au plus 0 visite par jour."',
-    );
+    expect(html).toContain("0 visite sur 0 jours, au plus 0 visite par jour.");
   });
 });

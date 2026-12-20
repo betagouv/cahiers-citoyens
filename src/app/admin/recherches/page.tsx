@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Alert } from "@codegouvfr/react-dsfr/Alert";
-import { Button } from "@codegouvfr/react-dsfr/Button";
 import {
   ANALYTICS_PERIODS,
   type AnalyticsPeriod,
@@ -12,8 +11,10 @@ import {
   readSearchAnalytics,
 } from "@/lib/admin/search-analytics";
 import { formatNumber } from "@/lib/format";
-import { AdminNav } from "../_components/admin-nav";
-import { DailyBars } from "../_components/daily-bars";
+import { AdminHero } from "../_components/admin-hero";
+import { BOX } from "../_components/admin-styles";
+import { DailyChart } from "../_components/daily-chart";
+import { LinkSegments } from "../_components/link-segments";
 import { RankedTable } from "../_components/ranked-table";
 
 export const metadata: Metadata = {
@@ -21,24 +22,16 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-function PeriodLinks({ days }: { days: AnalyticsPeriod }) {
+function PeriodSegments({ days }: { days: AnalyticsPeriod }) {
   return (
-    <ul className="fr-btns-group fr-btns-group--inline fr-btns-group--sm">
-      {ANALYTICS_PERIODS.map((period) => (
-        <li key={period}>
-          <Button
-            size="small"
-            priority={period === days ? "primary" : "secondary"}
-            linkProps={{
-              href: `/admin/recherches?periode=${period}`,
-              "aria-current": period === days ? "page" : undefined,
-            }}
-          >
-            {`${period} jours`}
-          </Button>
-        </li>
-      ))}
-    </ul>
+    <LinkSegments
+      legend="Période"
+      segments={ANALYTICS_PERIODS.map((period) => ({
+        label: `${period} jours`,
+        href: `/admin/recherches?periode=${period}`,
+        active: period === days,
+      }))}
+    />
   );
 }
 
@@ -70,10 +63,7 @@ function Tiles({ analytics }: { analytics: SearchAnalytics }) {
     <dl className="fr-grid-row fr-grid-row--gutters fr-mb-4w">
       {tiles.map(([label, value]) => (
         <div key={label} className="fr-col-6 fr-col-md-3">
-          <div
-            className="fr-p-2w"
-            style={{ border: "1px solid var(--border-default-grey)" }}
-          >
+          <div className={`${BOX} !p-5`}>
             <dt className="fr-text--sm fr-mb-1v">{label}</dt>
             <dd className="fr-h3 fr-m-0">{value}</dd>
           </div>
@@ -83,17 +73,36 @@ function Tiles({ analytics }: { analytics: SearchAnalytics }) {
   );
 }
 
+function DailyCharts({ analytics }: { analytics: SearchAnalytics }) {
+  return (
+    <div className="fr-grid-row fr-grid-row--gutters">
+      <section className="fr-col-12 fr-col-lg-6">
+        <div className={BOX}>
+          <h2 className="fr-h5">Visites par jour</h2>
+          <DailyChart days={analytics.visits} unit={["visite", "visites"]} />
+        </div>
+      </section>
+      <section className="fr-col-12 fr-col-lg-6">
+        <div className={BOX}>
+          <h2 className="fr-h5">Recherches par mot-clé, par jour</h2>
+          <DailyChart
+            days={analytics.searches}
+            unit={["recherche", "recherches"]}
+          />
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function Report({ analytics }: { analytics: SearchAnalytics }) {
   return (
     <>
       <Tiles analytics={analytics} />
-      <h2>Visites par jour</h2>
-      <DailyBars days={analytics.visits} unit={["visite", "visites"]} />
-      <h2 className="fr-mt-6w">Recherches par mot-clé, par jour</h2>
-      <DailyBars days={analytics.searches} unit={["recherche", "recherches"]} />
+      <DailyCharts analytics={analytics} />
       <div className="fr-grid-row fr-grid-row--gutters fr-mt-4w">
         <div className="fr-col-12 fr-col-lg-6">
-          <h2>Mots-clés les plus cherchés</h2>
+          <h2 className="fr-h5">Mots-clés les plus cherchés</h2>
           <RankedTable
             caption="Mots-clés les plus cherchés"
             labelHeader="Mot-clé"
@@ -103,7 +112,7 @@ function Report({ analytics }: { analytics: SearchAnalytics }) {
           />
         </div>
         <div className="fr-col-12 fr-col-lg-6">
-          <h2>Mots-clés sans résultat</h2>
+          <h2 className="fr-h5">Mots-clés sans résultat</h2>
           <RankedTable
             caption="Mots-clés sans résultat"
             labelHeader="Mot-clé"
@@ -113,7 +122,7 @@ function Report({ analytics }: { analytics: SearchAnalytics }) {
           />
         </div>
         <div className="fr-col-12 fr-col-lg-6">
-          <h2>Sources cherchées</h2>
+          <h2 className="fr-h5">Sources cherchées</h2>
           <RankedTable
             caption="Recherches par source"
             labelHeader="Source"
@@ -123,7 +132,7 @@ function Report({ analytics }: { analytics: SearchAnalytics }) {
           />
         </div>
         <div className="fr-col-12 fr-col-lg-6">
-          <h2>Issues et filtres</h2>
+          <h2 className="fr-h5">Issues et filtres</h2>
           <RankedTable
             caption="Issues des recherches et filtres utilisés"
             labelHeader="Événement"
@@ -159,7 +168,9 @@ async function Analytics({
   const outcome = await readSearchAnalytics(config, days, fetch);
   return (
     <>
-      <PeriodLinks days={days} />
+      <div className="fr-mb-3w flex justify-end">
+        <PeriodSegments days={days} />
+      </div>
       {outcome.status === "error" ? (
         <Alert
           severity="error"
@@ -177,12 +188,17 @@ async function Analytics({
 // (docs/search-analytics.md).
 export default function Page({ searchParams }: PageProps<"/admin/recherches">) {
   return (
-    <div className="fr-container fr-py-6w">
-      <h1>Recherches</h1>
-      <AdminNav current="/admin/recherches" />
-      <Suspense fallback={<p>Chargement des statistiques…</p>}>
-        <Analytics searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <>
+      <AdminHero
+        title="Recherches"
+        lead="Ce que les visiteurs cherchent, d’après la mesure d’audience."
+        current="/admin/recherches"
+      />
+      <div className="fr-container fr-py-6w">
+        <Suspense fallback={<p>Chargement des statistiques…</p>}>
+          <Analytics searchParams={searchParams} />
+        </Suspense>
+      </div>
+    </>
   );
 }

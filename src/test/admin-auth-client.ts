@@ -6,6 +6,7 @@ import { typeInto } from "./dom";
 export const fakeAuthClient = {
   signIn: { email: vi.fn() },
   signOut: vi.fn(),
+  useSession: vi.fn<() => { data: unknown }>(() => ({ data: null })),
   twoFactor: {
     enable: vi.fn(),
     verifyTotp: vi.fn(),

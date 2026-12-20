@@ -1,33 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { adminHref, pageCount, parseAdminQuery, sliceOf } from "./admin-query";
+import { listHref, pageCount, parseListPage, sliceOf } from "./admin-query";
 
-describe("parseAdminQuery", () => {
-  it("lit la vue et les pages", () => {
-    expect(
-      parseAdminQuery({ vue: "handled", signalements: "3", depots: "2" }),
-    ).toEqual({ vue: "handled", signalements: 3, depots: 2 });
-  });
-
-  it("ramène les valeurs inconnues aux valeurs par défaut", () => {
-    expect(parseAdminQuery({ vue: "x", signalements: "-1" })).toEqual({
-      vue: "open",
-      signalements: 1,
-      depots: 1,
-    });
-  });
+it.each([
+  [{ page: "3" }, 3],
+  [{ page: "-1" }, 1],
+  [{}, 1],
+])("parseListPage lit %j comme la page %i", (params, expected) => {
+  expect(parseListPage(params)).toBe(expected);
 });
 
-describe("adminHref", () => {
-  it("omet les valeurs par défaut", () => {
-    expect(
-      adminHref({ vue: "open", signalements: 1, depots: 1 }, "depots"),
-    ).toBe("/admin#depots");
+describe("listHref", () => {
+  it("omet la première page", () => {
+    expect(listHref("/admin/depots", 1)).toBe("/admin/depots");
   });
 
-  it("garde l'état des deux tableaux", () => {
-    expect(
-      adminHref({ vue: "handled", signalements: 2, depots: 4 }, "signalements"),
-    ).toBe("/admin?vue=handled&signalements=2&depots=4#signalements");
+  it("garde les autres paramètres", () => {
+    expect(listHref("/admin/signalements", 2, { vue: "handled" })).toBe(
+      "/admin/signalements?vue=handled&page=2",
+    );
   });
 });
 
