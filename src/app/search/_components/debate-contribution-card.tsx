@@ -113,13 +113,13 @@ function Details({ hit }: { hit: DebateHit }) {
     { term: "Référence", value: report ? "" : (hit.reference ?? "") },
   ].filter(({ value }) => value !== "");
   return (
-    <dl className="fr-mb-0 flex shrink-0 flex-col gap-3 self-start border border-[var(--border-default-grey)] p-6 md:w-64">
+    <dl className="fr-mb-0 flex shrink-0 flex-col gap-3 self-start border border-[var(--border-default-grey)] p-6 md:sticky md:top-6 md:w-64">
       {items.map(({ term, value }) => (
         <div key={term}>
           <dt className="fr-text--xs fr-mb-0 text-[var(--text-mention-grey)]">
             {term}
           </dt>
-          <dd className="fr-text--sm fr-mb-0 ml-0 text-[var(--text-title-grey)]">
+          <dd className="fr-text--sm fr-mb-0 ps-0 text-[var(--text-title-grey)]">
             {value}
           </dd>
         </div>
