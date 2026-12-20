@@ -19,6 +19,14 @@ vi.mock("./results", () => ({
   ),
 }));
 
+vi.mock("./result-detail", () => ({
+  ResultDetail: ({ keyword, rank }: { keyword: string; rank: number }) => (
+    <p>
+      Résultat : {keyword}|{rank}
+    </p>
+  ),
+}));
+
 const SEARCH: PageSearch = {
   place: "",
   keyword: "",
@@ -90,6 +98,19 @@ describe("PageSearchSection", () => {
 
     expect(html).toContain("Résultats : |éducation|1");
     expect(html).toContain("Résultats pour « <strong>éducation</strong> ».");
+  });
+
+  it("lit un résultat seul à la place de la liste", async () => {
+    vi.mocked(resolvePlaceForRequest).mockResolvedValue({ status: "none" });
+
+    const html = await renderToHtml(
+      <PageSearchSection
+        search={{ ...SEARCH, keyword: "retraite", result: 12 }}
+      />,
+    );
+
+    expect(html).toContain("Résultat : retraite|12");
+    expect(html).not.toContain("Résultats :");
   });
 
   it("invite à saisir un lieu ou un mot-clé, la source seule ne suffit pas", async () => {

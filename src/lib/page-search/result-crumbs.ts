@@ -36,24 +36,23 @@ export function pageNotebookLabel(page: ListedPage): string {
     : `Cahier ${page.notebookRank} de ${page.municipalityName}`;
 }
 
+// La commune d'une page, « Palise (25870) » ; vide pour une page sans commune.
+export function pagePlaceLabel(page: ListedPage): string | null {
+  const { municipalityName } = page;
+  if (municipalityName === null) return null;
+  const code = page.postalCode ?? page.departmentCode;
+  return code === null ? municipalityName : `${municipalityName} (${code})`;
+}
+
 // D'où vient une page : « Doubs (25) › Palise (25870) › Cahier citoyen (1) »,
 // la page suivant en dernier maillon. Le cahier mène à la page dans le cahier,
 // mot-clé surligné.
 export function pageCrumbs(page: ListedPage, keyword: string): Crumb[] {
-  const { municipalityName, inseeCode } = page;
-  const code = page.postalCode ?? page.departmentCode;
+  const label = pagePlaceLabel(page);
   const municipality: Crumb[] =
-    municipalityName === null || inseeCode === null
+    label === null || page.inseeCode === null
       ? []
-      : [
-          {
-            label:
-              code === null
-                ? municipalityName
-                : `${municipalityName} (${code})`,
-            href: pageSearchHref({ place: inseeCode }),
-          },
-        ];
+      : [{ label, href: pageSearchHref({ place: page.inseeCode }) }];
   return [
     ...departmentCrumb(page.departmentName, page.departmentCode, "notebooks"),
     ...municipality,
@@ -84,7 +83,15 @@ export function contributionCrumbs(
       ? []
       : [{ label: `Code postal ${hit.postalCode}` }]),
     hasCriteria(search)
-      ? { label, href: pageSearchHref({ ...search, source }) }
+      ? {
+          label,
+          href: pageSearchHref({
+            place: search.place,
+            keyword: search.keyword,
+            exact: search.exact,
+            source,
+          }),
+        }
       : { label },
   ];
 }

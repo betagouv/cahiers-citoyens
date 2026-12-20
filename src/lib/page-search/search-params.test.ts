@@ -30,6 +30,16 @@ describe("parsePageSearch", () => {
     );
   });
 
+  it("lit le rang du résultat lu seul, absent pour la liste", () => {
+    expect(
+      parsePageSearch({ place: "", q: "retraite", result: "12" }),
+    ).toMatchObject({ result: 12 });
+    expect(parsePageSearch({ place: "", result: "x" })).toMatchObject({
+      result: 1,
+    });
+    expect(parsePageSearch({ place: "" })).not.toHaveProperty("result");
+  });
+
   it("lit le nombre de résultats par page, dix sinon", () => {
     expect(
       parsePageSearch({ place: "25462", per_page: [" 50 ", "20"] }),
@@ -64,6 +74,18 @@ describe("pageSearchHref", () => {
     expect(pageSearchHref({ place: "", keyword: "impôts" })).toBe(
       "/search?place=&q=imp%C3%B4ts",
     );
+  });
+
+  it("mène à un résultat lu seul par son rang, à la place de l'écran", () => {
+    expect(
+      pageSearchHref({
+        place: "",
+        keyword: "retraite",
+        perPage: 20,
+        pageIndex: 2,
+        result: 23,
+      }),
+    ).toBe("/search?place=&q=retraite&per_page=20&result=23");
   });
 
   it("garde la source, sauf « Toutes les sources »", () => {

@@ -1,13 +1,12 @@
-import { countResults } from "@/lib/page-search/count-results";
 import type { ResolvedPlace } from "@/lib/page-search/find-place";
 import { formatPlaceCodes } from "@/lib/page-search/place-codes";
-import type { SegmentCounts } from "@/lib/page-search/result-window";
 import { totalResults } from "@/lib/page-search/result-window";
+import { searchedMunicipality } from "@/lib/page-search/result-titles";
+import { countSegments, inSource } from "@/lib/page-search/segment-counts";
 import type { PageSearch } from "@/lib/page-search/search-params";
 import {
   type SearchSource,
   includesNotebooks,
-  includesPart,
 } from "@/lib/page-search/search-source";
 import { BroadSearchNotice } from "./broad-search-notice";
 import { NoNotebookCallout } from "./no-notebook-callout";
@@ -25,34 +24,6 @@ interface ResultsProps {
   search: PageSearch;
   // Le mot cherché : la saisie de `search`, ou sa correction.
   keyword: string;
-}
-
-// Les résultats de chaque part, toutes sources : les tags les annoncent.
-async function countSegments(
-  place: ResolvedPlace | undefined,
-  keyword: string,
-): Promise<SegmentCounts> {
-  const { pageCount, contributionCount, reportCount } = await countResults({
-    source: "all",
-    place: place?.codes,
-    keyword,
-  });
-  return {
-    notebooks: pageCount,
-    contributions: contributionCount,
-    reports: reportCount,
-  };
-}
-
-// Les parts que montre la source choisie ; les autres comptent 0.
-function inSource(counts: SegmentCounts, source: SearchSource): SegmentCounts {
-  return {
-    notebooks: includesPart(source, "notebooks") ? counts.notebooks : 0,
-    contributions: includesPart(source, "contributions")
-      ? counts.contributions
-      : 0,
-    reports: includesPart(source, "reports") ? counts.reports : 0,
-  };
 }
 
 // Un mot-clé qu'aucune page d'un lieu qui en a ne contient : `NotAWord` dit
@@ -95,7 +66,7 @@ function NotOnline({
 // sources et le nombre par page, puis la liste. Un mot-clé absent des pages
 // d'un lieu qui en a passe la main à `NotAWord`.
 export async function Results({ place, search, keyword }: ResultsProps) {
-  const all = await countSegments(place, keyword);
+  const all = await countSegments(place?.codes, keyword);
   const counts = inSource(all, search.source);
   const total = totalResults(counts);
   const typed = { keyword: search.keyword, exact: search.exact };
@@ -143,6 +114,7 @@ export async function Results({ place, search, keyword }: ResultsProps) {
       ) : (
         <ResultList
           place={place?.codes}
+          municipality={searchedMunicipality(place)}
           search={search}
           keyword={keyword}
           counts={counts}

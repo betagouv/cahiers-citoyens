@@ -18,6 +18,9 @@ export interface PageSearch {
   source: SearchSource;
   pageIndex: number;
   perPage: ResultsPerPage;
+  // `?result=` : le rang (à partir de 1) du résultat lu seul, dans l'ordre de
+  // la liste ; absent : la liste.
+  result?: number;
 }
 
 // Ce qu'un lien garde du mot-clé : la saisie, jamais sa correction.
@@ -39,9 +42,10 @@ function parsePerPage(raw: string): ResultsPerPage {
 // Le formulaire lieu et mot-clé envoie toujours `place`, même vide ; la barre
 // de recherche, `q` seul, pour une question en langage courant.
 export function parsePageSearch(params: SearchParams): PageSearch | undefined {
-  const { place, q, exact, source, page } = params;
+  const { place, q, exact, source, page, result } = params;
   if (place === undefined) return undefined;
   return {
+    ...(result === undefined ? {} : { result: parsePageNumber(result) }),
     place: firstValue(place),
     keyword: parseKeyword(q),
     exact: firstValue(exact) === "1",
@@ -69,12 +73,14 @@ export function pageSearchHref({
   source = "all",
   perPage = RESULTS_PER_PAGE[0],
   pageIndex = 1,
+  result,
 }: Pick<PageSearch, "place"> & Partial<PageSearch>): string {
   const params = new URLSearchParams({ place });
   if (keyword !== "") params.set("q", keyword);
   if (keyword !== "" && exact) params.set("exact", "1");
   if (source !== "all") params.set("source", source);
   if (perPage !== RESULTS_PER_PAGE[0]) params.set("per_page", String(perPage));
-  if (pageIndex > 1) params.set("page", String(pageIndex));
+  if (result !== undefined) params.set("result", String(result));
+  else if (pageIndex > 1) params.set("page", String(pageIndex));
   return `/search?${params}`;
 }

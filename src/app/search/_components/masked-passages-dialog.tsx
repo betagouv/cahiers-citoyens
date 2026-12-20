@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { createModal } from "@codegouvfr/react-dsfr/Modal";
 import type { ReportTarget } from "@/lib/page-report/page-report";
@@ -15,13 +16,17 @@ export function maskedModalId(target: ReportTarget): string {
 // L'avis sous la transcription. Une page qui a des passages masqués le dit, et
 // son « Pourquoi ? » ouvre une modale. La modale est hors de l'avis pour ne pas
 // en hériter la couleur. « Signalez-la » passe à la modale de signalement de
-// la même page : le DSFR n'ouvre qu'une modale à la fois.
+// la même page : le DSFR n'ouvre qu'une modale à la fois. Dans la liste
+// compacte (`reportHref`), l'avis ne parle que des passages masqués, et
+// « Signalez-la » mène à la page lue seule, où l'on peut la signaler.
 export function MaskedPassagesDialog({
   target,
   masked,
+  reportHref,
 }: {
   target: ReportTarget;
   masked: boolean;
+  reportHref?: string;
 }) {
   const [modal] = useState(() =>
     createModal({
@@ -29,12 +34,16 @@ export function MaskedPassagesDialog({
       isOpenedByDefault: false,
     }),
   );
-  if (!masked) return <InfoLine>Transcription de la page manuscrite.</InfoLine>;
+  if (!masked) {
+    return reportHref === undefined ? (
+      <InfoLine>Transcription de la page manuscrite.</InfoLine>
+    ) : null;
+  }
   return (
     <>
       <InfoLine>
-        Transcription de la page manuscrite. Certains passages sont masqués.{" "}
-        <WhyButton modalId={modal.id} />
+        {reportHref === undefined && "Transcription de la page manuscrite. "}
+        Certains passages sont masqués. <WhyButton modalId={modal.id} />
       </InfoLine>
       <modal.Component
         title="Pourquoi certains passages sont masqués ?"
@@ -52,14 +61,18 @@ export function MaskedPassagesDialog({
         </p>
         <p className="fr-mb-0">
           Une information personnelle n’a pas été masquée ?{" "}
-          <button
-            type="button"
-            aria-controls={reportModalId(target)}
-            data-fr-opened={false}
-            className="p-0 text-[var(--text-action-high-blue-france)]"
-          >
-            Signalez-la
-          </button>
+          {reportHref === undefined ? (
+            <button
+              type="button"
+              aria-controls={reportModalId(target)}
+              data-fr-opened={false}
+              className="p-0 text-[var(--text-action-high-blue-france)]"
+            >
+              Signalez-la
+            </button>
+          ) : (
+            <Link href={reportHref}>Signalez-la</Link>
+          )}
           .
         </p>
       </modal.Component>

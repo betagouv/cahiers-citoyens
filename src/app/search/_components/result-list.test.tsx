@@ -117,7 +117,7 @@ beforeEach(() => {
     .mockResolvedValue(new Set(["retraite"]));
 });
 
-it("montre pages, contributions puis comptes rendus, sous leur nombre", async () => {
+it("montre pages, contributions puis comptes rendus, sous leur nombre, en liste compacte avec un mot-clé", async () => {
   const html = await render({ keyword: "retraite" });
 
   expect(findReaderPages).toHaveBeenCalledWith(
@@ -133,14 +133,25 @@ it("montre pages, contributions puis comptes rendus, sous leur nombre", async ()
   expect(html).toContain(">3 résultats</h2>");
   expect(html).toMatch(/aria-controls="results-order"[^>]*>En savoir plus</);
   expect(html).toContain("<p>Encart</p>");
-  const order = ["Écrit en mairie", "Déposée en ligne", "Réunion locale"].map(
-    (text) => html.indexOf(text),
-  );
+  const order = [
+    'href="/search?place=25440&amp;q=retraite&amp;result=1">Page 1 · Palise (25870)<',
+    'href="/search?place=25440&amp;q=retraite&amp;result=2">n° 1-2003 · ',
+    'href="/search?place=25440&amp;q=retraite&amp;result=3">Réunion du 25 février 2019 · Code postal 25000<',
+  ].map((text) => html.indexOf(text));
   expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(order).not.toContain(-1);
   expect(html).toContain("Plus de <mark");
-  expect(html).toContain("CSG, TVA");
+  expect(html).not.toContain("CSG, TVA");
   expect(html).toContain("Dans quel ordre sont les résultats ?");
   expect(html).not.toContain("fr-pagination");
+});
+
+it("montre les cartes entières sans mot-clé", async () => {
+  const html = await render({});
+
+  expect(html).toContain("Écrit en mairie");
+  expect(html).toContain("CSG, TVA");
+  expect(html).not.toContain("result=");
 });
 
 it("dit quand un code postal ne désigne pas une seule commune", async () => {

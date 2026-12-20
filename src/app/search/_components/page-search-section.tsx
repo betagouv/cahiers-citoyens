@@ -12,6 +12,7 @@ import { type PageSearch, hasCriteria } from "@/lib/page-search/search-params";
 import { searchedKeyword } from "@/lib/page-search/searched-keyword";
 import { CorrectionNotice } from "./correction-notice";
 import { resolvePlaceForRequest } from "./resolve-place";
+import { ResultDetail } from "./result-detail";
 import { Results } from "./results";
 import { SearchBanner } from "./search-banner";
 import { SearchErrorBoundary } from "./search-error-boundary";
@@ -101,9 +102,18 @@ export async function PageSearchSection({ search }: { search: PageSearch }) {
         )}
         {searching && (
           <ResultsRegion
-            key={`${searchKey}|${search.perPage}|${search.pageIndex}`}
+            key={`${searchKey}|${search.perPage}|${search.pageIndex}|${search.result}`}
           >
-            <Results place={place} search={linkedSearch} keyword={keyword} />
+            {search.result === undefined ? (
+              <Results place={place} search={linkedSearch} keyword={keyword} />
+            ) : (
+              <ResultDetail
+                place={place}
+                search={linkedSearch}
+                keyword={keyword}
+                rank={search.result}
+              />
+            )}
           </ResultsRegion>
         )}
         <SearchTracking

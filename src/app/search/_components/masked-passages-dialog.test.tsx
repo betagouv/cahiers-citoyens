@@ -30,3 +30,21 @@ it("ne dit que la transcription d'une page sans passage masqué", async () => {
   expect(html).not.toContain("masqués");
   expect(html).not.toContain("<dialog");
 });
+
+it("dans la liste compacte, ne parle que des passages masqués et renvoie à la page", async () => {
+  const href = "/search?place=&q=retraite&result=3";
+
+  const masked = await renderToHtml(
+    <MaskedPassagesDialog target={target} masked reportHref={href} />,
+  );
+  const plain = await renderToHtml(
+    <MaskedPassagesDialog target={target} masked={false} reportHref={href} />,
+  );
+
+  expect(masked).not.toContain("Transcription de la page manuscrite.");
+  expect(masked).toContain("Certains passages sont masqués.");
+  expect(masked).toContain(
+    '<a href="/search?place=&amp;q=retraite&amp;result=3">Signalez-la</a>',
+  );
+  expect(plain).toBe("");
+});

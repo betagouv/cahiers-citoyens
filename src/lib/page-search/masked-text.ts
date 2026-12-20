@@ -5,7 +5,7 @@ export interface MaskedSegment {
 
 // Un passage occulté par Condorcet, remplacé dans la transcription par son
 // type entre crochets : « [Nom 1] », « [Adresse 1] », « [Téléphone 1] ».
-const MASK = /\[[A-ZÀ-Ý][^[\]\n]{0,39}\]/g;
+export const MASK = /\[[A-ZÀ-Ý][^[\]\n]{0,39}\]/g;
 
 // Découpe une transcription en passages lus et passages masqués.
 export function splitMasked(text: string): MaskedSegment[] {

@@ -83,7 +83,7 @@ describe("pageSearchMetadata", () => {
     expect(exact.title).toBe("« educaton » à Charolles (71120)");
   });
 
-  it("n'indexe pas une seule source, ni des pages plus longues", async () => {
+  it("n'indexe pas une seule source, des pages plus longues ni un résultat seul", async () => {
     await expect(
       pageSearchMetadata({ ...SEARCH, source: "reports" }),
     ).resolves.toMatchObject({
@@ -92,6 +92,9 @@ describe("pageSearchMetadata", () => {
     });
     await expect(
       pageSearchMetadata({ ...SEARCH, perPage: 50 }),
+    ).resolves.toMatchObject({ robots: noindex });
+    await expect(
+      pageSearchMetadata({ ...SEARCH, result: 2 }),
     ).resolves.toMatchObject({ robots: noindex });
   });
 
