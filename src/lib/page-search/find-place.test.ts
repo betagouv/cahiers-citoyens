@@ -53,7 +53,7 @@ describe("findPlace", () => {
   });
 
   it("nomme une ancienne commune et ne compte que ses pages", async () => {
-    fake.reply([["Béon", "01", "Culoz-Béon", 3]]);
+    fake.reply([["Béon", "01", "Culoz-Béon", "Ain", 3]]);
 
     await expect(
       findPlace({ kind: "municipality", code: "01039" }),
@@ -62,6 +62,7 @@ describe("findPlace", () => {
       label: "Béon (01)",
       displayName: "Béon (ancienne commune, aujourd’hui Culoz-Béon)",
       pageCount: 3,
+      department: { code: "01", name: "Ain" },
     });
     expect(fake.queries).toHaveLength(1);
     expect(fake.queries[0].sql).toContain(
@@ -71,17 +72,29 @@ describe("findPlace", () => {
   });
 
   it("cherche une commune actuelle quand le code n'est pas ancien", async () => {
-    fake.reply([], [["Culoz-Béon", "01", 20]]);
+    fake.reply([], [["Culoz-Béon", "01", "Ain", "01350", 20]]);
 
     await expect(
       findPlace({ kind: "municipality", code: "01138" }),
     ).resolves.toEqual({
       codes: { kind: "municipality", code: "01138" },
       label: "Culoz-Béon (01)",
-      displayName: "Culoz-Béon (01)",
+      displayName: "Culoz-Béon (01350)",
       pageCount: 20,
+      department: { code: "01", name: "Ain" },
     });
     expect(fake.queries[1].params).toEqual(["01138"]);
+  });
+
+  it("garde l'étiquette d'une commune sans code postal ni département connu", async () => {
+    fake.reply([], [["Culoz-Béon", "01", null, null, 20]]);
+
+    await expect(
+      findPlace({ kind: "municipality", code: "01138" }),
+    ).resolves.toMatchObject({
+      displayName: "Culoz-Béon (01)",
+      department: undefined,
+    });
   });
 
   it("ignore une commune inconnue", async () => {
@@ -98,15 +111,16 @@ describe("resolvePlace", () => {
   });
 
   it("lit des codes", async () => {
-    fake.reply([], [["Charolles", "71", 286]]);
+    fake.reply([], [["Charolles", "71", "Saône-et-Loire", "71120", 286]]);
 
     await expect(resolvePlace("71106")).resolves.toEqual({
       status: "found",
       place: {
         codes: { kind: "municipality", code: "71106" },
         label: "Charolles (71)",
-        displayName: "Charolles (71)",
+        displayName: "Charolles (71120)",
         pageCount: 286,
+        department: { code: "71", name: "Saône-et-Loire" },
       },
     });
   });
@@ -147,6 +161,7 @@ describe("resolvePlace", () => {
         label: "Charolles (71)",
         displayName: "Charolles (71)",
         pageCount: 286,
+        department: { code: "71", name: "Saône-et-Loire" },
       },
     });
     await expect(resolvePlace("Charente")).resolves.toEqual({
@@ -156,6 +171,7 @@ describe("resolvePlace", () => {
         label: "Charente (16)",
         displayName: "Charente (16)",
         pageCount: 286,
+        department: undefined,
       },
     });
   });
@@ -180,6 +196,7 @@ describe("resolvePlace", () => {
         label: "Béon (01)",
         displayName: "Béon (ancienne commune, aujourd’hui Culoz-Béon)",
         pageCount: 3,
+        department: { code: "01", name: "Ain" },
       },
     });
   });

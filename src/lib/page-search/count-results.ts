@@ -1,38 +1,37 @@
-import {
-  type DebateFilters,
-  hasDebateFilters,
-} from "@/lib/debate-search/debate-filters";
 import { countContributions } from "@/lib/debate-search/list-contributions";
 import { countPages } from "./count-pages";
 import type { PlaceCodes } from "./place-codes";
 import type { ResultCounts } from "./responses";
-import type { SearchSource } from "./search-source";
+import { type SearchSource, includesPart } from "./search-source";
 
-interface CountedSearch extends DebateFilters {
+interface CountedSearch {
   source: SearchSource;
   place: PlaceCodes | undefined;
   // Le mot cherché, déjà corrigé (`searchedKeyword`) ; vide : aucun.
   keyword: string;
 }
 
-// Les pages et les contributions que listera une recherche. La source non
-// cherchée compte 0 ; thème et format ne filtrent que le Grand Débat. Sans
-// aucun critère, 0 : rien n'est cherché.
+// Les pages, les contributions en ligne et les comptes rendus que listera une
+// recherche. Une part hors de la source cherchée compte 0. Sans lieu ni
+// mot-clé, 0 : rien n'est cherché. Chaque part est comptée seule, avec les
+// mêmes arguments que la liste des résultats : les comptes mis en cache le
+// temps d'une requête servent à tous.
 export async function countResults({
   source,
   place,
   keyword,
-  theme,
-  format,
 }: CountedSearch): Promise<ResultCounts> {
-  const filters = source === "debate" ? { theme, format } : {};
-  const nothingSearched =
-    place === undefined && keyword === "" && !hasDebateFilters(filters);
-  const [pageCount, contributionCount] = await Promise.all([
-    source === "debate" ? 0 : countPages(place, keyword),
-    source === "notebooks" || nothingSearched
-      ? 0
-      : countContributions(place, keyword, filters),
+  if (place === undefined && keyword === "") {
+    return { pageCount: 0, contributionCount: 0, reportCount: 0 };
+  }
+  const [pageCount, contributionCount, reportCount] = await Promise.all([
+    includesPart(source, "notebooks") ? countPages(place, keyword) : 0,
+    includesPart(source, "contributions")
+      ? countContributions(place, keyword, "contributions")
+      : 0,
+    includesPart(source, "reports")
+      ? countContributions(place, keyword, "reports")
+      : 0,
   ]);
-  return { pageCount, contributionCount };
+  return { pageCount, contributionCount, reportCount };
 }

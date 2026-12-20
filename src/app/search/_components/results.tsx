@@ -1,11 +1,22 @@
-import type { DebateFilters } from "@/lib/debate-search/debate-filters";
 import { countResults } from "@/lib/page-search/count-results";
 import type { ResolvedPlace } from "@/lib/page-search/find-place";
+import { formatPlaceCodes } from "@/lib/page-search/place-codes";
+import type { SegmentCounts } from "@/lib/page-search/result-window";
+import { totalResults } from "@/lib/page-search/result-window";
 import type { PageSearch } from "@/lib/page-search/search-params";
-import { DebatePreview, DebateResults } from "./debate-results";
+import {
+  type SearchSource,
+  includesNotebooks,
+  includesPart,
+} from "@/lib/page-search/search-source";
+import { BroadSearchNotice } from "./broad-search-notice";
+import { NoNotebookCallout } from "./no-notebook-callout";
+import { NotAWord } from "./not-a-word";
 import { NotOnlineNotice } from "./not-online-notice";
-import { PageResults } from "./page-results";
-import { PlaceResults } from "./place-results";
+import { ResultList } from "./result-list";
+import { ResultsHeader, searchHeading } from "./results-header";
+import { SourceTags } from "./source-tags";
+import { PerPageControl } from "./per-page-control";
 import { WiderSearches } from "./wider-searches";
 
 interface ResultsProps {
@@ -16,96 +27,128 @@ interface ResultsProps {
   keyword: string;
 }
 
-// Sous le titre des contributions, quand aucune page ne contient le mot : le
-// lieu n'a pas de cahier en ligne, ou ses cahiers n'ont pas ce mot.
-function NotebooksNotice({
-  place,
-  keyword,
-}: Pick<ResultsProps, "place" | "keyword">) {
-  if (place?.pageCount === 0) return <NotOnlineNotice />;
-  const where = place === undefined ? "" : ` de ${place.displayName}`;
+// Les résultats de chaque part, toutes sources : les tags les annoncent.
+async function countSegments(
+  place: ResolvedPlace | undefined,
+  keyword: string,
+): Promise<SegmentCounts> {
+  const { pageCount, contributionCount, reportCount } = await countResults({
+    source: "all",
+    place: place?.codes,
+    keyword,
+  });
+  return {
+    notebooks: pageCount,
+    contributions: contributionCount,
+    reports: reportCount,
+  };
+}
+
+// Les parts que montre la source choisie ; les autres comptent 0.
+function inSource(counts: SegmentCounts, source: SearchSource): SegmentCounts {
+  return {
+    notebooks: includesPart(source, "notebooks") ? counts.notebooks : 0,
+    contributions: includesPart(source, "contributions")
+      ? counts.contributions
+      : 0,
+    reports: includesPart(source, "reports") ? counts.reports : 0,
+  };
+}
+
+// Un mot-clé qu'aucune page d'un lieu qui en a ne contient : `NotAWord` dit
+// s'il est un mot des cahiers et propose les mots proches.
+function isMissingWord(
+  place: ResolvedPlace | undefined,
+  keyword: string,
+  source: SearchSource,
+): place is ResolvedPlace {
   return (
-    <p>
-      Aucune page des cahiers publiés{where} ne contient « {keyword} ».
-    </p>
+    keyword !== "" &&
+    includesNotebooks(source) &&
+    place !== undefined &&
+    place.pageCount > 0
   );
 }
 
-// Les cahiers, puis, avec « Toutes les sources », un aperçu des contributions.
-function NotebookResults({
+// Le lieu n'a encore aucune page en ligne : l'encart d'une commune, l'avis
+// d'un département. Au-dessus des cartes, l'encart suit le titre `h2` du
+// nombre de résultats ; sans résultat, directement le `h1`.
+function NotOnline({
   place,
-  search,
-  keyword,
-  contributionCount,
-}: ResultsProps & { contributionCount: number }) {
-  const typed = { keyword: search.keyword, exact: search.exact };
-  // Un lieu seul sans cahier montre ses contributions : rien à élargir.
-  const emptyHelp =
-    search.source === "all" && keyword === "" ? undefined : (
-      <WiderSearches search={search} place={place} />
-    );
-  const shared = { keyword, typed, contributionCount, emptyHelp };
-  return (
-    <>
-      {place === undefined ? (
-        <PageResults
-          {...shared}
-          pageIndex={search.pageIndex}
-          source={search.source}
-        />
-      ) : (
-        <PlaceResults
-          {...shared}
-          place={place}
-          pageIndex={search.pageIndex}
-          notebookId={search.notebookId}
-          display={search.display}
-          source={search.source}
-        />
-      )}
-      {search.source === "all" && (
-        <DebatePreview place={place} keyword={keyword} typed={typed} />
-      )}
-    </>
-  );
-}
-
-// Les résultats d'une recherche, dans la source choisie. Avec « Toutes les
-// sources », un mot présent dans les seules contributions les met en tête,
-// plutôt que l'avis « n'est pas un mot des cahiers ».
-export async function Results({ place, search, keyword }: ResultsProps) {
-  const counts =
-    search.source === "all" && keyword !== ""
-      ? await countResults({ source: "all", place: place?.codes, keyword })
-      : undefined;
-  const debateFirst =
-    counts !== undefined &&
-    counts.pageCount === 0 &&
-    counts.contributionCount > 0;
-  if (search.source !== "debate" && !debateFirst) {
+  inList,
+}: {
+  place: ResolvedPlace;
+  inList: boolean;
+}) {
+  if (place.codes.kind === "municipality") {
     return (
-      <NotebookResults
-        place={place}
-        search={search}
-        keyword={keyword}
-        contributionCount={counts?.contributionCount ?? 0}
+      <NoNotebookCallout
+        municipality={place.displayName.replace(/ \([^)]*\)$/, "")}
+        titleAs={inList ? "h3" : "h2"}
       />
     );
   }
-  const filters: DebateFilters = debateFirst
-    ? {}
-    : { theme: search.theme, format: search.format };
+  return <NotOnlineNotice />;
+}
+
+// Les résultats d'une recherche : le titre et ses actions, les tags des
+// sources et le nombre par page, puis la liste. Un mot-clé absent des pages
+// d'un lieu qui en a passe la main à `NotAWord`.
+export async function Results({ place, search, keyword }: ResultsProps) {
+  const all = await countSegments(place, keyword);
+  const counts = inSource(all, search.source);
+  const total = totalResults(counts);
+  const typed = { keyword: search.keyword, exact: search.exact };
+  const placeCode = place === undefined ? "" : formatPlaceCodes(place.codes);
+  if (total === 0 && isMissingWord(place, keyword, search.source)) {
+    return (
+      <NotAWord
+        place={place}
+        placeCode={placeCode}
+        keyword={keyword}
+        typed={typed}
+        pageIndex={search.pageIndex}
+        source={search.source}
+        emptyHelp={<WiderSearches search={search} place={place} />}
+      />
+    );
+  }
+  const notOnline =
+    place !== undefined &&
+    place.pageCount === 0 &&
+    includesNotebooks(search.source) ? (
+      <NotOnline place={place} inList={total > 0} />
+    ) : undefined;
   return (
-    <DebateResults
-      place={place}
-      keyword={keyword}
-      typed={{ keyword: search.keyword, exact: search.exact }}
-      filters={filters}
-      pageIndex={search.pageIndex}
-      notice={
-        debateFirst && <NotebooksNotice place={place} keyword={keyword} />
-      }
-      emptyHelp={<WiderSearches search={search} place={place} />}
-    />
+    <section aria-labelledby="results-title">
+      <ResultsHeader
+        title={searchHeading(place?.displayName, keyword)}
+        exportedPlace={counts.notebooks > 0 ? placeCode : ""}
+        typed={typed}
+      />
+      <BroadSearchNotice
+        total={total}
+        keyword={keyword}
+        hasPlace={place !== undefined}
+      />
+      <div className="fr-mt-3w fr-mb-2w flex flex-wrap items-center justify-between gap-4">
+        <SourceTags search={search} counts={all} />
+        <PerPageControl search={search} />
+      </div>
+      {total === 0 ? (
+        <>
+          {notOnline}
+          <WiderSearches search={search} place={place} />
+        </>
+      ) : (
+        <ResultList
+          place={place?.codes}
+          search={search}
+          keyword={keyword}
+          counts={counts}
+          notice={notOnline}
+        />
+      )}
+    </section>
   );
 }

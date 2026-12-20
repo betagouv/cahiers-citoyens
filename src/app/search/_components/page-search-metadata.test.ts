@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PageSearch } from "@/lib/page-search/search-params";
 import { pageSearchMetadata } from "./page-search-metadata";
 import { resolvePlaceForRequest } from "./resolve-place";
 
@@ -13,10 +14,20 @@ const found = {
   place: {
     codes: { kind: "municipality", code: "71106" },
     label: "Charolles (71)",
-    displayName: "Charolles (71)",
+    displayName: "Charolles (71120)",
     pageCount: 286,
   },
 } as const;
+
+const SEARCH: PageSearch = {
+  place: "71106",
+  keyword: "",
+  exact: false,
+  source: "all",
+  pageIndex: 1,
+  perPage: 10,
+};
+const noindex = { index: false, follow: true };
 
 beforeEach(() => {
   vi.mocked(resolvePlaceForRequest).mockResolvedValue(found);
@@ -24,20 +35,10 @@ beforeEach(() => {
 
 describe("pageSearchMetadata", () => {
   it("rend indexables les pages d'un lieu", async () => {
-    await expect(
-      pageSearchMetadata({
-        place: "71106",
-        keyword: "",
-        exact: false,
-        source: "all",
-        pageIndex: 1,
-        notebookId: "",
-        display: "single",
-      }),
-    ).resolves.toEqual({
-      title: "Cahiers de Charolles (71)",
+    await expect(pageSearchMetadata(SEARCH)).resolves.toEqual({
+      title: "Cahiers de Charolles (71120)",
       description:
-        "Les pages des cahiers citoyens de Charolles (71), ouverts en mairie en 2019, transcrites et consultables.",
+        "Les pages des cahiers citoyens de Charolles (71120), ouverts en mairie en 2019, transcrites et consultables.",
       robots: undefined,
     });
   });
@@ -53,15 +54,7 @@ describe("pageSearchMetadata", () => {
       },
     });
 
-    const metadata = await pageSearchMetadata({
-      place: "01039",
-      keyword: "",
-      exact: false,
-      source: "all",
-      pageIndex: 1,
-      notebookId: "",
-      display: "single",
-    });
+    const metadata = await pageSearchMetadata({ ...SEARCH, place: "01039" });
 
     expect(metadata.title).toBe(
       "Cahiers de Béon (ancienne commune, aujourd’hui Culoz-Béon)",
@@ -70,118 +63,45 @@ describe("pageSearchMetadata", () => {
 
   it("n'indexe pas une recherche par mot-clé", async () => {
     const metadata = await pageSearchMetadata({
-      place: "71106",
+      ...SEARCH,
       keyword: "retraite",
-      exact: false,
-      source: "all",
       pageIndex: 2,
-      notebookId: "",
-      display: "single",
     });
 
-    expect(metadata.title).toBe("« retraite » à Charolles (71), page 2");
-    expect(metadata.robots).toEqual({ index: false, follow: true });
+    expect(metadata.title).toBe("« retraite » à Charolles (71120), page 2");
+    expect(metadata.robots).toEqual(noindex);
   });
 
   it("titre une recherche corrigée par le mot cherché", async () => {
-    const search = {
-      place: "71106",
-      keyword: "educaton",
-      source: "all",
-      pageIndex: 1,
-      notebookId: "",
-      display: "single",
-    } as const;
+    const search = { ...SEARCH, keyword: "educaton" };
 
-    const corrected = await pageSearchMetadata({ ...search, exact: false });
+    const corrected = await pageSearchMetadata(search);
     const exact = await pageSearchMetadata({ ...search, exact: true });
 
-    expect(corrected.title).toBe("« éducation » à Charolles (71)");
+    expect(corrected.title).toBe("« éducation » à Charolles (71120)");
     expect(corrected.description).toContain("contiennent « éducation »");
-    expect(exact.title).toBe("« educaton » à Charolles (71)");
+    expect(exact.title).toBe("« educaton » à Charolles (71120)");
   });
 
-  it("n'indexe pas les pages d'un seul cahier de la commune", async () => {
-    const metadata = await pageSearchMetadata({
-      place: "71106",
-      keyword: "",
-      exact: false,
-      source: "all",
-      pageIndex: 1,
-      notebookId: "CC_A",
-      display: "single",
-    });
-
-    expect(metadata.robots).toEqual({ index: false, follow: true });
-  });
-
-  it("n'indexe pas les pages affichées à la suite", async () => {
-    const metadata = await pageSearchMetadata({
-      place: "71106",
-      keyword: "",
-      exact: false,
-      source: "all",
-      pageIndex: 1,
-      notebookId: "",
-      display: "continuous",
-    });
-
-    expect(metadata.robots).toEqual({ index: false, follow: true });
-  });
-
-  it("titre et n'indexe pas des contributions filtrées", async () => {
-    const search = {
-      place: "71106",
-      keyword: "",
-      exact: false,
-      source: "debate",
-      pageIndex: 1,
-      notebookId: "",
-      display: "single",
-    } as const;
-    const noindex = { index: false, follow: true };
-
-    await expect(pageSearchMetadata(search)).resolves.toEqual({
-      title: "Grand Débat à Charolles (71)",
-      description:
-        "Les contributions au Grand Débat national de 2019 à Charolles (71).",
-      robots: undefined,
-    });
+  it("n'indexe pas une seule source, ni des pages plus longues", async () => {
     await expect(
-      pageSearchMetadata({ ...search, theme: "ecological_transition" }),
+      pageSearchMetadata({ ...SEARCH, source: "reports" }),
     ).resolves.toMatchObject({
-      title:
-        "Grand Débat à Charolles (71), thème «\u00a0La transition écologique\u00a0»",
+      title: "Cahiers de Charolles (71120)",
       robots: noindex,
     });
     await expect(
-      pageSearchMetadata({ ...search, format: "online_contribution" }),
+      pageSearchMetadata({ ...SEARCH, perPage: 50 }),
     ).resolves.toMatchObject({ robots: noindex });
-    await expect(
-      pageSearchMetadata({ ...search, source: "all", filtersRemoved: true }),
-    ).resolves.toMatchObject({
-      title: "Cahiers de Charolles (71)",
-      robots: noindex,
-    });
   });
 
   it("titre sans détail, hors index, quand la base ne répond pas", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     vi.mocked(resolvePlaceForRequest).mockRejectedValue(new Error("base"));
 
-    await expect(
-      pageSearchMetadata({
-        place: "71106",
-        keyword: "",
-        exact: false,
-        source: "all",
-        pageIndex: 1,
-        notebookId: "",
-        display: "single",
-      }),
-    ).resolves.toEqual({
+    await expect(pageSearchMetadata(SEARCH)).resolves.toEqual({
       title: "Rechercher",
-      robots: { index: false, follow: true },
+      robots: noindex,
     });
     expect(log).toHaveBeenCalledOnce();
     log.mockRestore();
@@ -193,17 +113,9 @@ describe("pageSearchMetadata", () => {
       input: "zzz",
     });
 
-    const metadata = await pageSearchMetadata({
-      place: "zzz",
-      keyword: "",
-      exact: false,
-      source: "all",
-      pageIndex: 1,
-      notebookId: "",
-      display: "single",
-    });
+    const metadata = await pageSearchMetadata({ ...SEARCH, place: "zzz" });
 
     expect(metadata.title).toBe("Rechercher");
-    expect(metadata.robots).toEqual({ index: false, follow: true });
+    expect(metadata.robots).toEqual(noindex);
   });
 });

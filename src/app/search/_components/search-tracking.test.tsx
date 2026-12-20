@@ -20,8 +20,7 @@ const SEARCH: PageSearch = {
   exact: false,
   source: "all",
   pageIndex: 3,
-  notebookId: "CC_A",
-  display: "continuous",
+  perPage: 20,
 };
 const found: PlaceResolution = {
   status: "found",

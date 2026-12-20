@@ -16,14 +16,25 @@ beforeEach(() => {
 
 describe("findReaderPages", () => {
   it("lit les pages à partir du rang demandé, dans l'ordre des cahiers", async () => {
-    fake.reply([["CC_1", 3, 1200, 1700, "Texte de la page", 2]]);
+    fake.reply([
+      [
+        "CC_1",
+        3,
+        1200,
+        1700,
+        "Texte de la page",
+        2,
+        "Doubs",
+        "25",
+        "Pontarlier",
+        "25462",
+        "25300",
+        2,
+      ],
+    ]);
 
     await expect(
-      findReaderPages(
-        { place: pontarlier, keyword: "", notebookId: "" },
-        20,
-        10,
-      ),
+      findReaderPages({ place: pontarlier, keyword: "" }, 20, 10),
     ).resolves.toEqual([
       {
         notebookId: "CC_1",
@@ -32,32 +43,32 @@ describe("findReaderPages", () => {
         height: 1700,
         text: "Texte de la page",
         onlineVersion: 2,
+        departmentName: "Doubs",
+        departmentCode: "25",
+        municipalityName: "Pontarlier",
+        inseeCode: "25462",
+        postalCode: "25300",
+        notebookRank: 2,
       },
     ]);
     const [{ sql, params }] = fake.queries;
     expect(sql).toContain(
-      'order by "pages"."notebook_id" asc, "pages"."number" asc limit $',
+      'order by "notebooks"."municipality_name" asc nulls last, "pages"."notebook_id" asc, "pages"."number" asc limit $',
     );
     expect(sql).not.toContain("plainto_tsquery");
     expect(params.slice(-2)).toEqual([10, 20]);
   });
 
-  it("filtre par mot-clé et par cahier", async () => {
+  it("filtre par mot-clé", async () => {
     await expect(
-      findReaderPages(
-        { place: pontarlier, keyword: "retraite", notebookId: "CC_2" },
-        0,
-        1,
-      ),
+      findReaderPages({ place: pontarlier, keyword: "retraite" }, 0, 1),
     ).resolves.toEqual([]);
 
     const [{ sql, params }] = fake.queries;
     expect(sql).toContain(
       '"pages"."search" @@ (plainto_tsquery(\'french_folded\', $',
     );
-    expect(sql).toContain('"pages"."notebook_id" = $');
     expect(params).toContain("retraite");
-    expect(params).toContain("CC_2");
   });
 });
 
@@ -66,7 +77,7 @@ describe("listReaderPages", () => {
     fake.reply([["CC_1", 1, "Première page"]]);
 
     await expect(
-      listReaderPages({ place: pontarlier, keyword: "", notebookId: "" }),
+      listReaderPages({ place: pontarlier, keyword: "" }),
     ).resolves.toEqual([
       { notebookId: "CC_1", number: 1, text: "Première page" },
     ]);

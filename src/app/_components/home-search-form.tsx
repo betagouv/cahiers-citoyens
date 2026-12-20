@@ -1,8 +1,8 @@
 import Form from "next/form";
-import type { DebateFilters } from "@/lib/debate-search/debate-filters";
 import type { SelectedPlace } from "@/lib/page-search/place-label";
 import type { SearchSource } from "@/lib/page-search/search-source";
 import { PlaceKeywordFields } from "./place-keyword/place-keyword-fields";
+import type { FieldsSize } from "./place-keyword/submit-button";
 
 interface HomeSearchFormProps {
   id?: string;
@@ -10,9 +10,10 @@ interface HomeSearchFormProps {
   initialPlaceText?: string;
   initialKeyword?: string;
   initialSource?: SearchSource;
-  // Sous-filtres du Grand Débat, montrés quand il est la source.
-  initialFilters?: DebateFilters;
   initialExact?: boolean;
+  // `large` sur l'accueil (champs de 48 px, bouton LG), `medium` dans le
+  // bandeau des résultats (taille DSFR).
+  size?: FieldsSize;
 }
 
 // Un vrai formulaire GET vers `/search` : sans JavaScript, il envoie le lieu
@@ -25,14 +26,15 @@ export function HomeSearchForm({
   initialPlaceText = "",
   initialKeyword = "",
   initialSource = "all",
-  initialFilters = {},
   initialExact = false,
+  size = "large",
 }: HomeSearchFormProps) {
   return (
     <Form
       action="/search"
       role="search"
       aria-label="Rechercher par lieu et mot-clé"
+      data-size={size}
       className="grid grid-cols-1 items-end gap-4 md:grid-cols-2 xl:flex xl:flex-row xl:flex-wrap"
     >
       <PlaceKeywordFields
@@ -41,8 +43,8 @@ export function HomeSearchForm({
         initialPlaceText={initialPlaceText}
         initialKeyword={initialKeyword}
         initialSource={initialSource}
-        initialFilters={initialFilters}
         initialExact={initialExact}
+        size={size}
       />
     </Form>
   );

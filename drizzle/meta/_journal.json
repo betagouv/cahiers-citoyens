@@ -141,6 +141,13 @@
       "when": 1797756813757,
       "tag": "0019_admin-accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797766772894,
+      "tag": "0020_debate-report-counts",
+      "breakpoints": true
     }
   ]
 }

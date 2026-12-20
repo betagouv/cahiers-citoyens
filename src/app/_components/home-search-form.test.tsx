@@ -57,4 +57,19 @@ describe("HomeSearchForm", () => {
     expect(html).toMatch(/<input[^>]*name="place"[^>]*value="Nulle part"/);
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Rechercher/);
   });
+
+  it("grandit champs et bouton sur l'accueil, garde la taille DSFR dans le bandeau", () => {
+    const home = renderToStaticMarkup(<HomeSearchForm />);
+    const banner = renderToStaticMarkup(<HomeSearchForm size="medium" />);
+
+    expect(home).toMatch(/<form[^>]*data-size="large"/);
+    expect(home).toMatch(
+      /<button[^>]*class="fr-btn fr-btn--lg [^"]*xl:w-\[19\.5rem\]"[^>]*type="submit"/,
+    );
+    expect(banner).toMatch(/<form[^>]*data-size="medium"/);
+    expect(banner).toMatch(
+      /<button[^>]*class="fr-btn [^"]*xl:min-w-\[14\.5rem\]"[^>]*type="submit"/,
+    );
+    expect(banner).not.toContain("fr-btn--lg");
+  });
 });

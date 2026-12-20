@@ -1,10 +1,5 @@
 "use client";
 
-import {
-  type DebateFilters,
-  debateFilterParams,
-  hasDebateFilters,
-} from "@/lib/debate-search/debate-filters";
 import { parseKeyword } from "@/lib/page-search/keyword";
 import type { SelectedPlace } from "@/lib/page-search/place-label";
 import { parsePageCount } from "@/lib/page-search/responses";
@@ -18,24 +13,17 @@ function countUrl(
   keyword: string,
   source: SearchSource,
   exact: boolean,
-  filters: DebateFilters,
 ): string | null {
   const placeIsSettled = place !== null || placeText.trim() === "";
   if (!placeIsSettled) return null;
   // Les pages d'un lieu seul sont connues par sa suggestion.
   if (keyword === "" && source === "notebooks") return null;
-  const filtered = source === "debate" && hasDebateFilters(filters);
-  if (keyword === "" && place === null && !filtered) return null;
+  if (keyword === "" && place === null) return null;
   const params = new URLSearchParams();
   if (keyword !== "") params.set("q", keyword);
   if (place !== null) params.set("place", place.code);
   if (keyword !== "" && exact) params.set("exact", "1");
   if (source !== "all") params.set("source", source);
-  if (source === "debate") {
-    for (const [name, value] of debateFilterParams(filters)) {
-      params.set(name, value);
-    }
-  }
   return `/api/pages/count?${params}`;
 }
 
@@ -50,15 +38,19 @@ export function usePageCount(
   keyword: string,
   source: SearchSource = "notebooks",
   exact = false,
-  filters: DebateFilters = {},
 ): PageCountState {
   const typedKeyword = parseKeyword(keyword);
-  const url = countUrl(place, placeText, typedKeyword, source, exact, filters);
+  const url = countUrl(place, placeText, typedKeyword, source, exact);
   const { data, loading } = useDebouncedJson(url, parsePageCount);
   if (url === null) {
     return place === null || typedKeyword !== ""
       ? { status: "unknown" }
-      : { status: "known", pageCount: place.pageCount, contributionCount: 0 };
+      : {
+          status: "known",
+          pageCount: place.pageCount,
+          contributionCount: 0,
+          reportCount: 0,
+        };
   }
   if (loading) return { status: "loading" };
   return data === undefined

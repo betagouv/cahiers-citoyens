@@ -17,7 +17,7 @@ export function SearchBanner({
       <QuotesBackdrop variant="hero" />
       <div className="fr-container fr-pb-5w relative">
         <Breadcrumb
-          className="fr-mt-0 fr-mb-2w fr-pt-3w"
+          className="fr-mt-0 fr-mb-1w fr-pt-7v"
           currentPageLabel={breadcrumb.current}
           homeLinkProps={{ href: "/" }}
           segments={breadcrumb.segments.map((segment) => ({
@@ -25,7 +25,7 @@ export function SearchBanner({
             linkProps: { href: segment.href },
           }))}
         />
-        <div className="bg-[var(--background-default-grey)] px-4 pt-4 pb-6 shadow-[var(--lifted-shadow)] md:px-8">
+        <div className="bg-[var(--background-default-grey)] px-4 pt-4 pb-6 shadow-[0_4px_16px_rgba(0,0,18,0.12)] md:px-8">
           {children}
         </div>
       </div>

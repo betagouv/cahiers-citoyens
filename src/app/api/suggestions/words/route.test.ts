@@ -6,7 +6,12 @@ vi.mock("@/lib/page-search/suggest-keywords", () => ({
   suggestKeywords: vi.fn(),
 }));
 
-const retraite = { word: "retraite", pageCount: 7, contributionCount: 40 };
+const retraite = {
+  word: "retraite",
+  pageCount: 0,
+  contributionCount: 0,
+  reportCount: 1,
+};
 
 beforeEach(() => {
   vi.mocked(suggestKeywords).mockReset();
@@ -18,12 +23,12 @@ function get(query: string) {
 }
 
 it("cherche les mots d'une commune dans la source choisie", async () => {
-  const response = await get("q=retr&place=71106&source=debate");
+  const response = await get("q=retr&place=71106&source=reports");
 
   expect(suggestKeywords).toHaveBeenCalledWith(
     "retr",
     { kind: "municipality", code: "71106" },
-    "debate",
+    "reports",
   );
   await expect(response.json()).resolves.toEqual({ suggestions: [retraite] });
 });

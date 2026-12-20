@@ -14,6 +14,7 @@ const charolles = {
   departmentName: "Saône-et-Loire",
   pageCount: 286,
   contributionCount: 0,
+  reportCount: 0,
 };
 
 describe("parsePlaceSuggestions", () => {
@@ -38,9 +39,10 @@ describe("parsePlaceSuggestions", () => {
     ).toEqual([charolles, outreMer, former]);
   });
 
-  it("lit une réponse en cache d'avant les contributions comme 0", () => {
+  it("lit une réponse en cache d'avant les contributions ou les comptes rendus comme 0", () => {
     const cached: Partial<typeof charolles> = { ...charolles };
     delete cached.contributionCount;
+    delete cached.reportCount;
 
     expect(parsePlaceSuggestions({ suggestions: [cached] })).toEqual([
       charolles,
@@ -54,36 +56,45 @@ describe("parsePlaceSuggestions", () => {
     { suggestions: [null, { ...charolles, pageCount: "286" }] },
     { suggestions: [{ ...charolles, departmentName: 3 }] },
     { suggestions: [{ ...charolles, contributionCount: "12" }] },
+    { suggestions: [{ ...charolles, reportCount: "1" }] },
   ])("écarte %j", (json) => {
     expect(parsePlaceSuggestions(json)).toEqual([]);
   });
 });
 
 describe("parseWordSuggestions", () => {
-  it("garde les mots et leurs comptes, 0 contribution par défaut", () => {
+  it("garde les mots et leurs comptes, 0 contribution ni compte rendu par défaut", () => {
     expect(
       parseWordSuggestions({
         suggestions: [
-          { word: "retraite", pageCount: 7, contributionCount: 40 },
+          {
+            word: "retraite",
+            pageCount: 7,
+            contributionCount: 40,
+            reportCount: 1,
+          },
           { word: "retraites", pageCount: 4 },
           { word: "retraités" },
           { pageCount: 1 },
+          { word: "retraiter", pageCount: 1, reportCount: "2" },
         ],
       }),
     ).toEqual([
-      { word: "retraite", pageCount: 7, contributionCount: 40 },
-      { word: "retraites", pageCount: 4, contributionCount: 0 },
+      { word: "retraite", pageCount: 7, contributionCount: 40, reportCount: 1 },
+      { word: "retraites", pageCount: 4, contributionCount: 0, reportCount: 0 },
     ]);
   });
 });
 
 describe("parsePageCount", () => {
-  it("lit le nombre de pages et de contributions", () => {
-    expect(parsePageCount({ pageCount: 7, contributionCount: 2 })).toEqual({
-      pageCount: 7,
-      contributionCount: 2,
-    });
+  it("lit le nombre de pages, de contributions et de comptes rendus", () => {
+    expect(
+      parsePageCount({ pageCount: 7, contributionCount: 2, reportCount: 1 }),
+    ).toEqual({ pageCount: 7, contributionCount: 2, reportCount: 1 });
     expect(parsePageCount({ pageCount: 7 })).toBeUndefined();
+    expect(
+      parsePageCount({ pageCount: 7, contributionCount: 2 }),
+    ).toBeUndefined();
     expect(
       parsePageCount({ pageCount: "7", contributionCount: 2 }),
     ).toBeUndefined();

@@ -1,11 +1,13 @@
-import Link from "next/link";
 import { fr } from "@codegouvfr/react-dsfr";
-import { notebookHref, pageImageSrc } from "@/lib/notebook-links";
+import { pageImageSrc } from "@/lib/notebook-links";
+import { splitMasked } from "@/lib/page-search/masked-text";
 import type { ReaderPage } from "@/lib/page-search/reader-pages";
 import type { ReportTarget } from "@/lib/page-report/page-report";
 import { MaskedPassagesDialog } from "./masked-passages-dialog";
 import { PageThumbnail } from "./page-thumbnail";
 import { ReportDialog } from "./report-dialog";
+import type { Crumb } from "@/lib/page-search/result-crumbs";
+import { ResultFooter } from "./result-footer";
 import { TranscriptionText } from "./transcription-text";
 
 function reportTarget(page: ReaderPage): ReportTarget {
@@ -17,7 +19,8 @@ function titleId(page: ReaderPage): string {
   return `reader-page-${page.notebookId}-${page.number}`;
 }
 
-// La transcription, puis l'avis sur les passages masqués en bas de colonne.
+// La transcription, un paragraphe par bloc de lignes, puis l'avis sur la
+// transcription et ses passages masqués.
 function ReaderPageText({
   text,
   words,
@@ -29,18 +32,44 @@ function ReaderPageText({
 }) {
   if (text === "") {
     return (
-      <p className="fr-mb-0 max-w-[680px] text-[var(--text-mention-grey)]">
+      <p className="fr-mb-0 text-[var(--text-mention-grey)]">
         Aucun texte transcrit sur cette page.
       </p>
     );
   }
   return (
-    <div className="flex flex-1 flex-col justify-between gap-6">
-      <p className="fr-mb-0 max-w-[680px] whitespace-pre-line">
-        <TranscriptionText text={text} words={words} />
-      </p>
-      <MaskedPassagesDialog target={target} />
-    </div>
+    <>
+      <div className="flex flex-col gap-4">
+        {text.split(/\n\s*\n/).map((paragraph, index) => (
+          <p key={index} className="fr-mb-0 whitespace-pre-line">
+            <TranscriptionText text={paragraph.trim()} words={words} />
+          </p>
+        ))}
+      </div>
+      <MaskedPassagesDialog
+        target={target}
+        masked={splitMasked(text).some(({ masked }) => masked)}
+      />
+    </>
+  );
+}
+
+function SourceBadge() {
+  return (
+    <p className="fr-mb-0 flex items-center gap-2">
+      <span
+        className={fr.cx(
+          "fr-badge",
+          "fr-badge--sm",
+          "fr-badge--purple-glycine",
+        )}
+      >
+        Cahier citoyen
+      </span>
+      <span className="fr-text--xs fr-mb-0 text-[var(--text-mention-grey)]">
+        Écrit en mairie
+      </span>
+    </p>
   );
 }
 
@@ -57,19 +86,20 @@ function MatchedWords({ words }: { words: readonly string[] }) {
 }
 
 // Une page trouvée, lue en entier : sa transcription, les mots `words`
-// surlignés, la page numérisée en vignette, puis la source (cahier et page).
-// Pour une question, `matchedWords` liste sous le badge les mots de la
-// question que la page contient.
+// surlignés, la page numérisée en vignette, puis sa source (`crumbs`, puis la
+// page) et « Signaler ». Pour une question, `matchedWords` liste sous le badge
+// les mots de la question que la page contient.
 export function ReaderPageCard({
   page,
   notebookLabel,
-  keyword,
+  crumbs,
   words,
   matchedWords,
 }: {
   page: ReaderPage;
+  // Le cahier, pour le titre de la carte et le signalement.
   notebookLabel: string;
-  keyword: string;
+  crumbs: readonly Crumb[];
   words: ReadonlySet<string>;
   matchedWords?: readonly string[];
 }) {
@@ -81,18 +111,9 @@ export function ReaderPageCard({
       <h2 id={titleId(page)} className={fr.cx("fr-sr-only")}>
         {notebookLabel}, page {page.number}
       </h2>
-      <div className="flex flex-col gap-6 px-4 pt-6 pb-8 md:flex-row md:pt-10 md:pr-10 md:pl-14">
-        <div className="flex min-w-0 flex-1 flex-col gap-6">
-          <p
-            className={fr.cx(
-              "fr-badge",
-              "fr-badge--sm",
-              "fr-badge--brown-opera",
-              "fr-mb-0",
-            )}
-          >
-            Cahier citoyen
-          </p>
+      <div className="flex flex-col gap-6 px-4 pt-6 pb-8 md:flex-row md:justify-between md:pt-10 md:pr-10 md:pl-14">
+        <div className="flex max-w-[680px] min-w-0 flex-1 flex-col gap-6">
+          <SourceBadge />
           {matchedWords !== undefined && <MatchedWords words={matchedWords} />}
           <ReaderPageText
             text={page.text}
@@ -109,41 +130,12 @@ export function ReaderPageCard({
           />
         )}
       </div>
-      <ReaderPageFooter
-        page={page}
-        notebookLabel={notebookLabel}
-        keyword={keyword}
-      />
-    </article>
-  );
-}
-
-// La source de la page (cahier et page) et le bouton « Signaler ».
-function ReaderPageFooter({
-  page,
-  notebookLabel,
-  keyword,
-}: {
-  page: ReaderPage;
-  notebookLabel: string;
-  keyword: string;
-}) {
-  return (
-    <footer className="flex items-center justify-between gap-4 border-t border-[var(--border-default-grey)] px-4 py-4 md:px-6">
-      <p className="fr-text--xs fr-mb-0 flex items-center gap-1">
-        <Link
-          href={notebookHref(page.notebookId, page.number, keyword)}
-          className="text-[var(--text-mention-grey)]"
-        >
-          {notebookLabel}
-        </Link>
-        <span
-          aria-hidden="true"
-          className={fr.cx("fr-icon-arrow-right-s-line", "fr-icon--sm")}
+      <ResultFooter crumbs={crumbs} current={`Page ${page.number}`}>
+        <ReportDialog
+          target={reportTarget(page)}
+          notebookLabel={notebookLabel}
         />
-        <strong>Page {page.number}</strong>
-      </p>
-      <ReportDialog target={reportTarget(page)} notebookLabel={notebookLabel} />
-    </footer>
+      </ResultFooter>
+    </article>
   );
 }

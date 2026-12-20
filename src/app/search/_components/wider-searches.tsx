@@ -9,6 +9,7 @@ import {
   pageSearchHref,
 } from "@/lib/page-search/search-params";
 import { searchedKeyword } from "@/lib/page-search/searched-keyword";
+import { includesNotebooks } from "@/lib/page-search/search-source";
 import {
   type WiderSearch,
   widerSearches,
@@ -20,8 +21,10 @@ interface WiderSearchesProps {
   place: ResolvedPlace | undefined;
 }
 
+const FOUND_LIST = new Intl.ListFormat("fr", { type: "conjunction" });
+
 interface CountedSearch extends WiderSearch {
-  // « 7 pages et 40 contributions » ; vide : aucun résultat ; `undefined` : le
+  // « 7 pages, 40 contributions et 1 compte rendu » ; vide : aucun résultat ; `undefined` : le
   // compte a échoué, la piste reste proposée.
   found: string | undefined;
 }
@@ -34,7 +37,7 @@ async function countWiderSearch(wider: WiderSearch): Promise<CountedSearch> {
       place: parsePlaceCodes(place),
       keyword: await searchedKeyword(keyword, exact),
     });
-    return { ...wider, found: keywordCountLabels(counts).join(" et ") };
+    return { ...wider, found: FOUND_LIST.format(keywordCountLabels(counts)) };
   } catch (error) {
     console.error("Recherche : compte d'une piste en échec", error);
     return { ...wider, found: undefined };
@@ -44,14 +47,16 @@ async function countWiderSearch(wider: WiderSearch): Promise<CountedSearch> {
 // Le lieu n'a aucun cahier en ligne et l'avis au-dessus le dit : ce n'est pas
 // la recherche qui ne trouve rien.
 function isNotOnline({ search, place }: WiderSearchesProps): boolean {
-  return search.source !== "debate" && place?.pageCount === 0;
+  return includesNotebooks(search.source) && place?.pageCount === 0;
 }
 
 async function Suggestions(props: WiderSearchesProps) {
   const { search, place } = props;
   // Quand le mot n'est pas dans les pages du lieu, elles sont déjà dessous.
   const placePagesShown =
-    search.source !== "debate" && place !== undefined && place.pageCount > 0;
+    includesNotebooks(search.source) &&
+    place !== undefined &&
+    place.pageCount > 0;
   const counted = await Promise.all(
     widerSearches(search, place?.label ?? "", placePagesShown).map(
       countWiderSearch,

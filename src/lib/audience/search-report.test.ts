@@ -8,8 +8,7 @@ const SEARCH: PageSearch = {
   exact: false,
   source: "all",
   pageIndex: 1,
-  notebookId: "",
-  display: "single",
+  perPage: 10,
 };
 
 describe("usedFilters", () => {
@@ -24,18 +23,14 @@ describe("usedFilters", () => {
       place: "71106",
       keyword: "« eau potable »",
       exact: true,
-      source: "debate",
-      theme: "ecological_transition",
-      format: "local_meeting_report",
+      source: "reports",
     };
 
     expect(
       usedFilters(search, { kind: "municipality", code: "71106" }),
     ).toEqual([
       { action: "Lieu", name: "Commune" },
-      { action: "Source", name: "Grand Débat" },
-      { action: "Thème", name: "transition-ecologique" },
-      { action: "Format", name: "compte-rendu-de-reunion" },
+      { action: "Source", name: "Comptes rendus de réunions locales" },
       { action: "Expression exacte", name: "Oui" },
       { action: "Correction refusée", name: "Oui" },
     ]);

@@ -6,16 +6,13 @@ export function BroadSearchNotice({
   total,
   keyword,
   hasPlace,
-  withDebate = false,
 }: {
   // Les résultats de toutes les sources montrées.
   total: number;
   keyword: string;
   hasPlace: boolean;
-  // Le total ajoute les contributions aux pages que compte le titre.
-  withDebate?: boolean;
 }) {
-  const advice = broadSearchAdvice(total, keyword, hasPlace, withDebate);
+  const advice = broadSearchAdvice(total, keyword, hasPlace);
   if (advice === undefined) return null;
   return (
     <p className={`${fr.cx("fr-text--sm")} text-[var(--text-mention-grey)]`}>

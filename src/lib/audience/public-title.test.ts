@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { debateTitle } from "@/lib/debate-search/debate-titles";
 import { searchTitle } from "@/lib/page-search/results-summary";
 import { publicTitle } from "./public-title";
 
@@ -26,7 +25,6 @@ it("garde le titre des autres pages", () => {
 it.each([
   searchTitle("gaston", "Loire (42)", 1),
   searchTitle("gaston", undefined, 2),
-  debateTitle("gaston", "Loire (42)", {}, 1),
 ])("écarte « %s », resté de la recherche précédente", (stale) => {
   expect(publicTitle("https://site.example/faq", stale)).toBe("");
 });

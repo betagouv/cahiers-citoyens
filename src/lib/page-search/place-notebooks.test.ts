@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  labelNotebooks,
-  listPlaceNotebooks,
-  selectedNotebookId,
-} from "./place-notebooks";
+import { labelNotebooks, listPlaceNotebooks } from "./place-notebooks";
 
 const fake = await vi.hoisted(async () => {
   const { createFakePostgres } = await import("../../test/fake-postgres");
@@ -17,47 +13,22 @@ beforeEach(() => {
 });
 
 describe("listPlaceNotebooks", () => {
-  it("numérote les cahiers de la commune et compte leurs pages", async () => {
+  it("numérote les cahiers de la commune qui ont des pages", async () => {
     fake.reply([
-      ["CC_25462_A", 10, "Doubs", "25", "Pontarlier", "25462"],
-      ["CC_25462_B", 14, "Doubs", "25", "Pontarlier", "25462"],
+      ["CC_25462_A", "Pontarlier", "25462"],
+      ["CC_25462_B", "Pontarlier", "25462"],
     ]);
 
     await expect(
-      listPlaceNotebooks({ kind: "municipality", code: "25462" }, ""),
+      listPlaceNotebooks({ kind: "municipality", code: "25462" }),
     ).resolves.toEqual([
-      {
-        id: "CC_25462_A",
-        label: "Cahier 1",
-        pageCount: 10,
-        departmentName: "Doubs",
-        departmentCode: "25",
-      },
-      {
-        id: "CC_25462_B",
-        label: "Cahier 2",
-        pageCount: 14,
-        departmentName: "Doubs",
-        departmentCode: "25",
-      },
+      { id: "CC_25462_A", label: "Cahier 1" },
+      { id: "CC_25462_B", label: "Cahier 2" },
     ]);
     const [{ sql }] = fake.queries;
-    expect(sql).toContain("count(*)::int");
+    expect(sql).toContain('inner join "pages"');
     expect(sql).toContain('group by "notebooks"."id"');
     expect(sql).toContain('order by "notebooks"."id" asc');
-  });
-
-  it("ne compte que les pages du mot-clé, sans renuméroter les cahiers", async () => {
-    await listPlaceNotebooks(
-      { kind: "municipality", code: "25462" },
-      "retraite",
-    );
-
-    const [{ sql, params }] = fake.queries;
-    expect(sql).toContain(
-      '(count(*) filter (where "pages"."search" @@ (plainto_tsquery(\'french_folded\', $1))))::int',
-    );
-    expect(params[0]).toBe("retraite");
   });
 });
 
@@ -67,14 +38,7 @@ describe("labelNotebooks", () => {
     municipalityName: string | null,
     inseeCode: string | null,
   ) {
-    return {
-      id,
-      pageCount: 1,
-      departmentName: "Creuse",
-      departmentCode: "23",
-      municipalityName,
-      inseeCode,
-    };
+    return { id, municipalityName, inseeCode };
   }
 
   it("numérote les cahiers d'un département commune par commune", () => {
@@ -102,23 +66,5 @@ describe("labelNotebooks", () => {
     ]).map((notebook) => notebook.label);
 
     expect(labels).toEqual(["Cahier 1", "Cahier 2"]);
-  });
-});
-
-describe("selectedNotebookId", () => {
-  const list = [
-    {
-      id: "CC_A",
-      label: "Cahier 1",
-      pageCount: 3,
-      departmentName: null,
-      departmentCode: null,
-    },
-  ];
-
-  it("garde un cahier de la commune, oublie les autres", () => {
-    expect(selectedNotebookId(list, "CC_A")).toBe("CC_A");
-    expect(selectedNotebookId(list, "CC_Z")).toBe("");
-    expect(selectedNotebookId(list, "")).toBe("");
   });
 });

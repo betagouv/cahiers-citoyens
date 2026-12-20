@@ -11,14 +11,8 @@ import {
 } from "@/db/schema";
 import type { AuthorType, DebateTheme, FormKind } from "@/debate/contribution";
 import type { PlaceCodes } from "@/lib/page-search/place-codes";
-import type { DebateFilters } from "./debate-filters";
-import {
-  debateContainsKeyword,
-  debateIn,
-  matchesDebateFilters,
-} from "./debate-in";
-
-export const DEBATE_PAGE_SIZE = 10;
+import type { DebateSource } from "@/lib/page-search/search-source";
+import { debateContainsKeyword, debateFrom, debateIn } from "./debate-in";
 
 export interface DebateAnswer {
   question: string;
@@ -37,46 +31,38 @@ export interface DebateHit {
   departmentCode: string | null;
   departmentName: string | null;
   createdAt: Date;
+  // Jour de la réunion d'un compte rendu (`2019-02-25`), s'il est connu.
+  meetingDate: string | null;
   answers: DebateAnswer[];
 }
 
 function matching(
   place: PlaceCodes | undefined,
   keyword: string,
-  filters: DebateFilters,
+  source: DebateSource | undefined,
 ) {
   return and(
     debateIn(place),
     keyword === "" ? undefined : debateContainsKeyword(keyword),
-    matchesDebateFilters(filters),
+    debateFrom(source),
   );
 }
 
-// Mis en cache le temps d'une requête : les résultats, leur aperçu et la
-// mesure d'audience le lisent. Thème et format passent un à un, car `cache`
-// distingue deux objets de même contenu.
-const countMatching = cache(
+// Mis en cache le temps d'une requête : la liste, ses étiquettes de source et
+// la mesure d'audience le lisent, une source à la fois.
+export const countContributions = cache(
   async (
     place: PlaceCodes | undefined,
     keyword: string,
-    theme: DebateFilters["theme"],
-    format: DebateFilters["format"],
+    source: DebateSource,
   ): Promise<number> => {
     const [row] = await getSearchDatabase()
       .select({ total: count() })
       .from(debateContributions)
-      .where(matching(place, keyword, { theme, format }));
+      .where(matching(place, keyword, source));
     return row.total;
   },
 );
-
-export function countContributions(
-  place: PlaceCodes | undefined,
-  keyword: string,
-  { theme, format }: DebateFilters = {},
-): Promise<number> {
-  return countMatching(place, keyword, theme, format);
-}
 
 async function listAnswers(
   ids: string[],
@@ -105,8 +91,11 @@ async function listAnswers(
   return answers;
 }
 
-interface ListOptions extends DebateFilters {
-  pageSize?: number;
+export interface ContributionWindow {
+  source?: DebateSource;
+  // Rang de la première contribution, à partir de 0.
+  offset: number;
+  limit: number;
 }
 
 // Les contributions du lieu qui contiennent le mot-clé, de la plus ancienne
@@ -114,8 +103,7 @@ interface ListOptions extends DebateFilters {
 export async function listContributions(
   place: PlaceCodes | undefined,
   keyword: string,
-  pageIndex: number,
-  { pageSize = DEBATE_PAGE_SIZE, ...filters }: ListOptions = {},
+  { source, offset, limit }: ContributionWindow,
 ): Promise<DebateHit[]> {
   const rows = await getSearchDatabase()
     .select({
@@ -129,6 +117,7 @@ export async function listContributions(
       departmentCode: debateContributions.departmentCode,
       departmentName: departments.name,
       createdAt: debateContributions.createdAt,
+      meetingDate: debateMeetingReports.meetingDate,
     })
     .from(debateContributions)
     .innerJoin(debateForms, eq(debateForms.id, debateContributions.formId))
@@ -140,10 +129,10 @@ export async function listContributions(
       departments,
       eq(departments.code, debateContributions.departmentCode),
     )
-    .where(matching(place, keyword, filters))
+    .where(matching(place, keyword, source))
     .orderBy(asc(debateContributions.createdAt), asc(debateContributions.id))
-    .limit(pageSize)
-    .offset((pageIndex - 1) * pageSize);
+    .limit(limit)
+    .offset(offset);
   if (rows.length === 0) return [];
   const answers = await listAnswers(rows.map(({ id }) => id));
   return rows.map(({ formTheme, meetingThemes, ...row }) => ({

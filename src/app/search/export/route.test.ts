@@ -28,13 +28,7 @@ beforeEach(() => {
     pageCount: 24,
   });
   vi.mocked(listPlaceNotebooks).mockResolvedValue([
-    {
-      id: "CC_A",
-      label: "Cahier 1",
-      pageCount: 1,
-      departmentName: "Doubs",
-      departmentCode: "25",
-    },
+    { id: "CC_A", label: "Cahier 1" },
   ]);
   vi.mocked(listReaderPages).mockReset();
   vi.mocked(listReaderPages).mockResolvedValue([
@@ -47,13 +41,12 @@ function get(query: string) {
 }
 
 it("télécharge les pages de la commune en texte", async () => {
-  const response = await get("place=25462&q=retraite&notebook=CC_A");
+  const response = await get("place=25462&q=retraite");
 
-  expect(listPlaceNotebooks).toHaveBeenCalledWith(pontarlier, "retraite");
+  expect(listPlaceNotebooks).toHaveBeenCalledWith(pontarlier);
   expect(listReaderPages).toHaveBeenCalledWith({
     place: pontarlier,
     keyword: "retraite",
-    notebookId: "CC_A",
   });
   expect(response.headers.get("content-type")).toBe(
     "text/plain; charset=utf-8",
@@ -65,16 +58,6 @@ it("télécharge les pages de la commune en texte", async () => {
   const text = await response.text();
   expect(text).toContain("Cahiers citoyens de Pontarlier (25)");
   expect(text).toContain("Cahier 1, page 1 (CC_A)\n\nLe texte");
-});
-
-it("ignore un cahier qui n'est pas de la commune", async () => {
-  await get("place=25462&notebook=CC_Z");
-
-  expect(listReaderPages).toHaveBeenCalledWith({
-    place: pontarlier,
-    keyword: "",
-    notebookId: "",
-  });
 });
 
 it("télécharge les pages d'un département", async () => {
@@ -91,7 +74,6 @@ it("télécharge les pages d'un département", async () => {
   expect(listReaderPages).toHaveBeenCalledWith({
     place: creuse,
     keyword: "",
-    notebookId: "",
   });
   expect(response.headers.get("content-disposition")).toBe(
     'attachment; filename="cahiers-citoyens-23.txt"',
@@ -117,13 +99,11 @@ it("exporte les pages du mot corrigé, ou de la saisie avec `exact=1`", async ()
   expect(listReaderPages).toHaveBeenLastCalledWith({
     place: pontarlier,
     keyword: "éducation",
-    notebookId: "",
   });
 
   await get("place=25462&q=educaton&exact=1");
   expect(listReaderPages).toHaveBeenLastCalledWith({
     place: pontarlier,
     keyword: "educaton",
-    notebookId: "",
   });
 });

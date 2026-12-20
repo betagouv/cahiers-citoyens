@@ -32,7 +32,8 @@ describe("suggestPlaces", () => {
         department_code: "16",
         department_name: "Charente",
         page_count: 1312,
-        contribution_count: 5,
+        contribution_count: 24,
+        report_count: 1,
       },
       {
         kind: "municipality",
@@ -41,7 +42,8 @@ describe("suggestPlaces", () => {
         department_code: "71",
         department_name: "Saône-et-Loire",
         page_count: 286,
-        contribution_count: 5,
+        contribution_count: 24,
+        report_count: 1,
       },
     ]);
 
@@ -53,7 +55,8 @@ describe("suggestPlaces", () => {
         departmentCode: "16",
         departmentName: "Charente",
         pageCount: 1312,
-        contributionCount: 5,
+        contributionCount: 24,
+        reportCount: 1,
       },
       {
         kind: "municipality",
@@ -62,7 +65,8 @@ describe("suggestPlaces", () => {
         departmentCode: "71",
         departmentName: "Saône-et-Loire",
         pageCount: 286,
-        contributionCount: 5,
+        contributionCount: 24,
+        reportCount: 1,
       },
     ]);
     const { sql, params } = query();
@@ -73,7 +77,10 @@ describe("suggestPlaces", () => {
       "left join place_contribution_counts cc on cc.place = f.code",
     );
     expect(sql).toContain(
-      "order by f.exact desc, page_count desc, contribution_count desc, f.population desc nulls last, f.name",
+      "coalesce(cc.contribution_count - cc.report_count, 0) as contribution_count, coalesce(cc.report_count, 0) as report_count",
+    );
+    expect(sql).toContain(
+      "order by f.exact desc, page_count desc, cc.contribution_count desc nulls last, f.population desc nulls last, f.name",
     );
     expect(params).toContain("char%");
     expect(params).toContain(true);
@@ -117,7 +124,8 @@ describe("suggestPlaces", () => {
         department_code: "01",
         department_name: "Ain",
         page_count: 3,
-        contribution_count: 5,
+        contribution_count: 24,
+        report_count: 1,
         current_name: "Culoz-Béon",
       },
     ]);
@@ -130,7 +138,8 @@ describe("suggestPlaces", () => {
         departmentCode: "01",
         departmentName: "Ain",
         pageCount: 3,
-        contributionCount: 5,
+        contributionCount: 24,
+        reportCount: 1,
         currentName: "Culoz-Béon",
       },
     ]);

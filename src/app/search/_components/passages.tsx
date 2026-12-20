@@ -1,3 +1,4 @@
+import { notebookHref } from "@/lib/notebook-links";
 import type { PassagePage } from "@/lib/search/passage-pages";
 import { ReaderPageCard } from "./reader-page-card";
 import { ReadingNotice } from "./reading-notice";
@@ -26,7 +27,12 @@ export function Passages({ pages }: { pages: readonly PassagePage[] }) {
               key={`${page.notebookId}-${page.number}`}
               page={page}
               notebookLabel={page.notebookLabel}
-              keyword=""
+              crumbs={[
+                {
+                  label: page.notebookLabel,
+                  href: notebookHref(page.notebookId, page.number, ""),
+                },
+              ]}
               words={new Set(page.matchedWords)}
               matchedWords={page.matchedWords}
             />

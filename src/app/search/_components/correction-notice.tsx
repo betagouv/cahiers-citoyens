@@ -9,7 +9,7 @@ import {
 // la saisie, et le lien pour chercher la saisie telle quelle, dans le même
 // lieu et la même source, depuis la première page.
 export function CorrectionNotice({
-  search: { place, keyword, source, theme, format, display },
+  search: { place, keyword, source, perPage },
   correction,
 }: {
   search: PageSearch;
@@ -29,9 +29,7 @@ export function CorrectionNotice({
               keyword,
               exact: true,
               source,
-              theme,
-              format,
-              display,
+              perPage,
             })}
           >
             Rechercher exactement « {keyword} » ?

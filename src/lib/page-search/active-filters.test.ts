@@ -8,9 +8,7 @@ const EMPTY: PageSearch = {
   exact: false,
   source: "all",
   pageIndex: 1,
-  notebookId: "",
-  display: "single",
-  filtersRemoved: false,
+  perPage: 10,
 };
 
 // Chaque critère, et le lien vers la recherche sans lui.
@@ -31,54 +29,31 @@ it("donne chaque critère et la même recherche sans lui, page 1", () => {
       place: "42",
       keyword: "hopitall",
       exact: true,
-      source: "debate",
-      theme: "state_and_public_services",
-      format: "online_contribution",
+      source: "reports",
       pageIndex: 3,
+      perPage: 20,
     },
     "Loire (42)",
   );
 
-  const theme = "theme=etat-et-services-publics";
-  const format = "format=contribution-libre";
   expect(filters).toEqual([
     {
       name: "lieu",
       value: "Loire (42)",
-      removeHref: `/search?place=&q=hopitall&exact=1&source=debate&${theme}&${format}`,
+      removeHref:
+        "/search?place=&q=hopitall&exact=1&source=reports&per_page=20",
     },
     {
       name: "mot-clé",
       value: "« hopitall »",
-      removeHref: `/search?place=42&source=debate&${theme}&${format}`,
+      removeHref: "/search?place=42&source=reports&per_page=20",
     },
     {
       name: "source",
-      value: "Grand Débat",
-      removeHref: `/search?place=42&q=hopitall&exact=1&${theme}&${format}`,
-    },
-    {
-      name: "thème",
-      value: "L’organisation de l’État et des services publics",
-      removeHref: `/search?place=42&q=hopitall&exact=1&source=debate&${format}`,
-    },
-    {
-      name: "format",
-      value: "Contribution libre",
-      removeHref: `/search?place=42&q=hopitall&exact=1&source=debate&${theme}`,
+      value: "Comptes rendus de réunions locales",
+      removeHref: "/search?place=42&q=hopitall&exact=1&per_page=20",
     },
   ]);
-});
-
-it("retire le cahier choisi avec son lieu", () => {
-  const [place, source] = hrefs(
-    { ...EMPTY, place: "25462", source: "notebooks", notebookId: "CC_A" },
-    "Pontarlier (25)",
-  );
-
-  expect(place.removeHref).toBe("/search?place=&source=notebooks");
-  expect(source.value).toBe("Cahiers citoyens");
-  expect(source.removeHref).toBe("/search?place=25462&notebook=CC_A");
 });
 
 it("ne donne rien pour une recherche vide", () => {

@@ -13,6 +13,7 @@ import {
   placeDisplayName,
   placeLabel,
 } from "./place-label";
+import type { DepartmentCrumb } from "./search-breadcrumb";
 import { suggestPlaces } from "./suggest-places";
 
 // Un lieu reconnu : ses codes pour filtrer, son étiquette pour le champ
@@ -22,10 +23,13 @@ export interface ResolvedPlace {
   // « Béon (01) » : le texte du champ, que la recherche sans JavaScript
   // reconnaît.
   label: string;
+  // « Palise (25870) » pour une commune, par son plus petit code postal ;
   // « Béon (ancienne commune, aujourd’hui Culoz-Béon) » ; l'étiquette pour
   // tout autre lieu.
   displayName: string;
   pageCount: number;
+  // Le département d'une commune, maillon du fil d'Ariane.
+  department?: DepartmentCrumb;
 }
 
 export type PlaceResolution =
@@ -34,6 +38,13 @@ export type PlaceResolution =
   | { status: "unknown"; input: string };
 
 const pageCount = sql<number>`coalesce(${placePageCounts.pageCount}, 0)`;
+
+function departmentOf(
+  code: string,
+  name: string | null,
+): DepartmentCrumb | undefined {
+  return name === null ? undefined : { code, name };
+}
 
 async function findDepartments(
   codes: readonly string[],
@@ -70,12 +81,17 @@ async function findFormerMunicipality(
       name: municipalityCodeHistory.name,
       departmentCode: municipalityCodeHistory.departmentCode,
       currentName: municipalities.name,
+      departmentName: departments.name,
       pageCount,
     })
     .from(municipalityCodeHistory)
     .innerJoin(
       municipalities,
       eq(municipalities.inseeCode, municipalityCodeHistory.currentCode),
+    )
+    .leftJoin(
+      departments,
+      eq(departments.code, municipalityCodeHistory.departmentCode),
     )
     .leftJoin(
       placePageCounts,
@@ -88,6 +104,7 @@ async function findFormerMunicipality(
     label: placeLabel(row),
     displayName: formerMunicipalityName(row),
     pageCount: row.pageCount,
+    department: departmentOf(row.departmentCode, row.departmentName),
   };
 }
 
@@ -98,21 +115,29 @@ async function findCurrentMunicipality(
     .select({
       name: municipalities.name,
       departmentCode: municipalities.departmentCode,
+      departmentName: departments.name,
+      postalCode: sql<
+        string | null
+      >`(select min(code) from unnest(${municipalities.postalCodes}) as code)`,
       pageCount,
     })
     .from(municipalities)
+    .leftJoin(departments, eq(departments.code, municipalities.departmentCode))
     .leftJoin(
       placePageCounts,
       eq(placePageCounts.place, municipalities.inseeCode),
     )
     .where(eq(municipalities.inseeCode, code));
   if (row === undefined) return undefined;
-  const label = placeLabel(row);
   return {
     codes: { kind: "municipality", code },
-    label,
-    displayName: label,
+    label: placeLabel(row),
+    displayName:
+      row.postalCode === null
+        ? placeLabel(row)
+        : `${row.name} (${row.postalCode})`,
     pageCount: row.pageCount,
+    department: departmentOf(row.departmentCode, row.departmentName),
   };
 }
 
@@ -131,6 +156,10 @@ function fromSuggestion(suggestion: PlaceSuggestion): ResolvedPlace {
     label: placeLabel(suggestion),
     displayName: placeDisplayName(suggestion),
     pageCount: suggestion.pageCount,
+    department:
+      suggestion.kind === "department"
+        ? undefined
+        : departmentOf(suggestion.departmentCode, suggestion.departmentName),
   };
 }
 

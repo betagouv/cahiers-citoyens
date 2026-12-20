@@ -1,19 +1,18 @@
 import type { Metadata } from "next";
 import {
-  debateDescription,
-  debateTitle,
-} from "@/lib/debate-search/debate-titles";
-import {
   searchDescription,
   searchTitle,
 } from "@/lib/page-search/results-summary";
-import type { PageSearch } from "@/lib/page-search/search-params";
+import {
+  type PageSearch,
+  RESULTS_PER_PAGE,
+} from "@/lib/page-search/search-params";
 import { searchedKeyword } from "@/lib/page-search/searched-keyword";
 import { resolvePlaceForRequest } from "./resolve-place";
 
-// Titre et description propres à chaque recherche. Les pages d'un lieu sont
-// indexables (une par commune ou département) ; une recherche par mot-clé,
-// filtrée (cahier, thème, format) ou affichée à la suite ne l'est pas, pour ne pas
+// Titre et description propres à chaque recherche. Les résultats d'un lieu
+// sont indexables (une page par commune ou département) ; une recherche par
+// mot-clé, par source ou par pages plus longues ne l'est pas, pour ne pas
 // multiplier des pages de résultats presque vides ou en double.
 async function describeSearch(search: PageSearch): Promise<Metadata> {
   const [resolution, keyword] = await Promise.all([
@@ -25,23 +24,12 @@ async function describeSearch(search: PageSearch): Promise<Metadata> {
   const indexable =
     resolution.status === "found" &&
     search.keyword === "" &&
-    search.notebookId === "" &&
-    search.display === "single" &&
-    search.theme === undefined &&
-    search.format === undefined &&
-    search.filtersRemoved !== true;
-  const robots = indexable ? undefined : { index: false, follow: true };
-  if (search.source === "debate") {
-    return {
-      title: debateTitle(keyword, label, search, search.pageIndex),
-      description: debateDescription(keyword, label, search),
-      robots,
-    };
-  }
+    search.source === "all" &&
+    search.perPage === RESULTS_PER_PAGE[0];
   return {
     title: searchTitle(keyword, label, search.pageIndex),
     description: searchDescription(keyword, label),
-    robots,
+    robots: indexable ? undefined : { index: false, follow: true },
   };
 }
 

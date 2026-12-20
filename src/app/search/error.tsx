@@ -37,8 +37,8 @@ export default function SearchError({
             initialPlaceText={search.place}
             initialKeyword={search.keyword}
             initialSource={search.source}
-            initialFilters={{ theme: search.theme, format: search.format }}
             initialExact={search.exact}
+            size="medium"
           />
         </SearchBanner>
       )}

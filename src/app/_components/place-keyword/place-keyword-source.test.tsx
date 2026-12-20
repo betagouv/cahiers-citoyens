@@ -70,7 +70,10 @@ function onSubmit(event: React.FormEvent<HTMLFormElement>) {
   );
 }
 
-function render(initialSource: "all" | "debate", withPlace = true) {
+function render(
+  initialSource: "all" | "contributions" | "reports",
+  withPlace = true,
+) {
   return mount(
     <form onSubmit={onSubmit}>
       <PlaceKeywordFields
@@ -106,9 +109,15 @@ beforeEach(() => {
   requested.length = 0;
   submitted.length = 0;
   routes.set("/api/suggestions/words", {
-    suggestions: [{ word: "débat", pageCount: 0, contributionCount: 41 }],
+    suggestions: [
+      { word: "débat", pageCount: 0, contributionCount: 41, reportCount: 0 },
+    ],
   });
-  routes.set("/api/pages/count", { pageCount: 0, contributionCount: 453 });
+  routes.set("/api/pages/count", {
+    pageCount: 0,
+    contributionCount: 453,
+    reportCount: 0,
+  });
 });
 
 afterEach(() => {
@@ -127,28 +136,66 @@ describe("PlaceKeywordFields, selon la source", () => {
   });
 
   it("propose les mots des contributions et les compte", async () => {
-    mounted = await render("debate");
+    mounted = await render("contributions");
     await typeInto(keyword(), "déba");
     await settle();
 
     expect(requested).toContain(
-      "/api/suggestions/words?q=d%C3%A9ba&place=38544&source=debate",
+      "/api/suggestions/words?q=d%C3%A9ba&place=38544&source=contributions",
     );
     expect(text("#t-keyword-listbox")).toContain("débat, 41 contributions");
   });
 
   it("dit qu'aucun mot des contributions ne commence ainsi", async () => {
     routes.set("/api/suggestions/words", { suggestions: [] });
-    mounted = await render("debate");
+    mounted = await render("contributions");
     await typeInto(keyword(), "zzz");
     await settle();
 
     expect(mounted.container.textContent).toContain(
-      "Aucun mot des contributions du Grand Débat ne commence ainsi.",
+      "Aucun mot des contributions en ligne du Grand Débat ne commence ainsi.",
     );
     expect(mounted.container.textContent).toContain(
-      "présents dans les contributions du Grand Débat",
+      "présents dans les contributions en ligne du Grand Débat",
     );
+  });
+
+  it("ne propose et ne compte que les comptes rendus en source comptes rendus", async () => {
+    const counts = { pageCount: 0, contributionCount: 0, reportCount: 1 };
+    routes.set("/api/suggestions/places", {
+      suggestions: [
+        {
+          kind: "municipality",
+          code: "02789",
+          name: "Vervins",
+          departmentCode: "02",
+          departmentName: "Aisne",
+          ...counts,
+          pageCount: 9,
+          contributionCount: 24,
+        },
+      ],
+    });
+    routes.set("/api/suggestions/words", {
+      suggestions: [{ word: "débat", ...counts }],
+    });
+    routes.set("/api/pages/count", { ...counts, reportCount: 12 });
+    mounted = await render("reports", false);
+    await typeInto(place(), "verv");
+    await settle();
+
+    expect(text("#t-place-listbox")).toContain("Aisne (02), 1 compte rendu");
+    await press(place(), "ArrowDown");
+    await press(place(), "Enter");
+    await settle();
+    expect(text('button[type="submit"]')).toBe("Voir les 12 comptes rendus");
+
+    await typeInto(keyword(), "déba");
+    await settle();
+    expect(requested).toContain(
+      "/api/suggestions/words?q=d%C3%A9ba&place=02789&source=reports",
+    );
+    expect(text("#t-keyword-listbox")).toContain("débat, 1 compte rendu");
   });
 
   it("relance la recherche quand la source change", async () => {
@@ -157,14 +204,16 @@ describe("PlaceKeywordFields, selon la source", () => {
 
     await chooseSource("Toutes les sources");
     expect(submitted).toEqual([]);
-    await chooseSource("Grand Débat");
+    await chooseSource("Contributions en ligne");
 
-    expect(submitted).toEqual([{ place: "38544", q: "", source: "debate" }]);
+    expect(submitted).toEqual([
+      { place: "38544", q: "", source: "contributions" },
+    ]);
   });
 
   it("garde le choix de source sans rien envoyer d'un formulaire vide", async () => {
     mounted = await render("all", false);
-    await chooseSource("Grand Débat");
+    await chooseSource("Contributions en ligne");
     await settle();
 
     expect(submitted).toEqual([]);
@@ -172,11 +221,11 @@ describe("PlaceKeywordFields, selon la source", () => {
       mounted.container
         .querySelector('input[type="hidden"][name="source"]')
         ?.getAttribute("value"),
-    ).toBe("debate");
+    ).toBe("contributions");
   });
 
   it("lance la recherche au choix d'un mot proposé", async () => {
-    mounted = await render("debate");
+    mounted = await render("contributions");
     await typeInto(keyword(), "déba");
     await settle();
 
@@ -187,7 +236,7 @@ describe("PlaceKeywordFields, selon la source", () => {
     await click(option);
 
     expect(submitted).toEqual([
-      { place: "38544", q: "débat", source: "debate" },
+      { place: "38544", q: "débat", source: "contributions" },
     ]);
   });
 
@@ -222,6 +271,7 @@ describe("PlaceKeywordFields, selon la source", () => {
           departmentName: "Seine-Maritime",
           pageCount: 17,
           contributionCount: 7951,
+          reportCount: 12,
         },
         {
           kind: "municipality",
@@ -231,6 +281,7 @@ describe("PlaceKeywordFields, selon la source", () => {
           departmentName: "Moselle",
           pageCount: 0,
           contributionCount: 0,
+          reportCount: 0,
         },
       ],
     });
@@ -242,7 +293,7 @@ describe("PlaceKeywordFields, selon la source", () => {
       ...mounted.container.querySelectorAll("#t-place-listbox [role=option]"),
     ].map((option) => option.textContent);
     expect(options[0]).toContain(
-      `17 pages, ${formatNumber(7951)} contributions`,
+      `17 pages, ${formatNumber(7951)} contributions, 12 comptes rendus`,
     );
     expect(options[1]).toContain("À venir");
   });
@@ -258,11 +309,16 @@ describe("PlaceKeywordFields, selon la source", () => {
           departmentName: "Ain",
           pageCount: 3,
           contributionCount: 0,
+          reportCount: 0,
           currentName: "Culoz-Béon",
         },
       ],
     });
-    routes.set("/api/pages/count", { pageCount: 3, contributionCount: 0 });
+    routes.set("/api/pages/count", {
+      pageCount: 3,
+      contributionCount: 0,
+      reportCount: 0,
+    });
     mounted = await render("all", false);
     await typeInto(place(), "béon");
     await settle();

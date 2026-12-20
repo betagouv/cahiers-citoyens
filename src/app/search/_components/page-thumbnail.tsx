@@ -28,7 +28,7 @@ export function PageThumbnail({
       />
       <a
         href={src}
-        className={`${fr.cx("fr-btn", "fr-btn--tertiary", "fr-btn--sm", "fr-btn--icon-left", "fr-icon-eye-line")} absolute right-2 bottom-2 bg-[var(--background-default-grey)]`}
+        className={`${fr.cx("fr-btn", "fr-btn--tertiary", "fr-btn--icon-left", "fr-icon-eye-line")} absolute right-2 bottom-2 bg-[var(--background-default-grey)]`}
       >
         Voir l’original
       </a>

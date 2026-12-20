@@ -67,8 +67,7 @@ export function KeywordField({
       label="Mot-clé"
       hint={
         <>
-          Par exemple : retraite, ou &quot;personnes âgées&quot; pour
-          l’expression exacte
+          Par exemple : retraite
           <span className={fr.cx("fr-sr-only")}>
             . Choisir un mot proposé lance la recherche.
           </span>
