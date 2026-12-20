@@ -103,7 +103,6 @@ Les phases 2 et 3 peuvent avancer en parallèle. Pareil pour 8 et 9 une fois la 
 
 - **Inventaire.** Où trouver l'inventaire des Archives nationales, et dans quel format ? Tant qu'il manque, l'identifiant du cahier (`id_cahier`) n'est rapproché de rien.
 - **Canal d'alerte.** E-mail, Tchap ou Mattermost ? Le plan suppose un webhook générique.
-- **Accès au tableau de bord.** Authentification basique via `src/proxy.ts` pour commencer, ou ProConnect ?
 - **Droits S3.** Le fournisseur sait-il limiter une clé à un préfixe ? Sinon, prévoir un bucket de dépôt séparé.
 - **Conservation.** Combien de temps garder les ZIP reçus et les fichiers des versions remplacées ou retirées ?
 - **Affichage.** Servir les images telles quelles, ou en générer des versions allégées (WebP, vignettes) pour le site ?

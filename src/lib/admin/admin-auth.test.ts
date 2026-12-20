@@ -1,116 +1,41 @@
-import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import {
-  type ProConnectConfig,
-  SESSION_COOKIE,
-  openToken,
-  parseAdminAccess,
-  readSession,
-  safeReturnPath,
-  sealToken,
-} from "./admin-auth";
+import { parseAdminAccess, safeReturnPath } from "./admin-auth";
 
 const SECRET = "s".repeat(32);
-const ENV = {
-  PROCONNECT_ISSUER: "https://proconnect.test/api/v2",
-  PROCONNECT_CLIENT_ID: "client",
-  PROCONNECT_CLIENT_SECRET: "secret",
-  ADMIN_SESSION_SECRET: SECRET,
-  ADMIN_EMAILS: "Camille@Exemple.gouv.fr, dominique@exemple.gouv.fr",
-};
-const CONFIG: ProConnectConfig = {
-  issuer: ENV.PROCONNECT_ISSUER,
-  clientId: "client",
-  clientSecret: "secret",
-  sessionSecret: SECRET,
-  allowedEmails: new Set([
-    "camille@exemple.gouv.fr",
-    "dominique@exemple.gouv.fr",
-  ]),
-};
 
 describe("parseAdminAccess", () => {
   it("laisse la page ouverte sans aucune variable", () => {
     expect(parseAdminAccess({})).toEqual({ mode: "open" });
+    expect(
+      parseAdminAccess({ BETTER_AUTH_SECRET: " ", BETTER_AUTH_URL: "" }),
+    ).toEqual({ mode: "open" });
   });
 
-  it("lit la configuration complète, adresses en minuscules", () => {
-    expect(parseAdminAccess(ENV)).toEqual({
-      mode: "proconnect",
-      config: CONFIG,
+  it("demande un compte quand tout est posé", () => {
+    expect(
+      parseAdminAccess({
+        BETTER_AUTH_SECRET: ` ${SECRET} `,
+        BETTER_AUTH_URL: "https://cahiers.test",
+      }),
+    ).toEqual({
+      mode: "accounts",
+      config: { secret: SECRET, baseUrl: "https://cahiers.test" },
     });
   });
 
   it.each([
-    [{ ...ENV, PROCONNECT_CLIENT_SECRET: "" }, ["PROCONNECT_CLIENT_SECRET"]],
-    [{ ...ENV, ADMIN_SESSION_SECRET: "court" }, ["ADMIN_SESSION_SECRET"]],
-    [{ ...ENV, ADMIN_EMAILS: " , " }, ["ADMIN_EMAILS"]],
+    [{ BETTER_AUTH_SECRET: SECRET }, ["BETTER_AUTH_URL"]],
+    [{ BETTER_AUTH_URL: "https://cahiers.test" }, ["BETTER_AUTH_SECRET"]],
     [
-      { ADMIN_EMAILS: "a@b.fr" },
-      [
-        "PROCONNECT_ISSUER",
-        "PROCONNECT_CLIENT_ID",
-        "PROCONNECT_CLIENT_SECRET",
-        "ADMIN_SESSION_SECRET",
-      ],
+      { BETTER_AUTH_SECRET: "court", BETTER_AUTH_URL: "cahiers.test" },
+      ["BETTER_AUTH_SECRET", "BETTER_AUTH_URL"],
     ],
-  ])("ferme la page sur une configuration incomplète (%#)", (env, missing) => {
+    [
+      { BETTER_AUTH_SECRET: SECRET, BETTER_AUTH_URL: "ftp://cahiers.test" },
+      ["BETTER_AUTH_URL"],
+    ],
+  ])("ferme la page sur %j", (env, missing) => {
     expect(parseAdminAccess(env)).toEqual({ mode: "misconfigured", missing });
-  });
-});
-
-describe("sealToken et openToken", () => {
-  const token = sealToken(SECRET, "usage", { a: 1 });
-
-  it("rend le contenu d'un jeton intact", () => {
-    expect(openToken(SECRET, "usage", token)).toEqual({ a: 1 });
-  });
-
-  it.each([
-    ["un autre secret", "t".repeat(32), "usage", token],
-    ["un autre usage", SECRET, "autre", token],
-    ["une signature changée", SECRET, "usage", `${token}x`],
-    ["des données changées", SECRET, "usage", `e30${token}`],
-    ["un jeton mal formé", SECRET, "usage", "abc"],
-    ["un troisième morceau", SECRET, "usage", `${token}.x`],
-    ["pas de jeton", SECRET, "usage", undefined],
-  ])("refuse %s", (_name, secret, purpose, value) => {
-    expect(openToken(secret, purpose, value)).toBeUndefined();
-  });
-
-  it("refuse un contenu signé qui n'est pas du JSON", () => {
-    const data = Buffer.from("pas du json").toString("base64url");
-    const signature = createHmac("sha256", SECRET)
-      .update(`usage.${data}`)
-      .digest("base64url");
-    expect(openToken(SECRET, "usage", `${data}.${signature}`)).toBeUndefined();
-  });
-});
-
-describe("readSession", () => {
-  const session = {
-    email: "camille@exemple.gouv.fr",
-    idToken: "jeton-id",
-    expiresAt: 2_000,
-  };
-
-  it("rend la session valide", () => {
-    const cookie = sealToken(SECRET, SESSION_COOKIE, session);
-    expect(readSession(CONFIG, cookie, 1_000)).toEqual(session);
-  });
-
-  it.each([
-    ["expirée", session, 2_000],
-    [
-      "d'une adresse retirée",
-      { ...session, email: "x@exemple.gouv.fr" },
-      1_000,
-    ],
-    ["incomplète", { email: session.email }, 1_000],
-    ["qui n'est pas un objet", [1], 1_000],
-  ])("refuse une session %s", (_name, payload, now) => {
-    const cookie = sealToken(SECRET, SESSION_COOKIE, payload);
-    expect(readSession(CONFIG, cookie, now)).toBeUndefined();
   });
 });
 

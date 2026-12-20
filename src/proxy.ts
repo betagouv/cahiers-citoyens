@@ -1,15 +1,20 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
-  SESSION_COOKIE,
+  SIGN_IN_PATH,
+  TWO_FACTOR_PATH,
   parseAdminAccess,
-  readSession,
 } from "@/lib/admin/admin-auth";
+import { readAdminSession } from "@/lib/admin/admin-session";
+import { getAdminAuth } from "@/lib/admin/auth";
 import { notebookExists, notebookIdFromPath } from "@/lib/notebooks";
 
-// `/admin` et ses routes : ouvertes sans `PROCONNECT_*`, sinon réservées à
-// une session ProConnect d'une adresse autorisée. Une page demandée sans
-// session part se connecter ; une action (POST) ou une image répond 401.
-function guardAdmin(request: NextRequest): NextResponse {
+// `/admin` et ses routes : ouvertes sans `BETTER_AUTH_*`, sinon réservées à
+// un compte connecté avec sa double authentification. Une page demandée sans
+// session part se connecter, ou activer la double authentification au premier
+// passage ; une action (POST) ou une image répond 401. Les pages de connexion
+// restent ouvertes : elles mènent elles-mêmes où il faut.
+async function guardAdmin(request: NextRequest): Promise<NextResponse> {
+  const { pathname, search } = request.nextUrl;
   const access = parseAdminAccess(process.env);
   if (access.mode === "open") return NextResponse.next();
   if (access.mode === "misconfigured") {
@@ -18,19 +23,23 @@ function guardAdmin(request: NextRequest): NextResponse {
     );
     return new NextResponse("Administration mal configurée", { status: 503 });
   }
-  const session = readSession(
-    access.config,
-    request.cookies.get(SESSION_COOKIE)?.value,
-    Date.now(),
+  if (pathname === SIGN_IN_PATH || pathname.startsWith(`${SIGN_IN_PATH}/`)) {
+    return NextResponse.next();
+  }
+  const session = await readAdminSession(
+    getAdminAuth(access.config),
+    request.headers,
   );
-  if (session !== undefined) return NextResponse.next();
-  const { pathname, search } = request.nextUrl;
+  if (session.status === "signed-in") return NextResponse.next();
   if (request.method !== "GET" || pathname.startsWith("/admin/pages/")) {
     return new NextResponse("Connexion requise", { status: 401 });
   }
-  const login = new URL("/auth/proconnect/connexion", request.url);
-  login.searchParams.set("retour", `${pathname}${search}`);
-  return NextResponse.redirect(login);
+  const next = new URL(
+    session.status === "signed-out" ? SIGN_IN_PATH : TWO_FACTOR_PATH,
+    access.config.baseUrl,
+  );
+  next.searchParams.set("retour", `${pathname}${search}`);
+  return NextResponse.redirect(next);
 }
 
 // Avec Cache Components, le build précalcule l'enveloppe statique de

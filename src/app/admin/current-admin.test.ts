@@ -1,25 +1,34 @@
-import { cookies } from "next/headers";
-import { RequestCookiesAdapter } from "next/dist/server/web/spec-extension/adapters/request-cookies";
-import { RequestCookies } from "next/dist/server/web/spec-extension/cookies";
+import { headers } from "next/headers";
 import { afterEach, expect, it, vi } from "vitest";
-import { SESSION_COOKIE, sealToken } from "@/lib/admin/admin-auth";
-import { SECRET, stubProConnect } from "../auth/proconnect/test-env";
+import {
+  BASE_URL,
+  EMAIL,
+  SECRET,
+  memoryAuth,
+  signedInCookie,
+} from "@/test/admin-auth";
 import { currentAdmin } from "./current-admin";
 
-vi.mock("next/headers", () => ({ cookies: vi.fn() }));
+const auth = memoryAuth();
 
-function withCookie(value: string | undefined) {
-  const headers = new Headers(
-    value === undefined ? {} : { cookie: `${SESSION_COOKIE}=${value}` },
-  );
-  vi.mocked(cookies).mockResolvedValue(
-    RequestCookiesAdapter.seal(new RequestCookies(headers)),
-  );
+vi.mock("next/headers", () => ({ headers: vi.fn() }));
+vi.mock("@/lib/admin/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/admin/auth")>()),
+  getAdminAuth: () => auth,
+}));
+
+function stubAccounts() {
+  vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
+  vi.stubEnv("BETTER_AUTH_URL", BASE_URL);
+}
+
+function withCookie(cookie: string) {
+  vi.mocked(headers).mockResolvedValue(new Headers({ cookie }));
 }
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  vi.mocked(cookies).mockReset();
+  vi.mocked(headers).mockReset();
 });
 
 it("agit en page-admin quand la page est ouverte", async () => {
@@ -27,34 +36,31 @@ it("agit en page-admin quand la page est ouverte", async () => {
     mode: "open",
     handler: "page-admin",
   });
-  expect(cookies).not.toHaveBeenCalled();
+  expect(headers).not.toHaveBeenCalled();
 });
 
-it("agit sous l'adresse de la session ProConnect", async () => {
-  stubProConnect();
-  withCookie(
-    sealToken(SECRET, SESSION_COOKIE, {
-      email: "camille@exemple.gouv.fr",
-      idToken: "jeton-id",
-      expiresAt: Date.now() + 60_000,
-    }),
-  );
+it("agit sous l'adresse du compte connecté", async () => {
+  stubAccounts();
+  withCookie(await signedInCookie(auth, true, EMAIL));
 
   await expect(currentAdmin()).resolves.toEqual({
-    mode: "proconnect",
-    handler: "camille@exemple.gouv.fr",
+    mode: "accounts",
+    handler: EMAIL,
   });
 });
 
-it("ne laisse personne agir sans session", async () => {
-  stubProConnect();
-  withCookie(undefined);
+it("ne laisse pas agir un compte sans double authentification", async () => {
+  stubAccounts();
+  withCookie(await signedInCookie(auth, false));
 
   await expect(currentAdmin()).resolves.toBeUndefined();
 });
 
-it("ne laisse personne agir sur une configuration incomplète", async () => {
-  vi.stubEnv("ADMIN_EMAILS", "camille@exemple.gouv.fr");
+it("ne laisse personne agir sans session ni sur une configuration incomplète", async () => {
+  stubAccounts();
+  withCookie("");
+  await expect(currentAdmin()).resolves.toBeUndefined();
 
+  vi.stubEnv("BETTER_AUTH_URL", "");
   await expect(currentAdmin()).resolves.toBeUndefined();
 });

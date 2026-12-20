@@ -36,7 +36,12 @@ async function runNode(file: string, cwd: string): Promise<ProcessResult> {
   }
 }
 
-const JOBS = ["ingest.mjs", "load-geography.mjs", "tchap-bot.mjs"];
+const JOBS = [
+  "admin-account.mjs",
+  "ingest.mjs",
+  "load-geography.mjs",
+  "tchap-bot.mjs",
+];
 // Le WebAssembly du chiffrement de l'assistant, chargé à côté du job.
 const WASM = "pkg/matrix_sdk_crypto_wasm_bg.wasm";
 
@@ -79,6 +84,16 @@ describe("build-jobs", () => {
   it("lance le chargement géographique sous Node sans node_modules, en échec sans DATABASE_URL", async () => {
     const result = await runNode("load-geography.mjs", isolated);
     expect(result.code).toBe(1);
+  });
+
+  it("lance la gestion des comptes admin sous Node sans node_modules, en échec sans configuration", async () => {
+    const result = await runNode("admin-account.mjs", isolated);
+    expect(result).toEqual({
+      code: 1,
+      stdout:
+        "BETTER_AUTH_SECRET et BETTER_AUTH_URL sont obligatoires, comme sur le site.\n",
+      stderr: "",
+    });
   });
 
   it("lance l'assistant Tchap sous Node sans node_modules, en échec sans configuration", async () => {

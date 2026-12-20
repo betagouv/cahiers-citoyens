@@ -1,25 +1,25 @@
-import { cookies } from "next/headers";
-import {
-  SESSION_COOKIE,
-  parseAdminAccess,
-  readSession,
-} from "@/lib/admin/admin-auth";
+import { headers } from "next/headers";
+import { parseAdminAccess } from "@/lib/admin/admin-auth";
+import { readAdminSession } from "@/lib/admin/admin-session";
+import { getAdminAuth } from "@/lib/admin/auth";
 import { ADMIN_HANDLER } from "@/lib/admin/moderate-report";
 
-// Qui agit sur la page admin. Sans ProConnect configuré : `page-admin`.
-// `undefined` : personne d'autorisé, ou une configuration incomplète.
+// Qui agit sur la page admin. Sans comptes configurés : `page-admin`.
+// `undefined` : personne de connecté avec la double authentification, ou une
+// configuration incomplète.
 export type CurrentAdmin =
   | { mode: "open"; handler: typeof ADMIN_HANDLER }
-  | { mode: "proconnect"; handler: string };
+  | { mode: "accounts"; handler: string };
 
 export async function currentAdmin(): Promise<CurrentAdmin | undefined> {
   const access = parseAdminAccess(process.env);
   if (access.mode === "open") return { mode: "open", handler: ADMIN_HANDLER };
   if (access.mode === "misconfigured") return undefined;
-  const session = readSession(
-    access.config,
-    (await cookies()).get(SESSION_COOKIE)?.value,
-    Date.now(),
+  const session = await readAdminSession(
+    getAdminAuth(access.config),
+    await headers(),
   );
-  return session && { mode: "proconnect", handler: session.email };
+  return session.status === "signed-in"
+    ? { mode: "accounts", handler: session.email }
+    : undefined;
 }
