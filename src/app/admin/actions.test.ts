@@ -139,7 +139,7 @@ describe("moderate", () => {
 
   it("inscrit l'adresse de l'admin connecté", async () => {
     vi.mocked(currentAdmin).mockResolvedValue({
-      mode: "proconnect",
+      mode: "accounts",
       handler: "camille@exemple.gouv.fr",
     });
     vi.mocked(moderateReport).mockResolvedValue(HIDDEN);

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Button } from "@codegouvfr/react-dsfr/Button";
 import { currentAdmin } from "../current-admin";
+import { SignOutButton } from "./sign-out-button";
 
 const SECTIONS = [
   ["/admin", "Tableau de bord"],
@@ -12,11 +13,10 @@ export type AdminSection = (typeof SECTIONS)[number][0];
 // L'adresse connectée et la déconnexion ; rien quand la page est ouverte.
 async function AdminUser() {
   const admin = await currentAdmin();
-  if (admin?.mode !== "proconnect") return null;
+  if (admin?.mode !== "accounts") return null;
   return (
     <p className="fr-text--sm fr-mb-2w">
-      Connecté avec {admin.handler} ·{" "}
-      <a href="/auth/proconnect/deconnexion">Se déconnecter</a>
+      Connecté avec {admin.handler} · <SignOutButton />
     </p>
   );
 }

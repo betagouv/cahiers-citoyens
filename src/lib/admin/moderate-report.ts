@@ -23,7 +23,7 @@ export interface Moderation {
   action: ModerationAction;
 }
 
-// Une décision, et qui la prend : l'adresse ProConnect, ou `page-admin`.
+// Une décision, et qui la prend : l'adresse du compte admin, ou `page-admin`.
 export interface ModerationRequest extends Moderation {
   handledBy: string;
 }

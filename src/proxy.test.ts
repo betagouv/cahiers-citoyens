@@ -1,9 +1,18 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SESSION_COOKIE, sealToken } from "@/lib/admin/admin-auth";
+import {
+  BASE_URL,
+  SECRET,
+  memoryAuth,
+  signedInCookie,
+} from "@/test/admin-auth";
 import { notebookExists } from "@/lib/notebooks";
 import { config, proxy } from "./proxy";
 
+vi.mock("@/lib/admin/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/admin/auth")>()),
+  getAdminAuth: () => auth,
+}));
 vi.mock("@/lib/notebooks", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/notebooks")>()),
   notebookExists: vi.fn(),
@@ -19,23 +28,11 @@ function request(
   });
 }
 
-const SECRET = "s".repeat(32);
+const auth = memoryAuth();
 
-function stubProConnect() {
-  vi.stubEnv("PROCONNECT_ISSUER", "https://proconnect.test/api/v2");
-  vi.stubEnv("PROCONNECT_CLIENT_ID", "client");
-  vi.stubEnv("PROCONNECT_CLIENT_SECRET", "secret");
-  vi.stubEnv("ADMIN_SESSION_SECRET", SECRET);
-  vi.stubEnv("ADMIN_EMAILS", "camille@exemple.gouv.fr");
-}
-
-function sessionCookie(expiresAt = Date.now() + 60_000) {
-  const token = sealToken(SECRET, SESSION_COOKIE, {
-    email: "camille@exemple.gouv.fr",
-    idToken: "jeton-id",
-    expiresAt,
-  });
-  return `${SESSION_COOKIE}=${token}`;
+function stubAccounts() {
+  vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
+  vi.stubEnv("BETTER_AUTH_URL", BASE_URL);
 }
 
 beforeEach(() => {
@@ -81,7 +78,7 @@ describe("proxy", () => {
       vi.unstubAllEnvs();
     });
 
-    it("laisse passer sans ProConnect configuré", async () => {
+    it("laisse passer sans comptes configurés", async () => {
       const response = await proxy(request("/admin"));
 
       expect(response.headers.get("x-middleware-next")).toBe("1");
@@ -89,13 +86,13 @@ describe("proxy", () => {
     });
 
     it("envoie se connecter une page demandée sans session", async () => {
-      stubProConnect();
+      stubAccounts();
 
       const response = await proxy(request("/admin?vue=handled"));
 
       expect(response.status).toBe(307);
       expect(response.headers.get("location")).toBe(
-        "http://localhost:3000/auth/proconnect/connexion?retour=%2Fadmin%3Fvue%3Dhandled",
+        `${BASE_URL}/admin/connexion?retour=%2Fadmin%3Fvue%3Dhandled`,
       );
     });
 
@@ -103,35 +100,52 @@ describe("proxy", () => {
       ["une action", "/admin", "POST"],
       ["une image", "/admin/pages/CC_A/3", "GET"],
     ])("répond 401 à %s sans session", async (_name, path, method) => {
-      stubProConnect();
+      stubAccounts();
 
       const response = await proxy(request(path, { method }));
 
       expect(response.status).toBe(401);
     });
 
-    it("refuse une session expirée", async () => {
-      stubProConnect();
+    it("laisse ouvertes les pages de connexion", async () => {
+      stubAccounts();
 
-      const response = await proxy(
-        request("/admin", { cookie: sessionCookie(Date.now() - 1) }),
-      );
-
-      expect(response.status).toBe(307);
+      for (const path of [
+        "/admin/connexion",
+        "/admin/connexion/double-authentification",
+      ]) {
+        const response = await proxy(request(path));
+        expect(response.headers.get("x-middleware-next")).toBe("1");
+      }
     });
 
-    it("laisse passer une session valide", async () => {
-      stubProConnect();
+    it("envoie activer la double authentification au premier passage", async () => {
+      stubAccounts();
+      const cookie = await signedInCookie(auth, false);
+
+      const page = await proxy(request("/admin/recherches", { cookie }));
+      const action = await proxy(request("/admin", { method: "POST", cookie }));
+
+      expect(page.headers.get("location")).toBe(
+        `${BASE_URL}/admin/connexion/double-authentification?retour=%2Fadmin%2Frecherches`,
+      );
+      expect(action.status).toBe(401);
+    });
+
+    it("laisse passer un compte connecté avec sa double authentification", async () => {
+      stubAccounts();
 
       const response = await proxy(
-        request("/admin/recherches", { cookie: sessionCookie() }),
+        request("/admin/recherches", {
+          cookie: await signedInCookie(auth, true),
+        }),
       );
 
       expect(response.headers.get("x-middleware-next")).toBe("1");
     });
 
     it("ferme la page sur une configuration incomplète", async () => {
-      vi.stubEnv("PROCONNECT_ISSUER", "https://proconnect.test/api/v2");
+      vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
       const log = vi
         .spyOn(console, "error")
         .mockImplementation(() => undefined);
@@ -142,12 +156,7 @@ describe("proxy", () => {
       expect(log).toHaveBeenCalledWith(
         JSON.stringify({
           event: "admin.misconfigured",
-          missing: [
-            "PROCONNECT_CLIENT_ID",
-            "PROCONNECT_CLIENT_SECRET",
-            "ADMIN_SESSION_SECRET",
-            "ADMIN_EMAILS",
-          ],
+          missing: ["BETTER_AUTH_URL"],
         }),
       );
       log.mockRestore();

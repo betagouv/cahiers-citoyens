@@ -7,6 +7,7 @@ await build({
   entryPoints: {
     ingest: "src/ingestion/job.ts",
     "load-geography": "scripts/load-geography.ts",
+    "admin-account": "scripts/admin-account.ts",
     "tchap-bot": "src/bot/main.ts",
   },
   outdir: "dist/jobs",

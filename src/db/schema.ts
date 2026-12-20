@@ -35,6 +35,7 @@ import {
 import { sqlInList } from "./sql-in-list";
 import { tsvector } from "./tsvector";
 
+export * from "./auth-schema";
 export * from "./bot-schema";
 export * from "./debate-schema";
 export * from "./geography-schema";

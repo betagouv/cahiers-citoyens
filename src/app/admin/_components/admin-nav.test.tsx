@@ -7,14 +7,14 @@ vi.mock("../current-admin", () => ({ currentAdmin: vi.fn() }));
 
 it("montre l'adresse connectée et la déconnexion", async () => {
   vi.mocked(currentAdmin).mockResolvedValue({
-    mode: "proconnect",
+    mode: "accounts",
     handler: "camille@exemple.gouv.fr",
   });
 
   const html = await renderToHtml(<AdminNav current="/admin/recherches" />);
 
   expect(html).toContain("Connecté avec camille@exemple.gouv.fr");
-  expect(html).toContain('href="/auth/proconnect/deconnexion"');
+  expect(html).toContain("Se déconnecter");
   expect(html).toMatch(/aria-current="page"[^>]*>Recherches<\/a>/);
 });
 
