@@ -22,16 +22,17 @@ export function searchHeading(
   return `Votre recherche : ${parts.join(" à ")}`;
 }
 
-// Le titre des résultats, avec « Partager » et, pour un lieu, « Exporter » à
-// sa droite.
+// Le titre des résultats, avec « Partager » et, pour les pages des cahiers
+// d'un lieu, « Exporter » à sa droite.
 export function ResultsHeader({
   title,
-  placeCode,
+  exportedPlace,
   typed,
 }: {
   title: string;
-  // Vide sans lieu : rien à exporter.
-  placeCode: string;
+  // Le lieu dont exporter les pages ; vide quand il n'y a rien à exporter :
+  // aucun lieu, ou aucune page des cahiers dans la source affichée.
+  exportedPlace: string;
   typed: TypedKeyword;
 }) {
   return (
@@ -41,9 +42,9 @@ export function ResultsHeader({
       </h1>
       <div className="flex gap-2">
         <ShareButton title={title} />
-        {placeCode !== "" && (
+        {exportedPlace !== "" && (
           <a
-            href={exportHref(placeCode, typed)}
+            href={exportHref(exportedPlace, typed)}
             className={fr.cx(
               "fr-btn",
               "fr-btn--tertiary",

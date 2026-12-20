@@ -12,10 +12,15 @@ let mounted: Mounted | undefined;
 function fakeFetch(url: string) {
   requested.push(url);
   const body = url.startsWith("/api/pages/count")
-    ? { pageCount: 0, contributionCount: 18 }
+    ? { pageCount: 0, contributionCount: 18, reportCount: 0 }
     : {
         suggestions: [
-          { word: "educaton", pageCount: 0, contributionCount: 18 },
+          {
+            word: "educaton",
+            pageCount: 0,
+            contributionCount: 18,
+            reportCount: 0,
+          },
         ],
       };
   return Promise.resolve({ ok: true, json: async () => body });

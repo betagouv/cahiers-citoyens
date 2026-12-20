@@ -26,6 +26,7 @@ const CHAROLLES = {
   departmentName: "Saône-et-Loire",
   pageCount: 286,
   contributionCount: 0,
+  reportCount: 0,
 };
 const CHARENTE = {
   kind: "department",
@@ -35,6 +36,7 @@ const CHARENTE = {
   departmentName: "Charente",
   pageCount: 0,
   contributionCount: 0,
+  reportCount: 0,
 };
 
 // Réponses par chemin ; `fetch` mémorise chaque URL demandée.
@@ -73,12 +75,16 @@ beforeEach(() => {
   routes.set("/api/suggestions/places", { suggestions: [CHARENTE, CHAROLLES] });
   routes.set("/api/suggestions/words", {
     suggestions: [
-      { word: "retraite", pageCount: 7, contributionCount: 0 },
-      { word: "retraité", pageCount: 1, contributionCount: 0 },
-      { word: "retraites", pageCount: 4, contributionCount: 0 },
+      { word: "retraite", pageCount: 7, contributionCount: 0, reportCount: 0 },
+      { word: "retraité", pageCount: 1, contributionCount: 0, reportCount: 0 },
+      { word: "retraites", pageCount: 4, contributionCount: 0, reportCount: 0 },
     ],
   });
-  routes.set("/api/pages/count", { pageCount: 7, contributionCount: 0 });
+  routes.set("/api/pages/count", {
+    pageCount: 7,
+    contributionCount: 0,
+    reportCount: 0,
+  });
 });
 
 afterEach(() => {
@@ -195,7 +201,11 @@ describe("PlaceKeywordFields", () => {
     });
     await typeInto(field("t-keyword"), "retr");
     await settle();
-    routes.set("/api/pages/count", { pageCount: 1, contributionCount: 0 });
+    routes.set("/api/pages/count", {
+      pageCount: 1,
+      contributionCount: 0,
+      reportCount: 0,
+    });
 
     await click(
       mounted.container.querySelectorAll(

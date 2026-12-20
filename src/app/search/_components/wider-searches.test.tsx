@@ -38,6 +38,7 @@ beforeEach(() => {
   vi.mocked(countResults).mockResolvedValue({
     pageCount: 0,
     contributionCount: 0,
+    reportCount: 0,
   });
 });
 
@@ -46,6 +47,7 @@ describe("WiderSearches", () => {
     vi.mocked(countResults).mockImplementation(async ({ source, place }) => ({
       pageCount: source === "all" ? 2 : 0,
       contributionCount: place === undefined ? 1 : 0,
+      reportCount: 0,
     }));
 
     const html = await render({}, loire);
@@ -61,12 +63,13 @@ describe("WiderSearches", () => {
     vi.mocked(countResults).mockImplementation(async ({ keyword }) => ({
       pageCount: keyword === "éducation" ? 3 : 0,
       contributionCount: keyword === "éducation" ? 5 : 0,
+      reportCount: keyword === "éducation" ? 1 : 0,
     }));
 
     const html = await render({ place: "", keyword: '"educaton"' });
 
     expect(html).toContain(
-      '<a href="/search?place=&amp;q=educaton&amp;source=contributions">Chercher sans les guillemets</a> (3 pages et 5 contributions)',
+      '<a href="/search?place=&amp;q=educaton&amp;source=contributions">Chercher sans les guillemets</a> (3 pages, 5 contributions et 1 compte rendu)',
     );
   });
 
@@ -94,6 +97,7 @@ describe("WiderSearches", () => {
     vi.mocked(countResults).mockResolvedValue({
       pageCount: 4,
       contributionCount: 0,
+      reportCount: 0,
     });
 
     const html = await render(
@@ -111,6 +115,7 @@ describe("WiderSearches", () => {
     vi.mocked(countResults).mockResolvedValue({
       pageCount: 0,
       contributionCount: 9,
+      reportCount: 0,
     });
     const html = await render({ source: "notebooks" }, loire);
 

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { includesNotebooks, parseSearchSource } from "./search-source";
+import {
+  includesNotebooks,
+  includesPart,
+  parseSearchSource,
+} from "./search-source";
 
 describe("parseSearchSource", () => {
   it("garde une source connue", () => {
@@ -21,5 +25,14 @@ describe("includesNotebooks", () => {
     expect(includesNotebooks("notebooks")).toBe(true);
     expect(includesNotebooks("contributions")).toBe(false);
     expect(includesNotebooks("reports")).toBe(false);
+  });
+});
+
+describe("includesPart", () => {
+  it("montre une part dans toutes les sources ou dans la sienne seule", () => {
+    expect(includesPart("all", "reports")).toBe(true);
+    expect(includesPart("reports", "reports")).toBe(true);
+    expect(includesPart("contributions", "reports")).toBe(false);
+    expect(includesPart("notebooks", "contributions")).toBe(false);
   });
 });

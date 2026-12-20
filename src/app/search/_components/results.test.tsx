@@ -104,9 +104,40 @@ it("invite une commune sans cahier à rejoindre un collectif, au-dessus des cont
     /<button[^>]*disabled[^>]*>Cahiers citoyens · 0 page<\/button>/,
   );
   expect(html).toMatch(
-    /Liste .*Pas encore de cahier citoyen en ligne pour Palise</,
+    /Liste .*<h3[^>]*>Pas encore de cahier citoyen en ligne pour Palise</,
   );
   expect(html).toContain('href="/publication"');
+  expect(html).not.toContain("Exporter");
+});
+
+it("titre l'encart d'une commune sans rien au niveau 2, sous le titre de la page", async () => {
+  counts(0, 0, 0);
+
+  const html = await render({ place: "25440" }, { ...palise, pageCount: 0 });
+
+  expect(html).toMatch(
+    /<\/h1>.*<h2[^>]*>Pas encore de cahier citoyen en ligne pour Palise</,
+  );
+  expect(html).toContain("<i>Pistes</i>");
+});
+
+it("n'exporte pas quand la source choisie écarte les cahiers", async () => {
+  const html = await render(
+    { place: "25440", source: "contributions" },
+    palise,
+  );
+
+  expect(html).toContain("Contributions en ligne · 24</a>");
+  expect(html).not.toContain("Exporter");
+});
+
+it("compte chaque part une seule fois, source par source", async () => {
+  await render({ place: "25440" }, palise);
+
+  expect(vi.mocked(countContributions).mock.calls).toEqual([
+    [palise.codes, "", "contributions"],
+    [palise.codes, "", "reports"],
+  ]);
 });
 
 it("dit qu'un département n'a rien en ligne, et propose des pistes sans résultat", async () => {
@@ -135,6 +166,12 @@ it("ne parle pas des cahiers absents quand la source les écarte", async () => {
     { ...palise, pageCount: 0 },
   );
 
+  expect(html).toMatch(
+    /<a[^>]*aria-current="true"[^>]*>Contributions en ligne · 0<\/a>/,
+  );
+  expect(html).toMatch(
+    /<button[^>]*disabled[^>]*>Comptes rendus de réunions locales · 0<\/button>/,
+  );
   expect(html).not.toContain("Pas encore de cahier");
   expect(html).toContain("<i>Pistes</i>");
 });

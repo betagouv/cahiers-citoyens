@@ -6,7 +6,12 @@ vi.mock("@/lib/page-search/suggest-keywords", () => ({
   suggestKeywords: vi.fn(),
 }));
 
-const retraite = { word: "retraite", pageCount: 7, contributionCount: 40 };
+const retraite = {
+  word: "retraite",
+  pageCount: 0,
+  contributionCount: 0,
+  reportCount: 1,
+};
 
 beforeEach(() => {
   vi.mocked(suggestKeywords).mockReset();

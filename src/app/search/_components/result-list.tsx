@@ -114,7 +114,7 @@ function ResultCard({
     <DebateContributionCard
       hit={hit}
       words={words}
-      crumbs={contributionCrumbs(hit, search.place)}
+      crumbs={contributionCrumbs(hit, search)}
       notice={
         hit.postalCode !== null &&
         shared.has(hit.postalCode) && (

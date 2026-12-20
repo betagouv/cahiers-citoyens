@@ -1,36 +1,41 @@
 import { expect, it } from "vitest";
 import { submitLabel } from "./submit-label";
 
+function known(pageCount: number, contributionCount = 0, reportCount = 0) {
+  return {
+    status: "known",
+    pageCount,
+    contributionCount,
+    reportCount,
+  } as const;
+}
+
 it.each([
   [{ status: "unknown" } as const, "Rechercher"],
   [{ status: "loading" } as const, "Voir les pages"],
-  [
-    { status: "known", pageCount: 0, contributionCount: 0 } as const,
-    "Rechercher",
-  ],
-  [
-    { status: "known", pageCount: 1, contributionCount: 0 } as const,
-    "Voir la page",
-  ],
-  [
-    { status: "known", pageCount: 7, contributionCount: 0 } as const,
-    "Voir les 7 pages",
-  ],
-  [
-    { status: "known", pageCount: 1896, contributionCount: 0 } as const,
-    "Voir les 1 896 pages",
-  ],
+  [known(0), "Rechercher"],
+  [known(1), "Voir la page"],
+  [known(7), "Voir les 7 pages"],
+  [known(1896), "Voir les 1\u202f896 pages"],
 ])("%j donne « %s »", (state, label) => {
   expect(submitLabel(state)).toBe(label);
 });
 
 it.each([
-  [{ pageCount: 0, contributionCount: 1 }, "Voir la contribution"],
-  [{ pageCount: 0, contributionCount: 453 }, "Voir les 453 contributions"],
-  [{ pageCount: 1, contributionCount: 0 }, "Voir la page"],
-  [{ pageCount: 7, contributionCount: 453 }, "Voir les 460 résultats"],
-])("compte les contributions : %j donne « %s »", (counts, label) => {
-  expect(submitLabel({ status: "known", ...counts }, "all")).toBe(label);
+  [known(0, 1), "Voir la contribution"],
+  [known(0, 453), "Voir les 453 contributions"],
+  [known(0, 0, 1), "Voir le compte rendu"],
+  [known(0, 0, 12), "Voir les 12 comptes rendus"],
+  [known(7, 453), "Voir les 460 résultats"],
+  [known(0, 24, 1), "Voir les 25 résultats"],
+])("nomme la seule part trouvée : %j donne « %s »", (state, label) => {
+  expect(submitLabel(state, "all")).toBe(label);
+});
+
+it("annonce les comptes rendus d'une recherche dans les comptes rendus", () => {
+  expect(submitLabel(known(0, 0, 12), "reports")).toBe(
+    "Voir les 12 comptes rendus",
+  );
 });
 
 it.each([

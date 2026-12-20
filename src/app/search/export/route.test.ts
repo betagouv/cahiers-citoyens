@@ -28,13 +28,7 @@ beforeEach(() => {
     pageCount: 24,
   });
   vi.mocked(listPlaceNotebooks).mockResolvedValue([
-    {
-      id: "CC_A",
-      label: "Cahier 1",
-      pageCount: 1,
-      departmentName: "Doubs",
-      departmentCode: "25",
-    },
+    { id: "CC_A", label: "Cahier 1" },
   ]);
   vi.mocked(listReaderPages).mockReset();
   vi.mocked(listReaderPages).mockResolvedValue([
@@ -49,7 +43,7 @@ function get(query: string) {
 it("télécharge les pages de la commune en texte", async () => {
   const response = await get("place=25462&q=retraite");
 
-  expect(listPlaceNotebooks).toHaveBeenCalledWith(pontarlier, "retraite");
+  expect(listPlaceNotebooks).toHaveBeenCalledWith(pontarlier);
   expect(listReaderPages).toHaveBeenCalledWith({
     place: pontarlier,
     keyword: "retraite",

@@ -20,11 +20,16 @@ beforeEach(() => {
     { word: "débattu", stem: "debattu", pageCount: 1 },
   ]);
   vi.mocked(suggestDebateWords).mockReset();
-  vi.mocked(suggestDebateWords).mockResolvedValue([
-    { word: "débats", stem: "debat", contributionCount: 41 },
-    { word: "débattre", stem: "debattr", contributionCount: 5 },
-    { word: "débarquer", stem: "debarqu", contributionCount: 5 },
-  ]);
+  vi.mocked(suggestDebateWords).mockImplementation(
+    async (_pattern, _place, source) =>
+      source === "reports"
+        ? [{ word: "débat", stem: "debat", count: 1 }]
+        : [
+            { word: "débats", stem: "debat", count: 24 },
+            { word: "débattre", stem: "debattr", count: 5 },
+            { word: "débarquer", stem: "debarqu", count: 5 },
+          ],
+  );
 });
 
 it("ne cherche rien avant deux lettres", async () => {
@@ -32,24 +37,32 @@ it("ne cherche rien avant deux lettres", async () => {
   expect(suggestWords).not.toHaveBeenCalled();
 });
 
-it("réunit les deux sources par racine, sous la forme des pages, les plus fréquentes d'abord", async () => {
+it("réunit les trois parts par racine, sous la forme des pages, les plus fréquentes d'abord", async () => {
   await expect(suggestKeywords("Déba", vienne, "all")).resolves.toEqual([
-    { word: "débat", pageCount: 2, contributionCount: 41 },
-    { word: "débarquer", pageCount: 0, contributionCount: 5 },
-    { word: "débattre", pageCount: 0, contributionCount: 5 },
+    { word: "débat", pageCount: 2, contributionCount: 24, reportCount: 1 },
+    { word: "débarquer", pageCount: 0, contributionCount: 5, reportCount: 0 },
+    { word: "débattre", pageCount: 0, contributionCount: 5, reportCount: 0 },
   ]);
   expect(suggestWords).toHaveBeenCalledWith("Déba", vienne);
-  expect(suggestDebateWords).toHaveBeenCalledWith("deba%", vienne);
+  expect(vi.mocked(suggestDebateWords).mock.calls).toEqual([
+    ["deba%", vienne, "contributions"],
+    ["deba%", vienne, "reports"],
+  ]);
 });
 
-it("ne cherche que dans la source choisie", async () => {
-  await suggestKeywords("deba", undefined, "notebooks");
-  expect(suggestDebateWords).not.toHaveBeenCalled();
-
+it("ne compte que les comptes rendus en source comptes rendus", async () => {
   await expect(suggestKeywords("deba", undefined, "reports")).resolves.toEqual([
-    { word: "débats", pageCount: 0, contributionCount: 41 },
-    { word: "débarquer", pageCount: 0, contributionCount: 5 },
-    { word: "débattre", pageCount: 0, contributionCount: 5 },
+    { word: "débat", pageCount: 0, contributionCount: 0, reportCount: 1 },
   ]);
+  expect(suggestWords).not.toHaveBeenCalled();
+  expect(vi.mocked(suggestDebateWords).mock.calls).toEqual([
+    ["deba%", undefined, "reports"],
+  ]);
+});
+
+it("ne cherche que dans les cahiers en source cahiers", async () => {
+  await suggestKeywords("deba", undefined, "notebooks");
+
+  expect(suggestDebateWords).not.toHaveBeenCalled();
   expect(suggestWords).toHaveBeenCalledOnce();
 });

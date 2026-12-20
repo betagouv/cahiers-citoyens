@@ -21,8 +21,10 @@ interface WiderSearchesProps {
   place: ResolvedPlace | undefined;
 }
 
+const FOUND_LIST = new Intl.ListFormat("fr", { type: "conjunction" });
+
 interface CountedSearch extends WiderSearch {
-  // « 7 pages et 40 contributions » ; vide : aucun résultat ; `undefined` : le
+  // « 7 pages, 40 contributions et 1 compte rendu » ; vide : aucun résultat ; `undefined` : le
   // compte a échoué, la piste reste proposée.
   found: string | undefined;
 }
@@ -35,7 +37,7 @@ async function countWiderSearch(wider: WiderSearch): Promise<CountedSearch> {
       place: parsePlaceCodes(place),
       keyword: await searchedKeyword(keyword, exact),
     });
-    return { ...wider, found: keywordCountLabels(counts).join(" et ") };
+    return { ...wider, found: FOUND_LIST.format(keywordCountLabels(counts)) };
   } catch (error) {
     console.error("Recherche : compte d'une piste en échec", error);
     return { ...wider, found: undefined };

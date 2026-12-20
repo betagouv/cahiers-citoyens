@@ -173,6 +173,14 @@ it("décrit contribution et compte rendu dans leur encadré et leur pied", async
   );
 });
 
+it("mène la source d'une recherche sans lieu à la même recherche dans cette source", async () => {
+  const html = await render({ place: "", keyword: "retraite" });
+
+  expect(html).toMatch(
+    /href="\/search\?place=&amp;q=retraite&amp;source=contributions"[^>]*>Contributions en ligne</,
+  );
+});
+
 it("pagine sur toutes les sources, et rattrape un écran au-delà du dernier", async () => {
   const counts = { notebooks: 15, contributions: 10, reports: 0 };
 

@@ -15,8 +15,9 @@
 
 /* Filtre par source (`SourceTags`) : des liens, pour filtrer sans
    JavaScript, dessinés comme les tags sélectionnables du DSFR, que celui-ci
-   ne prévoit que sur des boutons (`aria-pressed`). Une source sans résultat
-   est un lien sans `href`, que le DSFR grise. */
+   ne prévoit que sur des boutons (`aria-pressed`). Une autre source sans
+   résultat est un bouton désactivé, que le DSFR grise ; la source affichée
+   reste un lien sélectionné, même sans résultat. */
 
 .source-filter .fr-tag[href] {
   color: var(--text-action-high-blue-france);

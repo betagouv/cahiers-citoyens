@@ -45,7 +45,12 @@ export function usePageCount(
   if (url === null) {
     return place === null || typedKeyword !== ""
       ? { status: "unknown" }
-      : { status: "known", pageCount: place.pageCount, contributionCount: 0 };
+      : {
+          status: "known",
+          pageCount: place.pageCount,
+          contributionCount: 0,
+          reportCount: 0,
+        };
   }
   if (loading) return { status: "loading" };
   return data === undefined

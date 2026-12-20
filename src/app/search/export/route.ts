@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     queryParam(request, "exact") === "1",
   );
   const [notebooks, pages] = await Promise.all([
-    listPlaceNotebooks(codes, keyword),
+    listPlaceNotebooks(codes),
     listReaderPages({ place: codes, keyword }),
   ]);
   const text = exportText({

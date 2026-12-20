@@ -2,11 +2,17 @@ import { CallOut } from "@codegouvfr/react-dsfr/CallOut";
 
 // Une commune dont aucun cahier n'est encore en ligne : l'appel à rejoindre
 // les collectifs qui les publient, au-dessus de ses contributions.
-export function NoNotebookCallout({ municipality }: { municipality: string }) {
+export function NoNotebookCallout({
+  municipality,
+  titleAs,
+}: {
+  municipality: string;
+  titleAs: "h2" | "h3";
+}) {
   return (
     <CallOut
       title={`Pas encore de cahier citoyen en ligne pour ${municipality}`}
-      titleAs="h3"
+      titleAs={titleAs}
       colorVariant="purple-glycine"
       buttonProps={{
         linkProps: { href: "/publication" },

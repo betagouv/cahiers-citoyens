@@ -19,7 +19,7 @@ describe("ResultsHeader", () => {
     const html = await renderToHtml(
       <ResultsHeader
         title="Votre recherche : « educaton » à Palise (25870)"
-        placeCode="25440"
+        exportedPlace="25440"
         typed={{ keyword: "educaton", exact: true }}
       />,
     );
@@ -33,11 +33,11 @@ describe("ResultsHeader", () => {
     );
   });
 
-  it("n'exporte rien sans lieu", async () => {
+  it("n'exporte rien sans page à exporter", async () => {
     const html = await renderToHtml(
       <ResultsHeader
         title="Votre recherche : « eau »"
-        placeCode=""
+        exportedPlace=""
         typed={{ keyword: "eau", exact: false }}
       />,
     );

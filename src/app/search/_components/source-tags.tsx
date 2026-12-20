@@ -35,8 +35,8 @@ function sourceTotal(source: SearchSource, counts: SegmentCounts): number {
 
 // Les sources en tags DSFR, chacune avec son nombre de résultats : des liens,
 // pour filtrer sans JavaScript. La source affichée porte `aria-current`, que
-// `globals.css` dessine comme un tag sélectionné ; une source vide est un tag
-// désactivé.
+// `globals.css` dessine comme un tag sélectionné, même sans résultat ; une
+// autre source vide est un bouton désactivé.
 export function SourceTags({
   search,
   counts,
@@ -49,10 +49,11 @@ export function SourceTags({
       <ul className="fr-raw-list source-filter flex flex-wrap gap-3">
         {SEARCH_SOURCES.map((source) => {
           const label = `${SEARCH_SOURCE_LABELS[source]} · ${sourceCount(source, counts)}`;
+          const current = source === search.source;
           const empty = sourceTotal(source, counts) === 0;
           return (
             <li key={source}>
-              {empty ? (
+              {empty && !current ? (
                 <button type="button" className={fr.cx("fr-tag")} disabled>
                   {label}
                 </button>
@@ -60,7 +61,7 @@ export function SourceTags({
                 <Link
                   href={pageSearchHref({ ...search, source, pageIndex: 1 })}
                   className={fr.cx("fr-tag")}
-                  aria-current={source === search.source ? "true" : undefined}
+                  aria-current={current ? "true" : undefined}
                 >
                   {label}
                 </Link>

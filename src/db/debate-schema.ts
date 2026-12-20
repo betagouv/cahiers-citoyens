@@ -202,9 +202,11 @@ export const debateMeetingReports = pgTable(
 
 // Nombre de contributions visibles qui contiennent chaque mot, par département
 // (`scope` = code) et pour toute la France (`scope` = 'FR'), `search_word`
-// replié par `fold_accents`, `stem` sa racine `french_folded`. Créée par
+// replié par `fold_accents`, `stem` sa racine `french_folded`, et parmi elles
+// les comptes rendus de réunions locales (`report_count`). Créée par
 // `0014_debate-word-counts.sql`, refaite avec `stem` par
-// `0017_tolerant-keyword-search.sql` (`.existing()` : drizzle-kit ne la gère
+// `0017_tolerant-keyword-search.sql`, avec `report_count` par
+// `0020_debate-report-counts.sql` (`.existing()` : drizzle-kit ne la gère
 // pas), recalculée par l'import.
 export const debateWordCounts = pgMaterializedView("debate_word_counts", {
   scope: text("scope").notNull(),
@@ -212,25 +214,29 @@ export const debateWordCounts = pgMaterializedView("debate_word_counts", {
   searchWord: text("search_word").notNull(),
   stem: text("stem"),
   contributionCount: integer("contribution_count").notNull(),
+  reportCount: integer("report_count").notNull(),
 }).existing();
 
 // Nombre de contributions visibles qui contiennent chaque racine de
-// `debate_contributions.search`, comme `stem_page_counts` pour les pages.
-// Créée par `0017_tolerant-keyword-search.sql`, recalculée par l'import.
+// `debate_contributions.search`, comme `stem_page_counts` pour les pages, et
+// parmi elles les comptes rendus. Créée par `0017_tolerant-keyword-search.sql`,
+// refaite par `0020_debate-report-counts.sql`, recalculée par l'import.
 export const debateStemCounts = pgMaterializedView("debate_stem_counts", {
   scope: text("scope").notNull(),
   stem: text("stem").notNull(),
   contributionCount: integer("contribution_count").notNull(),
+  reportCount: integer("report_count").notNull(),
 }).existing();
 
 // Nombre de contributions visibles par lieu : code de département, code INSEE
-// actuel, ou code de 2019 d'une commune fusionnée depuis. Créée par
-// `0015_place-contribution-counts.sql` (`.existing()`), recalculée par
-// l'import.
+// actuel, ou code de 2019 d'une commune fusionnée depuis ; parmi elles, les
+// comptes rendus. Créée par `0015_place-contribution-counts.sql`, refaite par
+// `0020_debate-report-counts.sql` (`.existing()`), recalculée par l'import.
 export const placeContributionCounts = pgMaterializedView(
   "place_contribution_counts",
   {
     place: text("place").notNull(),
     contributionCount: integer("contribution_count").notNull(),
+    reportCount: integer("report_count").notNull(),
   },
 ).existing();

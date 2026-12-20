@@ -24,15 +24,16 @@ beforeEach(() => {
   vi.mocked(countResults).mockReset();
 });
 
-it("additionne pages et contributions du mot cherché", async () => {
+it("additionne pages, contributions et comptes rendus du mot cherché", async () => {
   vi.mocked(countResults).mockResolvedValue({
     pageCount: 3,
     contributionCount: 40,
+    reportCount: 2,
   });
 
   await expect(
     countShownResults(loiret, { ...SEARCH, source: "reports" }, "éducation"),
-  ).resolves.toBe(43);
+  ).resolves.toBe(45);
   expect(countResults).toHaveBeenCalledWith({
     source: "reports",
     place: loiret.codes,
@@ -44,6 +45,7 @@ it("compte toute la France sans lieu", async () => {
   vi.mocked(countResults).mockResolvedValue({
     pageCount: 12,
     contributionCount: 0,
+    reportCount: 0,
   });
 
   await expect(

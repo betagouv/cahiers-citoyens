@@ -40,7 +40,11 @@ describe("countContributions", () => {
     fake.reply([[4]]);
 
     await expect(
-      countContributions({ kind: "departments", codes: ["25"] }, "médecin"),
+      countContributions(
+        { kind: "departments", codes: ["25"] },
+        "médecin",
+        "contributions",
+      ),
     ).resolves.toBe(4);
     const { sql, params } = query(0);
     expect(sql).toContain('"debate_contributions"."hidden_at" is null');
@@ -54,7 +58,11 @@ describe("countContributions", () => {
   it("cherche une commune par ses codes postaux, ancienne commune comprise", async () => {
     fake.reply([[1]]);
 
-    await countContributions({ kind: "municipality", code: "25462" }, "");
+    await countContributions(
+      { kind: "municipality", code: "25462" },
+      "",
+      "reports",
+    );
 
     const { sql, params } = query(0);
     expect(sql).toContain(
@@ -67,7 +75,7 @@ describe("countContributions", () => {
   it("cherche dans toute la France sans lieu", async () => {
     fake.reply([[8307]]);
 
-    await countContributions(undefined, "médecin");
+    await countContributions(undefined, "médecin", "contributions");
 
     expect(query(0).params).toEqual(["médecin"]);
   });

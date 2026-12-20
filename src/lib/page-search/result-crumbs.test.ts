@@ -84,7 +84,9 @@ describe("pageCrumbs", () => {
 
 describe("contributionCrumbs", () => {
   it("passe par le département et le code postal jusqu'à la source", () => {
-    expect(contributionCrumbs(hit, "25440")).toEqual([
+    expect(
+      contributionCrumbs(hit, { place: "25440", keyword: "", exact: false }),
+    ).toEqual([
       { label: "Doubs (25)", href: "/search?place=25&source=contributions" },
       { label: "Code postal 25870" },
       {
@@ -103,11 +105,32 @@ describe("contributionCrumbs", () => {
     } as const;
 
     expect(debateSourceOf(report)).toBe("reports");
-    expect(contributionCrumbs(report, "25")).toEqual([
+    expect(
+      contributionCrumbs(report, { place: "25", keyword: "", exact: false }),
+    ).toEqual([
       {
         label: "Comptes rendus de réunions locales",
         href: "/search?place=25&source=reports",
       },
     ]);
+  });
+
+  it("garde le mot-clé saisi d'une recherche sans lieu", () => {
+    expect(
+      contributionCrumbs(hit, { place: "", keyword: "educaton", exact: true }),
+    ).toEqual([
+      { label: "Doubs (25)", href: "/search?place=25&source=contributions" },
+      { label: "Code postal 25870" },
+      {
+        label: "Contributions en ligne",
+        href: "/search?place=&q=educaton&exact=1&source=contributions",
+      },
+    ]);
+  });
+
+  it("ne mène nulle part sans lieu ni mot-clé", () => {
+    expect(
+      contributionCrumbs(hit, { place: "", keyword: "", exact: false }).at(-1),
+    ).toEqual({ label: "Contributions en ligne" });
   });
 });

@@ -27,7 +27,15 @@ export function parseSearchSource(raw: string): SearchSource {
   return isSearchSource(raw) ? raw : "all";
 }
 
+// Une part de la liste des résultats : chaque source sauf « toutes ».
+export type SourcePart = Exclude<SearchSource, "all">;
+
+// La source montre-t-elle cette part des résultats ?
+export function includesPart(source: SearchSource, part: SourcePart): boolean {
+  return source === "all" || source === part;
+}
+
 // La source montre-t-elle les pages des cahiers ?
 export function includesNotebooks(source: SearchSource): boolean {
-  return source === "all" || source === "notebooks";
+  return includesPart(source, "notebooks");
 }

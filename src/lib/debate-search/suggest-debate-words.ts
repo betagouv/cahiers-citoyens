@@ -1,4 +1,5 @@
-import { and, inArray, like, sql } from "drizzle-orm";
+import { type SQL, and, inArray, like, sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import { getSearchDatabase } from "@/db/client";
 import {
   debateContributions,
@@ -6,17 +7,24 @@ import {
   debateWordCounts,
 } from "@/db/schema";
 import type { PlaceCodes } from "@/lib/page-search/place-codes";
+import type { DebateSource } from "@/lib/page-search/search-source";
 import {
+  type StemSuggestion,
   type StemSuggestionSources,
   suggestStems,
 } from "@/lib/page-search/stem-suggestions";
 import { MAX_WORD_SUGGESTIONS } from "@/lib/page-search/suggest-words";
-import { debateIn } from "./debate-in";
+import { debateFrom, debateIn } from "./debate-in";
 
-export interface DebateWordCount {
-  word: string;
-  stem: string;
-  contributionCount: number;
+// Le compte d'une ligne des vues pour une source : ses comptes rendus, ou ses
+// contributions moins les comptes rendus pour les contributions en ligne.
+function countIn(
+  columns: { contributionCount: PgColumn; reportCount: PgColumn },
+  source: DebateSource,
+): SQL {
+  return source === "reports"
+    ? sql`${columns.reportCount}`
+    : sql`(${columns.contributionCount} - ${columns.reportCount})`;
 }
 
 // France entière ou départements : comptes précalculés, index
@@ -24,33 +32,38 @@ export interface DebateWordCount {
 function fromCounts(
   scopes: readonly string[],
   pattern: string,
+  source: DebateSource,
 ): StemSuggestionSources {
   const db = getSearchDatabase();
+  const wordCount = countIn(debateWordCounts, source);
+  const stemCount = countIn(debateStemCounts, source);
   return {
     forms: sql`${db
       .select({
         stem: debateWordCounts.stem,
         word: debateWordCounts.word,
-        n: sql`sum(${debateWordCounts.contributionCount})`.as("n"),
+        n: sql`sum(${wordCount})`.as("n"),
       })
       .from(debateWordCounts)
       .where(
         and(
           inArray(debateWordCounts.scope, [...scopes]),
           like(debateWordCounts.searchWord, pattern),
+          sql`${wordCount} > 0`,
         ),
       )
       .groupBy(debateWordCounts.stem, debateWordCounts.word)}`,
     counts: sql`${db
       .select({
         stem: debateStemCounts.stem,
-        n: sql`sum(${debateStemCounts.contributionCount})`.as("n"),
+        n: sql`sum(${stemCount})`.as("n"),
       })
       .from(debateStemCounts)
       .where(
         and(
           inArray(debateStemCounts.scope, [...scopes]),
           sql`${debateStemCounts.stem} in (select stem from best)`,
+          sql`${stemCount} > 0`,
         ),
       )
       .groupBy(debateStemCounts.stem)}`,
@@ -62,6 +75,7 @@ function fromCounts(
 function fromContributions(
   place: PlaceCodes,
   pattern: string,
+  source: DebateSource,
 ): StemSuggestionSources {
   const db = getSearchDatabase();
   return {
@@ -73,31 +87,40 @@ function fromContributions(
       })
       .from(debateContributions)
       .crossJoinLateral(sql`unnest(${debateContributions.words}) as w`)
-      .where(and(debateIn(place), sql`fold_accents(w.lexeme) like ${pattern}`))
+      .where(
+        and(
+          debateIn(place),
+          debateFrom(source),
+          sql`fold_accents(w.lexeme) like ${pattern}`,
+        ),
+      )
       .groupBy(sql`w.lexeme`)}`,
     counts: sql`${db
       .select({ stem: sql`s.lexeme`.as("stem"), n: sql`count(*)`.as("n") })
       .from(debateContributions)
       .crossJoinLateral(sql`unnest(${debateContributions.search}) as s`)
-      .where(and(debateIn(place), sql`s.lexeme in (select stem from best)`))
+      .where(
+        and(
+          debateIn(place),
+          debateFrom(source),
+          sql`s.lexeme in (select stem from best)`,
+        ),
+      )
       .groupBy(sql`s.lexeme`)}`,
   };
 }
 
-// Mots des contributions qui commencent par `pattern` (motif LIKE replié par
-// `fold_accents`), un par racine, les plus fréquents d'abord.
+// Mots des contributions en ligne ou des comptes rendus qui commencent par
+// `pattern` (motif LIKE replié par `fold_accents`), un par racine, les plus
+// fréquents d'abord.
 export async function suggestDebateWords(
   pattern: string,
   place: PlaceCodes | undefined,
-): Promise<DebateWordCount[]> {
+  source: DebateSource,
+): Promise<StemSuggestion[]> {
   const sources =
     place?.kind === "municipality"
-      ? fromContributions(place, pattern)
-      : fromCounts(place?.codes ?? ["FR"], pattern);
-  const suggestions = await suggestStems(sources, MAX_WORD_SUGGESTIONS);
-  return suggestions.map(({ word, stem, count }) => ({
-    word,
-    stem,
-    contributionCount: count,
-  }));
+      ? fromContributions(place, pattern, source)
+      : fromCounts(place?.codes ?? ["FR"], pattern, source);
+  return suggestStems(sources, MAX_WORD_SUGGESTIONS);
 }

@@ -49,12 +49,12 @@ function matching(
 }
 
 // Mis en cache le temps d'une requête : la liste, ses étiquettes de source et
-// la mesure d'audience le lisent. Sans source, contributions et comptes rendus.
+// la mesure d'audience le lisent, une source à la fois.
 export const countContributions = cache(
   async (
     place: PlaceCodes | undefined,
     keyword: string,
-    source?: DebateSource,
+    source: DebateSource,
   ): Promise<number> => {
     const [row] = await getSearchDatabase()
       .select({ total: count() })

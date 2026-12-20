@@ -1,5 +1,4 @@
-import { countContributions } from "@/lib/debate-search/list-contributions";
-import { countPages } from "@/lib/page-search/count-pages";
+import { countResults } from "@/lib/page-search/count-results";
 import type { ResolvedPlace } from "@/lib/page-search/find-place";
 import { formatPlaceCodes } from "@/lib/page-search/place-codes";
 import type { SegmentCounts } from "@/lib/page-search/result-window";
@@ -8,6 +7,7 @@ import type { PageSearch } from "@/lib/page-search/search-params";
 import {
   type SearchSource,
   includesNotebooks,
+  includesPart,
 } from "@/lib/page-search/search-source";
 import { BroadSearchNotice } from "./broad-search-notice";
 import { NoNotebookCallout } from "./no-notebook-callout";
@@ -32,22 +32,26 @@ async function countSegments(
   place: ResolvedPlace | undefined,
   keyword: string,
 ): Promise<SegmentCounts> {
-  const codes = place?.codes;
-  const [notebooks, contributions, reports] = await Promise.all([
-    countPages(codes, keyword),
-    countContributions(codes, keyword, "contributions"),
-    countContributions(codes, keyword, "reports"),
-  ]);
-  return { notebooks, contributions, reports };
+  const { pageCount, contributionCount, reportCount } = await countResults({
+    source: "all",
+    place: place?.codes,
+    keyword,
+  });
+  return {
+    notebooks: pageCount,
+    contributions: contributionCount,
+    reports: reportCount,
+  };
 }
 
 // Les parts que montre la source choisie ; les autres comptent 0.
 function inSource(counts: SegmentCounts, source: SearchSource): SegmentCounts {
   return {
-    notebooks: includesNotebooks(source) ? counts.notebooks : 0,
-    contributions:
-      source === "all" || source === "contributions" ? counts.contributions : 0,
-    reports: source === "all" || source === "reports" ? counts.reports : 0,
+    notebooks: includesPart(source, "notebooks") ? counts.notebooks : 0,
+    contributions: includesPart(source, "contributions")
+      ? counts.contributions
+      : 0,
+    reports: includesPart(source, "reports") ? counts.reports : 0,
   };
 }
 
@@ -67,12 +71,20 @@ function isMissingWord(
 }
 
 // Le lieu n'a encore aucune page en ligne : l'encart d'une commune, l'avis
-// d'un département.
-function NotOnline({ place }: { place: ResolvedPlace }) {
+// d'un département. Au-dessus des cartes, l'encart suit le titre `h2` du
+// nombre de résultats ; sans résultat, directement le `h1`.
+function NotOnline({
+  place,
+  inList,
+}: {
+  place: ResolvedPlace;
+  inList: boolean;
+}) {
   if (place.codes.kind === "municipality") {
     return (
       <NoNotebookCallout
         municipality={place.displayName.replace(/ \([^)]*\)$/, "")}
+        titleAs={inList ? "h3" : "h2"}
       />
     );
   }
@@ -105,13 +117,13 @@ export async function Results({ place, search, keyword }: ResultsProps) {
     place !== undefined &&
     place.pageCount === 0 &&
     includesNotebooks(search.source) ? (
-      <NotOnline place={place} />
+      <NotOnline place={place} inList={total > 0} />
     ) : undefined;
   return (
     <section aria-labelledby="results-title">
       <ResultsHeader
         title={searchHeading(place?.displayName, keyword)}
-        placeCode={placeCode}
+        exportedPlace={counts.notebooks > 0 ? placeCode : ""}
         typed={typed}
       />
       <BroadSearchNotice
