@@ -1,21 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Pagination } from "@codegouvfr/react-dsfr/Pagination";
-import {
-  type DebateHit,
-  listContributions,
-} from "@/lib/debate-search/list-contributions";
-import {
-  type SharedPostalCode,
-  findSharedPostalCodes,
-} from "@/lib/debate-search/shared-postal-codes";
 import { formatNumber } from "@/lib/format";
 import type { PlaceCodes } from "@/lib/page-search/place-codes";
 import { matchingWords } from "@/lib/page-search/matching-words";
-import {
-  type ListedPage,
-  findReaderPages,
-} from "@/lib/page-search/reader-pages";
 import {
   contributionCrumbs,
   pageCrumbs,
@@ -23,58 +11,25 @@ import {
 } from "@/lib/page-search/result-crumbs";
 import {
   type SegmentCounts,
-  type SegmentSlice,
-  resultWindow,
   totalResults,
 } from "@/lib/page-search/result-window";
 import {
   type PageSearch,
   pageSearchHref,
 } from "@/lib/page-search/search-params";
+import {
+  type SearchResult,
+  fetchResults,
+  resultKey,
+  sharedPostalCodes,
+} from "@/lib/page-search/search-results";
+import { CompactResults } from "./compact-results";
 import { DebateContributionCard } from "./debate-contribution-card";
 import { InfoLine, WhyButton } from "./info-line";
 import { RESULTS_ORDER_MODAL_ID, postalCodeModalId } from "./modal-ids";
 import { PostalCodeDialog } from "./postal-code-dialog";
 import { ReaderPageCard } from "./reader-page-card";
 import { ResultsOrderDialog } from "./results-order-dialog";
-
-type Result =
-  { kind: "page"; page: ListedPage } | { kind: "contribution"; hit: DebateHit };
-
-async function fetchSlice(
-  place: PlaceCodes | undefined,
-  keyword: string,
-  { segment, offset, limit }: SegmentSlice,
-): Promise<Result[]> {
-  if (segment === "notebooks") {
-    const pages = await findReaderPages({ place, keyword }, offset, limit);
-    return pages.map((page) => ({ kind: "page", page }));
-  }
-  const hits = await listContributions(place, keyword, {
-    source: segment,
-    offset,
-    limit,
-  });
-  return hits.map((hit) => ({ kind: "contribution", hit }));
-}
-
-// Les codes postaux des contributions montrées qui ne disent pas de quelle
-// commune elles viennent. Seulement pour une commune cherchée : dans un
-// département, le code postal suffit.
-function sharedPostalCodes(
-  place: PlaceCodes | undefined,
-  results: readonly Result[],
-): Promise<SharedPostalCode[]> {
-  if (place?.kind !== "municipality") return Promise.resolve([]);
-  const codes = new Set(
-    results.flatMap((result) =>
-      result.kind === "contribution" && result.hit.postalCode !== null
-        ? [result.hit.postalCode]
-        : [],
-    ),
-  );
-  return findSharedPostalCodes([...codes]);
-}
 
 function PostalCodeNotice({ postalCode }: { postalCode: string }) {
   return (
@@ -92,7 +47,7 @@ function ResultCard({
   words,
   shared,
 }: {
-  result: Result;
+  result: SearchResult;
   search: PageSearch;
   keyword: string;
   words: ReadonlySet<string>;
@@ -125,12 +80,6 @@ function ResultCard({
   );
 }
 
-function resultKey(result: Result): string {
-  return result.kind === "page"
-    ? `page-${result.page.notebookId}-${result.page.number}`
-    : `contribution-${result.hit.id}`;
-}
-
 function CountLine({ total }: { total: number }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
@@ -147,6 +96,8 @@ function CountLine({ total }: { total: number }) {
 
 interface ResultListProps {
   place: PlaceCodes | undefined;
+  // La commune cherchée, « Palise (25870) » ; absente pour un autre lieu.
+  municipality?: string;
   // La recherche de l'URL, son lieu par ses codes.
   search: PageSearch;
   // Le mot cherché : la saisie, ou sa correction.
@@ -157,11 +108,55 @@ interface ResultListProps {
   notice?: ReactNode;
 }
 
+// Les résultats de l'écran : avec un mot-clé, la liste compacte, chaque
+// ligne menant au résultat lu seul ; sans, les cartes entières.
+function ShownResults({
+  results,
+  municipality,
+  search,
+  keyword,
+  words,
+  shared,
+}: {
+  results: readonly SearchResult[];
+  municipality: string | undefined;
+  search: PageSearch;
+  keyword: string;
+  words: ReadonlySet<string>;
+  shared: ReadonlySet<string>;
+}) {
+  if (results.length === 0) return null;
+  if (keyword !== "") {
+    return (
+      <CompactResults
+        results={results}
+        firstRank={(search.pageIndex - 1) * search.perPage + 1}
+        search={search}
+        keyword={keyword}
+        words={words}
+        municipality={municipality}
+        shared={shared}
+      />
+    );
+  }
+  return results.map((result) => (
+    <ResultCard
+      key={resultKey(result)}
+      result={result}
+      search={search}
+      keyword={keyword}
+      words={words}
+      shared={shared}
+    />
+  ));
+}
+
 // La liste des résultats, toutes sources à la suite : les pages des cahiers,
 // les contributions en ligne, puis les comptes rendus, `perPage` par écran,
 // avec la pagination DSFR en bas.
 export async function ResultList({
   place,
+  municipality,
   search,
   keyword,
   counts,
@@ -169,14 +164,11 @@ export async function ResultList({
 }: ResultListProps) {
   const total = totalResults(counts);
   const screens = Math.max(1, Math.ceil(total / search.perPage));
-  const slices = resultWindow(counts, search.pageIndex, search.perPage);
-  const [results, words] = await Promise.all([
-    Promise.all(slices.map((slice) => fetchSlice(place, keyword, slice))),
+  const [shown, words] = await Promise.all([
+    fetchResults(place, keyword, counts, search.pageIndex, search.perPage),
     matchingWords(keyword),
   ]);
-  const shown = results.flat();
   const shared = await sharedPostalCodes(place, shown);
-  const sharedCodes = new Set(shared.map(({ postalCode }) => postalCode));
   function pageHref(page: number): string {
     return pageSearchHref({ ...search, pageIndex: page });
   }
@@ -190,16 +182,14 @@ export async function ResultList({
           <Link href={pageHref(1)}>Revenir à la première page</Link>
         </p>
       )}
-      {shown.map((result) => (
-        <ResultCard
-          key={resultKey(result)}
-          result={result}
-          search={search}
-          keyword={keyword}
-          words={words}
-          shared={sharedCodes}
-        />
-      ))}
+      <ShownResults
+        results={shown}
+        municipality={municipality}
+        search={search}
+        keyword={keyword}
+        words={words}
+        shared={new Set(shared.map(({ postalCode }) => postalCode))}
+      />
       {screens > 1 && shown.length > 0 && (
         <div className="fr-mt-2w flex justify-center">
           <Pagination
