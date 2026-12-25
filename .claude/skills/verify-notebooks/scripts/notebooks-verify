@@ -22,7 +22,8 @@ mkdir -p "$RUN_DIR" "$EVIDENCE_DIR"
 
 die() { echo "✗ $*" >&2; exit 1; }
 # `degraded` veut dire que le job d'ingestion est en retard : le site, lui, sert.
-healthy() { curl -sf --max-time 3 "$BASE_URL/api/health" 2>/dev/null | grep -qE '"status":"(ok|degraded)"'; }
+health() { curl -s --max-time 3 "$BASE_URL/api/health" 2>/dev/null | sed -n 's/.*"status":"\([a-z]*\)".*/\1/p'; }
+healthy() { case "$(health)" in ok|degraded) return 0 ;; *) return 1 ;; esac; }
 
 # Dossier d'où tourne le serveur qui écoute sur $PORT (vide si personne).
 port_owner() {
@@ -70,8 +71,17 @@ cmd_launch() {
   fi
   echo "$mode" >"$MODE_FILE"
 
+  # `error` : le serveur répond mais la base est injoignable. Elle ne se réparera
+  # pas seule : on s'arrête au troisième 503 au lieu d'attendre les 120 s.
+  local status errors=0
   for _ in $(seq 1 60); do
-    healthy && { echo "✓ $mode prêt sur $BASE_URL (pid $(cat "$PID_FILE"), log $LOG_FILE)"; return 0; }
+    status="$(health)"
+    case "$status" in
+      ok|degraded) echo "✓ $mode prêt sur $BASE_URL (pid $(cat "$PID_FILE"), log $LOG_FILE)"; return 0 ;;
+      error) errors=$((errors + 1))
+        [ "$errors" -ge 3 ] && die "le serveur répond mais la base est injoignable (/api/health en 503) — vérifier DATABASE_URL et que Postgres tourne ; le serveur reste up (pid $(cat "$PID_FILE")), 'notebooks-verify cleanup' l'arrête" ;;
+      *) errors=0 ;;
+    esac
     kill -0 "$(cat "$PID_FILE")" 2>/dev/null || die "le serveur s'est arrêté — voir $LOG_FILE"
     sleep 2
   done
