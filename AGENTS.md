@@ -31,7 +31,7 @@ Aucune mention d'outil d'IA dans les commits et les PR : ni ligne « Generated w
 ## Selon la tâche
 
 - **Écrire ou relire du code** : `CODING_STANDARDS.md`.
-- **Déclarer une tâche finie** : `bun run check`, `bun run lint`, `bun run test` et `bun run build` verts, puis le parcours exercé dans l'app avec le skill `verify-notebooks` (`.claude/skills/verify-notebooks/SKILL.md`).
+- **Déclarer une tâche finie** : `bun run check`, `bun run lint`, `bun run format:check`, `bun run test` et `bun run build` verts, puis le parcours exercé dans l'app avec le skill `verify-notebooks` (`.claude/skills/verify-notebooks/SKILL.md`).
 - **Modifier un parcours ou une page** : mettre à jour sa fiche sous `.claude/skills/verify-notebooks/features/` dans le même commit.
 - **Commit qui touche `src/app`, `src/lib` ou `src/ingestion` sans toucher de fiche** : dire pourquoi dans le corps du message (`Fiches : inchangées, <raison>`), par exemple un refactoring ou des tests seuls. Un comportement sans fiche qui le couvre appelle une nouvelle fiche, pas une exception.
 - **Ajouter une dépendance** : vérifier qu'elle passe aussi avec npm (Scalingo installe avec npm), voir les gotchas de `verify-notebooks`.
