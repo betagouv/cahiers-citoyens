@@ -6,7 +6,7 @@ Ce dossier est la source maintenue pour vérifier le comportement visible de Cah
 
 Pendant l'hiver 2018-2019, en réponse au mouvement des Gilets jaunes, des mairies ont ouvert des **cahiers de doléances** (ou cahiers citoyens) où les habitants ont écrit des **contributions**. Chaque cahier est livré par Condorcet page par page : une image et sa transcription ligne à ligne ; chaque contribution devient un **passage** (chunk) indexé pour la recherche, en plein texte et par vecteur.
 
-Aujourd'hui : accueil (recherche par lieu et mot-clé, carte des départements publiés), liste des cahiers, page d'un cahier (images et transcriptions), recherche, signalement d'une page (`/report`, envoyé dans un salon Tchap), la page Publication (`/publication`, communes en ligne et carte), les questions fréquentes (`/faq`, menu latéral et accordéons), et des pages provisoires au texte fictif (`/understanding`, `/accessibility`, `/legal-notice`, `/personal-data`) plus le plan du site (`/site-map`). Pas de compte public : seule l'administration (`/admin`) peut demander un compte. Les cahiers chargés sont fictifs.
+Aujourd'hui : accueil (recherche par lieu et mot-clé, carte des départements publiés), liste des cahiers, page d'un cahier (images et transcriptions), recherche, signalement d'une page (`/report`, envoyé dans un salon Tchap), la page Publication (`/publication`, communes en ligne et carte), les questions fréquentes (`/faq`, menu latéral et accordéons), la page éditoriale `L’aventure des cahiers citoyens` (`/understanding/story`), et des pages provisoires au texte fictif (`/understanding`, `/understanding/transcription`, `/understanding/masked-passages`, `/accessibility`, `/legal-notice`, `/personal-data`) plus le plan du site (`/site-map`). Pas de compte public : seule l'administration (`/admin`) peut demander un compte. Les cahiers chargés sont fictifs.
 
 ## Préconditions de base
 
@@ -37,6 +37,7 @@ Un titre H1, un paragraphe de comportement visible, puis exactement quatre H2 : 
 - [Cahiers : liste et page d'un cahier](./notebooks.md) — tableau paginé, pages en image à côté de leur transcription, route des images, retrait, 404.
 - [Recherche](./search.md) — résultats d'un lieu et d'un mot-clé (cahiers, contributions en ligne et comptes rendus dans une liste paginée, tags de source) ; question en langage courant, réponse sourcée, replis quand Albert est indisponible.
 - [Ingestion des dépôts](./ingestion.md) — URL signée de dépôt, signal de dépôt, santé du job, ingestion et retrait en local.
+- [Comprendre les cahiers](./understanding.md) — rubrique en menu déroulant, page éditoriale « L’aventure des cahiers citoyens » (en-tête opéra, schéma des acteurs, partage).
 - [Signalement d'une page](./report.md) — formulaire `/report?notebook=<id>&page=<n>`, envoi dans un salon Tchap, limite de fréquence.
 - [Assistant Tchap : questions sur la base](./bot-questions.md) — question d'un modérateur à l'assistant, réponse dans le fil, base en lecture seule, commande `ask-cli.ts`.
 - [Assistant Tchap : dépôt de cahiers](./bot-deliveries.md) — ZIP envoyé par un modérateur dans Tchap, dépôt par URL signée, rapport posté dans le fil.

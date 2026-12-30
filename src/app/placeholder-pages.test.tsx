@@ -3,11 +3,19 @@ import { describe, expect, it } from "vitest";
 import Accessibility, { metadata as accessibility } from "./accessibility/page";
 import PersonalData, { metadata as personalData } from "./personal-data/page";
 import SiteMap, { metadata as siteMap } from "./site-map/page";
+import MaskedPassages, {
+  metadata as maskedPassages,
+} from "./understanding/masked-passages/page";
 import Understanding, { metadata as understanding } from "./understanding/page";
+import Transcription, {
+  metadata as transcription,
+} from "./understanding/transcription/page";
 
 describe("pages provisoires", () => {
   it.each([
     [Understanding, understanding, "Comprendre les cahiers"],
+    [Transcription, transcription, "Comment les cahiers sont transcrits"],
+    [MaskedPassages, maskedPassages, "Pourquoi des passages sont masqués"],
     [Accessibility, accessibility, "Accessibilité"],
     [PersonalData, personalData, "Données personnelles"],
   ])("signalent leur texte fictif sous leur titre", (Page, metadata, title) => {

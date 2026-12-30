@@ -10,6 +10,7 @@ const segment = vi.hoisted(() => {
 
 vi.mock("next/navigation", () => ({
   useSelectedLayoutSegment: () => segment.current,
+  useSelectedLayoutSegments: () => (segment.current ? [segment.current] : []),
 }));
 vi.mock("./admin-header", () => ({
   AdminHeader: () => <header>En-tête admin</header>,
