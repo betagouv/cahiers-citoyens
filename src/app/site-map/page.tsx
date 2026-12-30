@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { UNDERSTANDING_PAGES } from "@/app/understanding/understanding-pages";
 
 export const metadata: Metadata = { title: "Plan du site" };
 
@@ -8,6 +9,10 @@ const SITE_PAGES = [
   { href: "/search", label: "Rechercher dans les cahiers" },
   { href: "/notebooks", label: "Tous les cahiers" },
   { href: "/understanding", label: "Comprendre les cahiers" },
+  ...UNDERSTANDING_PAGES.map((page) => ({
+    href: `/understanding/${page.slug}`,
+    label: page.title,
+  })),
   { href: "/publication", label: "Publication des cahiers" },
   { href: "/faq", label: "Questions fréquentes" },
   { href: "/report", label: "Signaler une page" },

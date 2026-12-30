@@ -6,11 +6,19 @@ import LegalNotice, { metadata as legalNotice } from "./legal-notice/page";
 import PersonalData, { metadata as personalData } from "./personal-data/page";
 import Publication, { metadata as publication } from "./publication/page";
 import SiteMap, { metadata as siteMap } from "./site-map/page";
+import MaskedPassages, {
+  metadata as maskedPassages,
+} from "./understanding/masked-passages/page";
 import Understanding, { metadata as understanding } from "./understanding/page";
+import Transcription, {
+  metadata as transcription,
+} from "./understanding/transcription/page";
 
 describe("pages provisoires", () => {
   it.each([
     [Understanding, understanding, "Comprendre les cahiers"],
+    [Transcription, transcription, "Comment les cahiers sont transcrits"],
+    [MaskedPassages, maskedPassages, "Pourquoi des passages sont masqués"],
     [Publication, publication, "Publication des cahiers"],
     [Faq, faq, "Questions fréquentes"],
     [Accessibility, accessibility, "Accessibilité"],
