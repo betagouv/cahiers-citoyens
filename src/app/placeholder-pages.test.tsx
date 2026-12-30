@@ -1,10 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import Accessibility, { metadata as accessibility } from "./accessibility/page";
-import Faq, { metadata as faq } from "./faq/page";
-import LegalNotice, { metadata as legalNotice } from "./legal-notice/page";
 import PersonalData, { metadata as personalData } from "./personal-data/page";
-import Publication, { metadata as publication } from "./publication/page";
 import SiteMap, { metadata as siteMap } from "./site-map/page";
 import MaskedPassages, {
   metadata as maskedPassages,
@@ -19,10 +16,7 @@ describe("pages provisoires", () => {
     [Understanding, understanding, "Comprendre les cahiers"],
     [Transcription, transcription, "Comment les cahiers sont transcrits"],
     [MaskedPassages, maskedPassages, "Pourquoi des passages sont masqués"],
-    [Publication, publication, "Publication des cahiers"],
-    [Faq, faq, "Questions fréquentes"],
     [Accessibility, accessibility, "Accessibilité"],
-    [LegalNotice, legalNotice, "Mentions légales"],
     [PersonalData, personalData, "Données personnelles"],
   ])("signalent leur texte fictif sous leur titre", (Page, metadata, title) => {
     const html = renderToStaticMarkup(<Page />);

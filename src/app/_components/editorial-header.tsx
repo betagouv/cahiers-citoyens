@@ -6,16 +6,26 @@ interface EditorialHeaderProps {
   updatedOn: string;
   pictogram: ReactNode;
   breadcrumbSegments: { label: string; href: string }[];
+  // `start` : texte aligné à gauche sur 8 colonnes, pour une page qui a un
+  // contenu pleine largeur sous l'en-tête ; `centered` (défaut) : 8 colonnes,
+  // décalage de 2.
+  column?: "centered" | "start";
+  // Le dernier élément du fil d'Ariane, quand il diffère du titre.
+  currentPageLabel?: string;
+  // Le chapô, sous la date de mise à jour.
+  lead?: ReactNode;
 }
 
 // L'en-tête des pages éditoriales : fil d'Ariane, pictogramme, titre et date
-// de mise à jour sur le fond opéra et son motif de guillemets. Le bloc titre
-// suit la colonne centrée du texte (8 colonnes, décalage de 2).
+// de mise à jour sur le fond opéra et son motif de guillemets.
 export function EditorialHeader({
   title,
   updatedOn,
   pictogram,
   breadcrumbSegments,
+  column = "centered",
+  currentPageLabel = title,
+  lead,
 }: EditorialHeaderProps) {
   return (
     <div className="relative overflow-hidden bg-[var(--brown-opera-950-100)]">
@@ -23,7 +33,7 @@ export function EditorialHeader({
       <div className="fr-container fr-pt-2w fr-pb-6w relative">
         <Breadcrumb
           className="fr-mt-0 fr-mb-3w"
-          currentPageLabel={title}
+          currentPageLabel={currentPageLabel}
           homeLinkProps={{ href: "/" }}
           segments={breadcrumbSegments.map((segment) => ({
             label: segment.label,
@@ -31,12 +41,15 @@ export function EditorialHeader({
           }))}
         />
         <div className="fr-grid-row">
-          <div className="fr-col-12 fr-col-lg-8 fr-col-offset-lg-2 flex flex-col gap-4">
+          <div
+            className={`fr-col-12 fr-col-lg-8 flex flex-col gap-4 ${column === "centered" ? "fr-col-offset-lg-2" : ""}`}
+          >
             {pictogram}
             <h1 className="fr-mb-0">{title}</h1>
             <p className="fr-text--sm fr-mb-0 text-[var(--text-mention-grey)]">
               Mis à jour le {updatedOn}
             </p>
+            {lead && <p className="fr-text--lead fr-mb-0">{lead}</p>}
           </div>
         </div>
       </div>
