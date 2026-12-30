@@ -35,4 +35,20 @@ describe("EditorialHeader", () => {
     expect(html).toMatch(/aria-current="page"[^>]*>Les communes en ligne</);
     expect(html).toContain("Publication</h1>");
   });
+
+  it("affiche le chapô sous la date, s'il y en a un", async () => {
+    const html = await renderToHtml(
+      <EditorialHeader
+        title="Questions"
+        lead="Le chapô."
+        updatedOn="1er janvier 2027"
+        pictogram={null}
+        breadcrumbSegments={[]}
+      />,
+    );
+
+    expect(html).toMatch(
+      /Mis à jour le 1er janvier 2027<\/p><p class="fr-text--lead fr-mb-0">Le chapô.<\/p>/,
+    );
+  });
 });

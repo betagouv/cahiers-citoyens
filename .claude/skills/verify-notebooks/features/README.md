@@ -6,7 +6,7 @@ Ce dossier est la source maintenue pour vérifier le comportement visible de Cah
 
 Pendant l'hiver 2018-2019, en réponse au mouvement des Gilets jaunes, des mairies ont ouvert des **cahiers de doléances** (ou cahiers citoyens) où les habitants ont écrit des **contributions**. Chaque cahier est livré par Condorcet page par page : une image et sa transcription ligne à ligne ; chaque contribution devient un **passage** (chunk) indexé pour la recherche, en plein texte et par vecteur.
 
-Aujourd'hui : accueil (recherche par lieu et mot-clé, carte des départements publiés), liste des cahiers, page d'un cahier (images et transcriptions), recherche, signalement d'une page (`/report`, envoyé dans un salon Tchap), la page Publication (`/publication`, communes en ligne et carte), et des pages provisoires au texte fictif (`/understanding`, `/faq`, `/accessibility`, `/legal-notice`, `/personal-data`) plus le plan du site (`/site-map`). Pas de compte public : seule l'administration (`/admin`) peut demander un compte. Les cahiers chargés sont fictifs.
+Aujourd'hui : accueil (recherche par lieu et mot-clé, carte des départements publiés), liste des cahiers, page d'un cahier (images et transcriptions), recherche, signalement d'une page (`/report`, envoyé dans un salon Tchap), la page Publication (`/publication`, communes en ligne et carte), les questions fréquentes (`/faq`, menu latéral et accordéons), et des pages provisoires au texte fictif (`/understanding`, `/accessibility`, `/legal-notice`, `/personal-data`) plus le plan du site (`/site-map`). Pas de compte public : seule l'administration (`/admin`) peut demander un compte. Les cahiers chargés sont fictifs.
 
 ## Préconditions de base
 

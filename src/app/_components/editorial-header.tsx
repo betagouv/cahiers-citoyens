@@ -12,6 +12,8 @@ interface EditorialHeaderProps {
   column?: "centered" | "start";
   // Le dernier élément du fil d'Ariane, quand il diffère du titre.
   currentPageLabel?: string;
+  // Le chapô, sous la date de mise à jour.
+  lead?: ReactNode;
 }
 
 // L'en-tête des pages éditoriales : fil d'Ariane, pictogramme, titre et date
@@ -23,6 +25,7 @@ export function EditorialHeader({
   breadcrumbSegments,
   column = "centered",
   currentPageLabel = title,
+  lead,
 }: EditorialHeaderProps) {
   return (
     <div className="relative overflow-hidden bg-[var(--brown-opera-950-100)]">
@@ -46,6 +49,7 @@ export function EditorialHeader({
             <p className="fr-text--sm fr-mb-0 text-[var(--text-mention-grey)]">
               Mis à jour le {updatedOn}
             </p>
+            {lead && <p className="fr-text--lead fr-mb-0">{lead}</p>}
           </div>
         </div>
       </div>
