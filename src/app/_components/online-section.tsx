@@ -29,7 +29,7 @@ function swatchBackground(status: PublicationStatus): string {
   return `repeating-linear-gradient(-45deg, ${legendPalette.hatch} 0 0.75px, ${fill} 0.75px 3.54px)`;
 }
 
-function MapLegend() {
+export function MapLegend() {
   return (
     <ul className="fr-raw-list fr-mt-2w flex flex-wrap gap-x-3 gap-y-2 py-2">
       {PUBLICATION_STATUSES.map((status) => (
@@ -211,11 +211,11 @@ export async function OnlineSection() {
 }
 
 // Sans compte du Grand Débat, la carte reste celle des cahiers.
-async function readDebateCounts(): Promise<DebateCounts> {
+export async function readDebateCounts(): Promise<DebateCounts> {
   try {
     return await countDebateByDepartment();
   } catch (error) {
-    console.error("Accueil : contributions du Grand Débat illisibles", error);
+    console.error("Carte : contributions du Grand Débat illisibles", error);
     return {};
   }
 }
