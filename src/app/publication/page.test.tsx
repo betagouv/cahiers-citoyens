@@ -67,8 +67,9 @@ function text(html: string): string {
 }
 
 function cells(html: string): string[] {
-  return [...html.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((match) =>
-    match[1].replaceAll(/<[^>]+>/g, ""),
+  // Le texte d'une cellule, ou celui de son lien.
+  return [...html.matchAll(/<td[^>]*>(?:<a[^>]*>)?([^<]*)/g)].map(
+    (match) => match[1],
   );
 }
 
