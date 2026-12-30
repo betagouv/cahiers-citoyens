@@ -3,14 +3,12 @@ import { describe, expect, it } from "vitest";
 import Accessibility, { metadata as accessibility } from "./accessibility/page";
 import Faq, { metadata as faq } from "./faq/page";
 import PersonalData, { metadata as personalData } from "./personal-data/page";
-import Publication, { metadata as publication } from "./publication/page";
 import SiteMap, { metadata as siteMap } from "./site-map/page";
 import Understanding, { metadata as understanding } from "./understanding/page";
 
 describe("pages provisoires", () => {
   it.each([
     [Understanding, understanding, "Comprendre les cahiers"],
-    [Publication, publication, "Publication des cahiers"],
     [Faq, faq, "Questions fréquentes"],
     [Accessibility, accessibility, "Accessibilité"],
     [PersonalData, personalData, "Données personnelles"],

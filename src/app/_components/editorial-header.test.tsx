@@ -1,38 +1,38 @@
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { renderToHtml } from "@/test/render";
 import { EditorialHeader } from "./editorial-header";
 
-function render(props: Partial<Parameters<typeof EditorialHeader>[0]> = {}) {
-  return renderToStaticMarkup(
-    <EditorialHeader
-      title="Titre de la page"
-      updatedOn="1er janvier 2027"
-      pictogram={<svg data-testid="picto" />}
-      breadcrumbSegments={[{ label: "Rubrique", href: "/rubrique" }]}
-      {...props}
-    />,
-  );
-}
-
 describe("EditorialHeader", () => {
-  it("affiche le fil d'Ariane, le pictogramme, le titre et la date", () => {
-    const html = render();
+  it("centre le titre et reprend le titre en fin de fil d'Ariane", async () => {
+    const html = await renderToHtml(
+      <EditorialHeader
+        title="L’histoire"
+        updatedOn="1er janvier 2027"
+        pictogram={null}
+        breadcrumbSegments={[{ label: "Comprendre", href: "/understanding" }]}
+      />,
+    );
 
-    expect(html).toMatch(/href="\/rubrique"[^>]*>Rubrique</);
-    expect(html).toMatch(/aria-current="page"[^>]*>Titre de la page</);
-    expect(html).toContain('data-testid="picto"');
-    expect(html).toContain('<h1 class="fr-mb-0">Titre de la page</h1>');
+    expect(html).toContain("fr-col-offset-lg-2");
+    expect(html).toMatch(/href="\/understanding"[^>]*>Comprendre</);
+    expect(html).toMatch(/aria-current="page"[^>]*>L’histoire</);
     expect(html).toContain("Mis à jour le 1er janvier 2027");
   });
 
-  it("centre le bloc titre par défaut, l'aligne à gauche avec start", () => {
-    expect(render()).toContain("fr-col-offset-lg-2");
-    expect(render({ column: "start" })).not.toContain("fr-col-offset-lg-2");
-  });
-
-  it("reprend le libellé courant du fil d'Ariane quand il diffère du titre", () => {
-    expect(render({ currentPageLabel: "Libellé court" })).toMatch(
-      /aria-current="page"[^>]*>Libellé court</,
+  it("aligne le titre à gauche et nomme autrement la page dans le fil", async () => {
+    const html = await renderToHtml(
+      <EditorialHeader
+        title="Publication"
+        currentPageLabel="Les communes en ligne"
+        column="start"
+        updatedOn="1er janvier 2027"
+        pictogram={null}
+        breadcrumbSegments={[]}
+      />,
     );
+
+    expect(html).not.toContain("fr-col-offset-lg-2");
+    expect(html).toMatch(/aria-current="page"[^>]*>Les communes en ligne</);
+    expect(html).toContain("Publication</h1>");
   });
 });
